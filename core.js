@@ -36,6 +36,10 @@ const DEFAULT_SETTINGS = {
   goals: [],                // [{ id, name, target }] objectifs de 1RM estimé
   bodyWeight: null,         // kg — pour les exercices lestés (tractions, dips, pompes)
   volumeTarget: 'optimal',  // 'efficient' | 'optimal' | 'high'
+  failureMode: 'off',       // dernière série à l'échec : 'off' | 'isolation' | 'all'
+  autoCalib: true,          // calibration du RIR toutes les ~2 semaines
+  rirBiasResetAt: 0,
+  coachLog: [],             // changements faits automatiquement par l'app (plateaux, douleurs…)
 };
 
 function newExercise(name, sets, repMin, repMax, increment, startWeight, extra = {}) {
@@ -131,6 +135,8 @@ function findEx(exId) {
   for (const d of state.program.days) for (const e of d.exercises) if (e.id === exId) return e;
   return null;
 }
+/** Exercice d'une entrée de séance : celui du programme, ou celui choisi en remplacement pendant la séance. */
+function exOfEntry(e) { return findEx(e.exId) || e.exDef || findExByName(e.name); }
 function findDay(dayId) { return state.program.days.find((d) => d.id === dayId) || null; }
 
 /**
@@ -255,11 +261,28 @@ function computeTarget(ex) {
   const h = exHistory(ex, { includeDeload: false });
   const off = bwOffset(ex);
   let t = science() ? scienceTarget(ex, h, state.settings, off) : classicTarget(ex, h);
+  if (t.kind === 'start' && ex.autoFrom) {
+    t = { ...t, msg: `Nouvelle variante (remplace ${ex.autoFrom}) : charge de départ estimée prudemment, ajuste si besoin.`,
+      why: `L'app a remplacé ${ex.autoFrom} après un plateau. La charge de départ correspond à ~80 % de ton niveau sur l'ancien exercice ; le RIR que tu noteras la recalibrera dès la séance suivante.` };
+  }
   if (science() && h.length >= 4) {
     const tr = exerciseTrend(withOffset(h, off), targetRir(ex, state.settings));
     if (tr && tr.plateauWeeks) {
       t = { ...t, plateau: tr.plateauWeeks,
         why: `${t.why} ⚠️ Pas de record depuis ${tr.plateauWeeks} semaines : si ça continue, change de variante ou de fourchette de reps pour relancer la progression.` };
+    }
+  }
+  // Reprise après une pause sur cet exercice : la force se maintient ~3 semaines, puis baisse progressivement
+  if (h.length && t.weight + off > 0 && t.kind !== 'start') {
+    const gapDays = (Date.now() - h[0].session.date) / DAY;
+    const f = gapDays >= 56 ? 0.85 : gapDays >= 28 ? 0.9 : gapDays >= 14 ? 0.95 : 1;
+    if (f < 1) {
+      const w = Math.max(0, roundTo((t.weight + off) * f - off, ex.increment || 2.5));
+      const weeks = Math.floor(gapDays / 7);
+      t = { ...t, weight: w, reps: Array(t.reps.length).fill(ex.repMin), kind: 'down',
+        msg: `Reprise après ${weeks} semaine${weeks > 1 ? 's' : ''} sans cet exercice : −${Math.round((1 - f) * 100)} % pour repartir en douceur.`,
+        why: 'Jusqu\'à environ 3 semaines d\'arrêt, la force se maintient bien ; au-delà, elle baisse progressivement. On reprend un peu plus léger, et le RIR que tu noteras recalibre la charge dès la séance suivante (la force revient vite).',
+        refs: ['bosquet2013'] };
     }
   }
   const dl = state.settings.deload;
@@ -275,7 +298,7 @@ function computeTarget(ex) {
   return t;
 }
 
-const KIND_LABEL = { start: 'Nouveau', up: '↑ Charge', reps: '+ reps', retry: 'Consolide', down: '↓ Charge', deload: '🧘 Décharge', max: 'Top' };
+const KIND_LABEL = { reset: '↻ Relance', start: 'Nouveau', up: '↑ Charge', reps: '+ reps', retry: 'Consolide', down: '↓ Charge', deload: '🧘 Décharge', max: 'Top' };
 
 function repsLabel(reps) {
   return reps.every((r) => r === reps[0]) ? `${reps.length}×${reps[0]}` : reps.join('/');
@@ -299,6 +322,120 @@ function whyHtml(t) {
     ? `<div class="refs">📚 ${t.refs.map((k) => esc(refShort(k))).join(' · ')} <button class="link small" data-a="nav" data-v="science">En savoir plus</button></div>` : ''}</div>`;
 }
 const mmssRest = (s) => (s >= 60 ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` : `${s} s`);
+
+/* ---------------- Échec & calibration du RIR ---------------- */
+
+function calibrationSamples() {
+  const from = state.settings.rirBiasResetAt || 0;
+  const out = [];
+  for (let i = state.sessions.length - 1; i >= 0 && out.length < 12; i--) {
+    const s = state.sessions[i];
+    if (s.date < from) break;
+    for (const e of s.entries) for (const set of e.sets) {
+      if (set.fail && Number.isFinite(set.est) && Number.isFinite(set.at)) out.push({ ...set, t: s.date, name: e.name });
+    }
+  }
+  return out;
+}
+/** Biais de RIR personnel, appliqué à tous les calculs du moteur. */
+function rirBiasInfo() {
+  const samples = calibrationSamples();
+  const info = computeRirBias(samples);
+  return { ...info, last: samples[0]?.t || 0 };
+}
+function refreshRirBias() { setRirBias(science() ? rirBiasInfo().bias : 0); }
+function calibrationDue() {
+  const st = state.settings;
+  if (!science() || !st.autoCalib || !st.logRir) return false;
+  return Date.now() - (rirBiasInfo().last || 0) > 14 * DAY;
+}
+
+/* ---------------- Coach automatique : plateaux ---------------- */
+
+function coachLog(entry) {
+  const log = state.settings.coachLog || [];
+  state.settings.coachLog = [{ id: uid(), t: Date.now(), seen: false, ...entry }, ...log].slice(0, 30);
+}
+
+/** Nouvelle fourchette de reps pour relancer un exercice qui stagne. */
+function rangeForPlateau(ex) {
+  const [a, b] = [ex.repMin, ex.repMax];
+  let r;
+  if (state.settings.goal === 'strength' && exerciseType(ex) === 'compound') r = b <= 5 ? [5, 8] : [3, 5];
+  else if (b <= 10) r = [a + 4, b + 5];
+  else r = [Math.max(5, a - 4), Math.max(8, b - 5)];
+  ex.baseRange = ex.baseRange || [a, b];
+  ex.repMin = r[0]; ex.repMax = r[1];
+  ex.rangeChangedAt = Date.now();
+  return { kind: 'range', text: `${ex.name} : fourchette ${a}–${b} → ${r[0]}–${r[1]} reps.`,
+    why: 'Pas de record depuis plus de 3 semaines. Changer de fourchette apporte un stimulus nouveau ; la charge est recalculée depuis ton 1RM estimé, tu ne repars pas de zéro.',
+    refs: ['schoenfeld2017load', 'kassiano2022'] };
+}
+
+/** Remplace un exercice qui stagne par une variante du même mouvement (charge estimée prudemment). */
+function swapForPlateau(day, i, h, off, q) {
+  const ex = day.exercises[i];
+  const equipment = state.program.meta?.equipment || 'gym';
+  const alts = alternativesFor(ex, { equipment }, day.exercises);
+  const alt = alts.find((x) => x.sameMove) || alts[0];
+  if (!alt) return null;
+  const nx = swapExercise(ex, { goal: state.settings.goal }, alt.def, alt.slot);
+  if (ex.baseRange && exerciseType(nx) === exerciseType(ex)) { nx.repMin = ex.baseRange[0]; nx.repMax = ex.baseRange[1]; }
+  delete nx.baseRange; delete nx.rangeChangedAt;
+  const e1 = smoothedE1(withOffset(h, off), q) * 0.8; // prudence : un nouvel exercice ne transfère pas 100 % de la force
+  nx.startWeight = Math.max(0, roundTo(sci.loadFor(e1, nx.repMin, q) - bwOffset(nx), nx.increment || 2.5));
+  nx.autoFrom = ex.name;
+  day.exercises[i] = nx;
+  return { kind: 'swap', text: `${ex.name} → ${nx.name} (${nx.repMin}–${nx.repMax} reps, départ ~${fmt(nx.startWeight)} kg${nx.bw ? ' de lest' : ''}).`,
+    why: `Plateau persistant malgré le changement de fourchette : une variante du même mouvement sollicite le muscle autrement. Charge de départ estimée prudemment (80 % de ton 1RM sur ${ex.name}).`,
+    refs: ['kassiano2022'] };
+}
+
+/** Détecte les plateaux et ajuste le programme tout seul (mode science). Renvoie le nombre de changements. */
+function autoAdjustPlateaus() {
+  if (!science() || state.active) return 0;
+  const now = Date.now();
+  let n = 0;
+  for (const d of state.program.days) {
+    for (let i = 0; i < d.exercises.length; i++) {
+      const ex = d.exercises[i];
+      if (!(ex.increment > 0) || !ex.name || now - (ex.autoAt || 0) < 28 * DAY) continue;
+      const h = exHistory(ex, { includeDeload: false });
+      if (h.length < 4 || (ex.autoAt && h[0].session.date < ex.autoAt)) continue;
+      const off = bwOffset(ex);
+      const q = targetRir(ex, state.settings);
+      const tr = exerciseTrend(withOffset(h, off), q);
+      if (!tr || tr.plateauWeeks < 3) continue;
+      const prev = JSON.parse(JSON.stringify(ex));
+      const stage = ex.autoStage || 0;
+      const change = (stage % 2 === 1 && swapForPlateau(d, i, h, off, q)) || rangeForPlateau(ex);
+      const cur = d.exercises[i];
+      cur.autoAt = now;
+      cur.autoStage = stage + 1;
+      coachLog({ ...change, day: d.name, newId: cur.id, prev, weeks: tr.plateauWeeks });
+      n++;
+    }
+  }
+  if (n) programChanged();
+  return n;
+}
+
+/** Annule un changement automatique : l'exercice d'origine revient (sans redéclencher avant 4 semaines). */
+function undoCoach(id) {
+  const entry = (state.settings.coachLog || []).find((x) => x.id === id);
+  if (!entry || !entry.prev) return false;
+  for (const d of state.program.days) {
+    const i = d.exercises.findIndex((e) => e.id === entry.newId);
+    if (i >= 0) {
+      const back = { ...entry.prev, autoAt: Date.now() };
+      d.exercises[i] = back;
+      entry.seen = true; entry.undone = true;
+      programChanged();
+      return true;
+    }
+  }
+  return false;
+}
 
 /* ---------------- Supersets ---------------- */
 
@@ -332,7 +469,7 @@ function platesFor(total) {
 function platesLabel(total) {
   if (!(total > 0)) return '';
   const r = platesFor(total);
-  if (!r) return `< barre (${fmt(state.settings.barWeight)} kg)`;
+  if (!r) return ''; // charge inférieure à la barre : haltères / machine
   if (!r.plates.length && !r.rest) return 'Barre seule';
   return `Par côté : ${r.plates.map(fmt).join(' + ') || '—'}${r.rest ? ` (+${fmt(r.rest)} manquant)` : ''}`;
 }
@@ -370,12 +507,90 @@ function startSession(dayId, budget = null) {
         sets: t.reps.map((r) => ({ weight: t.weight, reps: r, target: r, rir: null, done: false })) };
     }),
   };
+  // Dernière série à l'échec (réglage), ou calibration du RIR toutes les ~2 semaines
+  const a = state.active;
+  if (!a.deload) {
+    const fm = state.settings.failureMode;
+    a.entries.forEach((e) => {
+      const ex = findEx(e.exId);
+      if (fm === 'all' || (fm === 'isolation' && ex && exerciseType(ex) === 'isolation')) markFailure(e);
+    });
+    if (!a.entries.some((e) => e.sets.some((x) => x.fail)) && calibrationDue()) {
+      const pick = [...a.entries].reverse().find((e) => { const ex = findEx(e.exId); return ex && exerciseType(ex) === 'isolation' && !ex.bw; }) || a.entries[a.entries.length - 1];
+      markFailure(pick);
+      pick.calib = true;
+    }
+  }
   save();
   ui.view = 'today';
   ui.budget = null;
   render();
   window.scrollTo(0, 0);
   if (fit && fit.removed) toast(`⏱ Séance ajustée à ~${fit.minutes} min : ${fit.removed} série${fit.removed > 1 ? 's' : ''} d'isolation/accessoires en moins`);
+}
+
+/* ----- Remplacement en séance (machine occupée, douleur…) ----- */
+
+function sessionAlternatives(ei) {
+  const a = state.active;
+  const e = a.entries[ei];
+  const base = exOfEntry(e) || { name: e.name, muscles: inferExercise(e.name)?.muscles || [] };
+  const others = a.entries.filter((x, i) => i !== ei).map((x) => ({ name: x.name }));
+  return alternativesFor(base, { equipment: state.program.meta?.equipment || 'gym' }, [...others, { name: e.name }]);
+}
+
+/**
+ * Remplace l'exercice ei de la séance en cours.
+ * reason : 'busy' (machine occupée), 'pain' (douleur), 'other'.
+ * Douleur : notée sur l'exercice du programme ; 2 fois en 60 jours → remplacement définitif dans le programme.
+ */
+function swapInSession(ei, def, slot, customName, reason) {
+  const a = state.active;
+  const e = a.entries[ei];
+  const base = exOfEntry(e) || { id: e.exId, name: e.name, sets: e.sets.length, repMin: e.target.reps[0], repMax: e.target.reps[0] + 4, rest: e.rest, type: 'compound', muscles: [] };
+  let nx = swapExercise(base, { goal: state.settings.goal }, def, def ? slot : customName);
+  const inProgram = findExByName(nx.name);
+  if (inProgram) nx = inProgram; // déjà dans le programme : on garde son historique et ses réglages
+  const t = computeTarget(nx);
+  const done = e.sets.filter((x) => x.done);
+  const remaining = Math.max(1, e.sets.length - done.length);
+  const entry = { exId: nx.id, exDef: inProgram ? undefined : nx, name: nx.name, note: nx.note || '', label: e.label, group: e.group,
+    rest: e.group ? e.rest : restFor(nx), target: t, showWarmup: false, showWhy: false, suggest: null, swappedFrom: e.name,
+    sets: Array.from({ length: remaining }, (_, k) => { const r = t.reps[Math.min(k, t.reps.length - 1)] ?? nx.repMin; return { weight: t.weight, reps: r, target: r, rir: null, done: false }; }) };
+  if (done.length) { e.sets = done; a.entries.splice(ei + 1, 0, entry); } else a.entries[ei] = entry;
+
+  let msg = `${e.name} → ${nx.name}`;
+  const progEx = findEx(e.exId);
+  if (reason === 'pain' && progEx) {
+    const now = Date.now();
+    progEx.pain = [...(progEx.pain || []).filter((t0) => now - t0 < 60 * DAY), now];
+    if (progEx.pain.length >= 2) {
+      // Remplacement définitif dans le programme
+      for (const d of state.program.days) {
+        const i = d.exercises.findIndex((x) => x.id === progEx.id);
+        if (i < 0) continue;
+        const prev = JSON.parse(JSON.stringify(progEx));
+        const repl = def ? swapExercise(progEx, { goal: state.settings.goal }, def, slot) : swapExercise(progEx, { goal: state.settings.goal }, null, customName);
+        d.exercises[i] = repl;
+        coachLog({ kind: 'pain', text: `${progEx.name} → ${repl.name} dans ton programme.`, day: d.name, newId: repl.id, prev,
+          why: 'Douleur signalée 2 fois en moins de 2 mois sur cet exercice : je le remplace par une alternative qui travaille les mêmes muscles. Si la douleur persiste, consulte un professionnel de santé.', refs: [] });
+      }
+      msg += ' · remplacé dans ton programme';
+    } else {
+      msg += ' · douleur notée (si elle revient, je le remplacerai dans le programme)';
+    }
+    programChanged();
+  }
+  save();
+  return msg;
+}
+
+function markFailure(e) {
+  const last = e.sets[e.sets.length - 1];
+  if (!last) return;
+  last.fail = true;
+  last.at = last.target;
+  last.est = null;
 }
 
 /** Prochaine série à faire après (ei, si), en respectant l'ordre des supersets. */
@@ -415,17 +630,18 @@ function toggleSet(ei, si) {
   const s = e.sets[si];
   s.done = !s.done;
   e.suggest = null;
+  if (s.fail && s.done) s.rir = 0;
   let scrollTo = null;
   if (s.done) {
     const best = bestBefore(e.name);
-    const off = bwOffset(findEx(e.exId));
+    const off = bwOffset(exOfEntry(e));
     const v = e1rm(s.weight + off, s.reps);
     const sessionBest = Math.max(0, ...e.sets.filter((x, i) => x.done && i !== si).map((x) => e1rm(x.weight + off, x.reps)));
     if (best > 0 && v > best && v > sessionBest) toast(`🏆 Nouveau record sur ${e.name} ! (1RM est. ${fmt(Math.round(v * 10) / 10)} kg)`);
 
     // Ajustement en direct (mode science, RIR noté, séries restantes)
     if (science() && !a.deload && e.sets.some((x, i) => i > si && !x.done)) {
-      e.suggest = liveAdjust(findEx(e.exId), s, s.target, state.settings, off);
+      e.suggest = liveAdjust(exOfEntry(e), s, s.target, state.settings, off);
     }
 
     const up = upcoming(a, ei, si);
@@ -446,7 +662,11 @@ function finishSession() {
   const a = state.active;
   const entries = a.entries
     .map((e) => ({ exId: e.exId, name: e.name,
-      sets: e.sets.filter((s) => s.done).map(({ weight, reps, rir }) => (Number.isFinite(rir) ? { weight, reps, rir } : { weight, reps })) }))
+      sets: e.sets.filter((s) => s.done).map(({ weight, reps, rir, fail, est, at }) => {
+        const o = Number.isFinite(rir) ? { weight, reps, rir } : { weight, reps };
+        if (fail) { o.fail = true; o.rir = 0; if (Number.isFinite(est)) { o.est = est; o.at = at; } }
+        return o;
+      }) }))
     .filter((e) => e.sets.length);
   if (!entries.length) {
     if (confirm('Aucune série validée. Abandonner la séance ?')) cancelSession(true);
@@ -477,6 +697,7 @@ function finishSession() {
   stopTimer();
   save();
   Sync.sessionChanged(session.id);
+  autoAdjustPlateaus();
   ui.view = 'summary';
   ui.summaryId = session.id;
   render();

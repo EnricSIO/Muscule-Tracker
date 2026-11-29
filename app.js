@@ -196,6 +196,30 @@ document.addEventListener('click', (ev) => {
       }
       break;
     }
+    case 'sess-swap-open': ui.swapEntry = ui.swapEntry === +d.ei ? null : +d.ei; ui.swapReason = 'busy'; render(); break;
+    case 'sess-swap-close': ui.swapEntry = null; render(); break;
+    case 'sess-swap-reason': ui.swapReason = d.v; render(); break;
+    case 'sess-swap': case 'sess-swap-custom': {
+      const ei = ui.swapEntry;
+      if (ei == null || !state.active) break;
+      let msg;
+      if (d.a === 'sess-swap') {
+        const alt = sessionAlternatives(ei)[+d.k];
+        if (!alt) break;
+        msg = swapInSession(ei, alt.def, alt.slot, null, ui.swapReason || 'busy');
+      } else {
+        const name = ($('#sess-swap-custom')?.value || '').trim();
+        if (!name) { toast('Écris le nom de l\'exercice'); break; }
+        msg = swapInSession(ei, null, null, name, ui.swapReason || 'busy');
+      }
+      ui.swapEntry = null;
+      render();
+      toast(msg);
+      break;
+    }
+    case 'coach-ok': (state.settings.coachLog || []).forEach((x) => { x.seen = true; }); programChanged(); render(); break;
+    case 'coach-undo': if (undoCoach(d.id)) { toast('Changement annulé'); render(); } else toast('Impossible d\'annuler (exercice déjà modifié)'); break;
+    case 'calib-reset': if (confirm('Repartir de zéro pour la calibration du RIR ?')) { state.settings.rirBiasResetAt = Date.now(); programChanged(); render(); } break;
     case 'goal-form': ui.goalForm = !ui.goalForm; render(); break;
     case 'goal-add': {
       const name = $('#goal-ex')?.value;
@@ -236,12 +260,18 @@ document.addEventListener('input', (ev) => {
     const [ei, si] = el.dataset.set.split(':').map(Number);
     const e = state.active.entries[ei];
     const f = el.dataset.f;
+    if (f === 'est') {
+      e.sets[si].est = el.value === '' ? null : +el.value;
+      el.classList.toggle('set', el.value !== '');
+      save();
+      return;
+    }
     if (f === 'rir') {
       e.sets[si].rir = el.value === '' ? null : +el.value;
       el.classList.toggle('set', el.value !== '');
       // Si la série est déjà validée, le RIR peut déclencher un ajustement
       if (e.sets[si].done && science() && !state.active.deload && e.sets.some((x, i) => i > si && !x.done)) {
-        e.suggest = liveAdjust(findEx(e.exId), e.sets[si], e.sets[si].target, state.settings, bwOffset(findEx(e.exId)));
+        e.suggest = liveAdjust(exOfEntry(e), e.sets[si], e.sets[si].target, state.settings, bwOffset(exOfEntry(e)));
         save(); render(); return;
       }
       save();
@@ -363,6 +393,7 @@ function importData(file) {
 /* ---------------- Démarrage ---------------- */
 
 if (state.active) ui.view = 'today';
+autoAdjustPlateaus();
 render();
 Sync.init().catch((e) => console.warn('Sync init', e));
 

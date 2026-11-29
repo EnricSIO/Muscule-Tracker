@@ -307,3 +307,10 @@ textarea { text-align: left; font-size: .95rem; resize: vertical; }
 .alt { display: flex; flex-direction: column; gap: 2px; width: 100%; text-align: left; appearance: none; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 10px; margin-bottom: 6px; color: var(--text); font: inherit; cursor: pointer; }
 .swap input { font: inherit; color: var(--text); background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 8px 10px; }
 .gen-list .grow { min-width: 0; overflow-wrap: anywhere; }
+
+.set-row.fail input[data-f="reps"] { border-color: var(--warn); }
+.set-row.fail .n { font-size: .95rem; }
+
+.badge.reset, .hint.reset { background: var(--info-bg); color: var(--accent); }
+.coach { border-color: var(--accent); }
+.coach-item { padding: 8px 0; border-bottom: 1px solid var(--border); }

@@ -82,6 +82,8 @@ const REFS = {
   grgic2018: 'Grgic et al. (2018). Fréquence d\'entraînement et gains de force : revue systématique et méta-analyse. Sports Med.',
   kassiano2022: 'Kassiano et al. (2022). Varier les exercices favorise-t-il les gains ? Revue systématique. J Strength Cond Res.',
   ebben2011: 'Ebben et al. (2011). Les pompes mobilisent environ 64 % du poids du corps. J Strength Cond Res.',
+  halperin2022: 'Halperin et al. (2022). Précision de l\'estimation des reps restantes avant l\'échec : revue et méta-analyse. Sports Med.',
+  bosquet2013: 'Bosquet et al. (2013). Effets de l\'arrêt de l\'entraînement sur la performance musculaire : méta-analyse. Scand J Med Sci Sports.',
   bickel2011: 'Bickel, Cross & Bamman (2011). Un volume réduit (≈ 1/3) suffit à conserver les acquis si l\'intensité est maintenue. Med Sci Sports Exerc.',
   epley1985: 'Epley (1985). Formule d\'estimation du 1RM : charge × (1 + reps / 30).',
 };
@@ -154,7 +156,30 @@ function estimateMinutes(exs, fallback, setsOf = (ex) => ex.sets || 0) {
   return Math.round(secs / 60);
 }
 
-const setRir = (s, q) => (Number.isFinite(s.rir) ? s.rir : q);
+/**
+ * Biais personnel de RIR (mesuré par calibration) : + = la personne sous-estime ses reps en réserve.
+ * Les RIR notés sont corrigés de ce biais. Une série à l'échec vaut toujours 0.
+ */
+let RIR_BIAS = 0;
+function setRirBias(b) { RIR_BIAS = Number.isFinite(b) ? b : 0; }
+const setRir = (s, q) => {
+  if (s.fail) return 0;
+  return Number.isFinite(s.rir) ? Math.max(0, s.rir + RIR_BIAS) : q;
+};
+
+/**
+ * Calibration : sur une série poussée à l'échec, la personne estime son RIR en arrivant à `at` reps.
+ * RIR réel = reps totales − at. Biais = réel − estimé (médiane, rétrécie vers 0 tant qu'il y a peu de mesures).
+ */
+function computeRirBias(samples) {
+  const vals = samples.filter((x) => Number.isFinite(x.est) && Number.isFinite(x.at) && x.reps >= x.at).map((x) => (x.reps - x.at) - x.est);
+  if (!vals.length) return { bias: 0, raw: 0, n: 0 };
+  vals.sort((a, b) => a - b);
+  const mid = Math.floor(vals.length / 2);
+  const med = vals.length % 2 ? vals[mid] : (vals[mid - 1] + vals[mid]) / 2;
+  const shrunk = med * (vals.length / (vals.length + 2));
+  return { bias: vals.length >= 2 ? Math.round(sci.clamp(shrunk, -2, 3) * 2) / 2 : 0, raw: med, n: vals.length };
+}
 const workSets = (entry) => {
   const w = Math.max(...entry.sets.map((s) => s.weight));
   return { w, sets: entry.sets.filter((s) => s.weight === w) };
@@ -216,8 +241,10 @@ function scienceCore(ex, hist, settings, off) {
   const last = hist[0].entry;
   const { w, sets: work } = workSets(last);
   const reps = work.map((s) => s.reps);
-  const reported = work.some((s) => Number.isFinite(s.rir));
-  const avgRir = sci.mean(work.map((s) => setRir(s, q)));
+  // Une série volontairement poussée à l'échec ne compte pas comme "trop dure" : on l'exclut de la moyenne d'effort
+  const effort = work.filter((s) => !s.fail);
+  const reported = effort.some((s) => Number.isFinite(s.rir));
+  const avgRir = effort.length ? sci.mean(effort.map((s) => setRir(s, q))) : q;
   const allTop = work.length >= n && work.every((s) => s.reps >= ex.repMax);
   const failed = work.length < n || work.some((s) => s.reps < ex.repMin);
   const rirTxt = reported ? `RIR moyen ${sci.fmt(Math.round(avgRir * 10) / 10)}` : 'RIR non noté';
@@ -240,6 +267,15 @@ function scienceCore(ex, hist, settings, off) {
 
   const est = smoothedE1(hist, q);
   const lastE1 = entryE1(last, q);
+
+  // 0. Fourchette changée récemment (relance après plateau) : charge recalculée depuis le 1RM, sans repartir de zéro
+  if (ex.rangeChangedAt && hist[0].session && hist[0].session.date < ex.rangeChangedAt && step && w > 0) {
+    const nw = R(sci.loadFor(est, ex.repMin, q));
+    return { ...base, weight: nw, reps: fill(ex.repMin), kind: 'reset',
+      msg: `Nouvelle fourchette ${ex.repMin}–${ex.repMax} : ${kg(nw)} × ${ex.repMin}, calculé depuis ton 1RM estimé.`,
+      why: `Après un plateau, changer de fourchette de reps apporte un stimulus nouveau tout en conservant la force acquise. La charge est déduite de ton 1RM estimé (${sci.fmt(Math.round(est))} kg${rmNote}) pour ${ex.repMin} reps à ~${q} RIR : pas besoin de recommencer à zéro.`,
+      refs: ['schoenfeld2017load', 'kassiano2022'] };
+  }
 
   // 1. Trop facile : loin de l'échec → charge recalculée sur le 1RM estimé
   if (!failed && reported && avgRir >= q + 2) {
@@ -276,7 +312,7 @@ function scienceCore(ex, hist, settings, off) {
     for (const h of hist) {
       const ws = workSets(h.entry);
       if (ws.w !== w) break;
-      const f = ws.sets.length < n || ws.sets.some((s) => s.reps < ex.repMin) || (ws.sets.some((s) => Number.isFinite(s.rir)) && sci.mean(ws.sets.map((s) => setRir(s, q))) < q - 1);
+      const f = ws.sets.length < n || ws.sets.some((s) => s.reps < ex.repMin) || (ws.sets.some((s) => !s.fail && Number.isFinite(s.rir)) && sci.mean(ws.sets.filter((s) => !s.fail).map((s) => setRir(s, q))) < q - 1);
       if (!f) break;
       struggles++;
     }
@@ -308,14 +344,14 @@ function scienceCore(ex, hist, settings, off) {
 
 /** Ajustement en direct après une série : renvoie une suggestion de charge pour les séries suivantes, ou null. */
 function liveAdjust(ex, set, targetReps, settings, off = 0) {
-  if (!ex || !Number.isFinite(set.rir) || !(ex.increment > 0)) return null;
+  if (!ex || set.fail || !Number.isFinite(set.rir) || !(ex.increment > 0)) return null;
   const W = set.weight + off;
   if (!(W > 0)) return null;
   const q = targetRir(ex, settings);
   const step = ex.increment;
   const R = (x) => Math.max(off, off + sci.round(x - off, step));
   const kg = (x) => (off ? `${sci.fmt(x - off)} kg de lest` : `${sci.fmt(x)} kg`);
-  const e1 = sci.e1rm(W, set.reps, set.rir);
+  const e1 = sci.e1rm(W, set.reps, setRir(set, q));
   const fit = R(sci.loadFor(e1, targetReps, q));
   if (set.rir >= q + 2 && set.reps >= targetReps) {
     const nw = Math.max(W + step, Math.min(fit, R(W * 1.1)));

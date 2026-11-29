@@ -107,3 +107,43 @@ test('zones de volume selon la cible', () => {
   assert.equal(S.volumeZone(6, { volumeTarget: 'efficient' }), 'good');
   assert.equal(S.volumeZone(6, { volumeTarget: 'optimal' }), 'low');
 });
+
+test('dernière série à l\'échec : ne fait pas baisser la charge', () => {
+  // 2 séries à RIR 2 + une dernière à l'échec : effort conforme → progression normale
+  const t = S.scienceTarget(ex, H([[80, 8, 2], [80, 8, 2], [80, 10, 0, true]]), settings);
+  assert.equal(t.kind, 'reps');
+  assert.equal(t.weight, 80);
+  // Sans le marqueur "échec", la même séance paraîtrait plus dure que prévu
+  const t2 = S.scienceTarget(ex, H([[80, 8, 2], [80, 8, 1], [80, 8, 0]]), settings);
+  assert.notEqual(t2.kind, 'up');
+});
+
+test('haut de fourchette avec une dernière série à l\'échec : la charge monte', () => {
+  const t = S.scienceTarget(ex, H([[80, 10, 2], [80, 10, 2], [80, 12, 0, true]]), settings);
+  assert.equal(t.kind, 'up');
+});
+
+test('calibration du RIR : biais médian, rétréci avec peu de mesures', () => {
+  assert.equal(S.computeRirBias([]).bias, 0);
+  // estime 1 RIR à 10 reps, fait 13 au total → réel 3 → biais +2
+  const one = S.computeRirBias([{ est: 1, at: 10, reps: 13 }]);
+  assert.equal(one.bias, 0); // une seule mesure : pas de correction
+  const many = S.computeRirBias([1, 2, 3, 4, 5, 6].map(() => ({ est: 1, at: 10, reps: 13 })));
+  assert.equal(many.n, 6);
+  assert.equal(many.bias, 1.5); // 2 × 6/8 = 1,5
+});
+
+test('biais appliqué : un RIR noté 2 par quelqu\'un qui sous-estime de 2 vaut 4', () => {
+  S.setRirBias(2);
+  const t = S.scienceTarget(ex, H([[80, 8, 2], [80, 8, 2], [80, 8, 2]]), settings);
+  S.setRirBias(0);
+  assert.equal(t.kind, 'up'); // corrigé à RIR 4 → "trop facile"
+});
+
+test('relance après plateau : nouvelle fourchette, charge recalculée depuis le 1RM', () => {
+  const changed = { ...ex, repMin: 10, repMax: 15, rangeChangedAt: Date.now() - 864e5 };
+  const t = S.scienceTarget(changed, H([[80, 8, 2], [80, 8, 2], [80, 8, 2]]), settings);
+  assert.equal(t.kind, 'reset');
+  assert.deepEqual([...t.reps], [10, 10, 10]);
+  assert.ok(t.weight < 80 && t.weight >= 65); // 1RM ~101 kg → ~72,5 kg pour 10 reps @2
+});

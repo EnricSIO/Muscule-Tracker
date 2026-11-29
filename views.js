@@ -41,6 +41,10 @@ function viewToday() {
     ${dl && dl.left > 0 ? `<div class="card alert deload" style="margin-top:10px"><b>🧘 Décharge en cours</b>
         <p class="small" style="margin:4px 0">Encore ${dl.left} séance${dl.left > 1 ? 's' : ''} allégée${dl.left > 1 ? 's' : ''} : moitié des séries, −10 % de charge.</p>
         <button class="link small" data-a="deload-stop">Arrêter la décharge</button></div>` : ''}
+    ${coachCard()}
+    ${(() => { const gap = last ? Math.floor((Date.now() - last.date) / DAY) : 0; return gap >= 14 ? `<div class="card alert" style="margin-top:10px;border-color:var(--accent)"><b>👋 Bon retour !</b>
+      <p class="small" style="margin:4px 0 0">${gap} jours depuis ta dernière séance. J'ai allégé les charges pour reprendre en douceur ; elles remonteront vite selon ton RIR.</p>
+      <div class="muted small">📚 ${esc(refShort('bosquet2013'))}</div></div>` : ''; })()}
     ${advice ? `<div class="card alert retry" style="margin-top:10px"><b>🧪 Décharge conseillée</b>
         <p class="small" style="margin:4px 0">${esc(advice.reason)} Une semaine allégée (moitié des séries, −10 % de charge) permet de récupérer puis de repartir plus fort.</p>
         <div class="muted small">📚 ${advice.refs.map((k) => esc(refShort(k))).join(' · ')}</div>
@@ -61,6 +65,16 @@ function viewToday() {
       <button class="list-btn" data-a="open-summary" data-id="${last.id}"><span>${esc(last.dayName)}</span><span class="muted">${dateLabel(last.date)}${daysAgo(last.date)}</span></button>` : ''}
   `;
 }
+function coachCard() {
+  const log = (state.settings.coachLog || []).filter((x) => !x.seen);
+  if (!log.length) return '';
+  return `<div class="card coach" style="margin-top:10px"><b>🤖 J'ai ajusté ton programme</b>
+    ${log.map((x) => `<div class="coach-item"><div class="small"><b>${esc(x.text)}</b> <span class="muted">(${esc(x.day || '')})</span></div>
+      <div class="muted small">${esc(x.why)}${x.refs && x.refs.length ? ` 📚 ${x.refs.map((k) => esc(refShort(k))).join(' · ')}` : ''}</div>
+      ${x.prev ? `<button class="link small" data-a="coach-undo" data-id="${x.id}">Annuler ce changement</button>` : ''}</div>`).join('')}
+    <button class="btn sm" data-a="coach-ok" style="margin-top:6px">OK, compris</button></div>`;
+}
+
 function timeBox(day) {
   const est = dayMinutes(day);
   const fit = ui.budget ? fitToTime(day.exercises, ui.budget, restFallback(), durationFactor(day)) : null;
@@ -80,8 +94,8 @@ function daysAgo(ts) {
   return d === 0 ? " · aujourd'hui" : d === 1 ? ' · hier' : ` · il y a ${d} j`;
 }
 
-function lastLabel(exId) {
-  const h = exHistory(findEx(exId) || exId)[0];
+function lastLabel(e) {
+  const h = exHistory(exOfEntry(e) || e.exId)[0];
   return h ? `Dernière fois : ${setsLabel(h.entry.sets)}` : 'Jamais fait';
 }
 
@@ -111,7 +125,7 @@ function viewActive() {
 }
 
 function entryCard(e, ei) {
-  const ex = findEx(e.exId);
+  const ex = exOfEntry(e);
   const t = e.target;
   const done = e.sets.filter((s) => s.done).length;
   const w = e.sets[0]?.weight || 0;
@@ -121,14 +135,18 @@ function entryCard(e, ei) {
   const rirOpts = (v) => `<option value="">RIR</option>${[0, 1, 2, 3, 4, 5].map((n) => `<option value="${n}" ${v === n ? 'selected' : ''}>${n === 5 ? '5+' : n}</option>`).join('')}`;
   return `
   <section class="card ex ${done === e.sets.length ? 'complete' : ''}" id="ex-${ei}">
-    <div class="ex-head"><h2><span class="lbl-badge">${esc(e.label || '')}</span>${esc(e.name)}</h2><span class="muted small num">${done}/${e.sets.length} ${done === e.sets.length ? '✅' : ''}</span></div>
+    <div class="ex-head"><h2><span class="lbl-badge">${esc(e.label || '')}</span>${esc(e.name)}</h2>
+      <span class="row" style="gap:8px;flex-wrap:nowrap"><span class="muted small num">${done}/${e.sets.length} ${done === e.sets.length ? '✅' : ''}</span>
+      ${done < e.sets.length ? `<button class="icon-btn" data-a="sess-swap-open" data-ei="${ei}" aria-label="Remplacer cet exercice">⇄</button>` : ''}</span></div>
+    ${e.swappedFrom ? `<div class="muted small">⇄ remplace ${esc(e.swappedFrom)}</div>` : ''}
+    ${ui.swapEntry === ei ? sessionSwapPanel(e, ei) : ''}
     ${e.note ? `<div class="muted small">💬 ${esc(e.note)}</div>` : ''}
     <div class="hint ${t.kind}">${esc(t.msg)} <button class="link small" data-a="entry-why" data-ei="${ei}">${e.showWhy ? 'Masquer' : 'Pourquoi ?'}</button>
       ${e.showWhy ? whyHtml(t) : ''}</div>
     ${e.suggest ? `<div class="hint up row between" style="flex-wrap:nowrap"><span>💡 ${esc(e.suggest.msg)}</span>
       <span class="row" style="gap:6px;flex-wrap:nowrap"><button class="btn sm primary" data-a="apply-sug" data-ei="${ei}">Appliquer</button>
       <button class="icon-btn" data-a="dismiss-sug" data-ei="${ei}" aria-label="Ignorer">✕</button></span></div>` : ''}
-    <div class="muted small">${ex ? `Fourchette ${ex.repMin}–${ex.repMax} reps${science() && Number.isFinite(t.rir) ? ` · cible ${t.rir} RIR` : ''} · repos ${mmssRest(e.rest)} · ` : ''}${esc(lastLabel(e.exId))}</div>
+    <div class="muted small">${ex ? `Fourchette ${ex.repMin}–${ex.repMax} reps${science() && Number.isFinite(t.rir) ? ` · cible ${t.rir} RIR` : ''} · repos ${e.rest ? mmssRest(e.rest) : 'enchaîne'} · ` : ''}${esc(lastLabel(e))}</div>
     <div class="tools">
       ${wu.length ? `<button class="link" data-a="warmup" data-ei="${ei}">${e.showWarmup ? 'Masquer' : 'Échauffement'}</button>` : ''}
       <span class="plates">${ex && ex.bw ? (state.settings.bodyWeight ? `Lesté · poids du corps ${fmt(state.settings.bodyWeight)} kg pris en compte` : '⚠️ Renseigne ton poids de corps (onglet Plus)') : esc(platesLabel(w))}</span>
@@ -136,12 +154,16 @@ function entryCard(e, ei) {
     ${e.showWarmup && wu.length ? `<div class="warmup">${wu.map(([ww, r]) => `<div><span>${fmt(ww)} kg × ${r}</span><span class="muted">${esc(platesLabel(ww))}</span></div>`).join('')}</div>` : ''}
     <div class="sets ${rir ? 'with-rir' : ''}">
       <div class="set-row head"><span></span><span>${ex && ex.bw ? 'lest kg' : 'kg'}</span><span>reps</span>${rir ? '<span>RIR</span>' : ''}<span></span></div>
+      ${e.sets.some((s) => s.fail) ? `<div class="hint ${e.calib ? 'reps' : 'retry'} small">${e.calib
+        ? `🎯 <b>Calibration du RIR</b> : à la dernière série, arrivé à ${e.sets[e.sets.length - 1].at} reps, estime combien tu pourrais encore en faire (colonne RIR), puis continue jusqu'à l'échec et note le total. L'app apprend ainsi à corriger tes RIR.`
+        : `🔥 Dernière série à l'échec. Arrivé à ${e.sets[e.sets.length - 1].at} reps, estime ton RIR (optionnel, ça calibre l'app), puis continue jusqu'à l'échec et note le total.`}</div>` : ''}
       ${e.sets.map((s, si) => `
-        <div class="set-row ${s.done ? 'done' : ''} ${ex && s.done && s.reps < ex.repMin ? 'under' : ''}">
-          <span class="n">${si + 1}</span>
+        <div class="set-row ${s.done ? 'done' : ''} ${s.fail ? 'fail' : ''} ${ex && s.done && s.reps < ex.repMin && !s.fail ? 'under' : ''}">
+          <span class="n">${s.fail ? '🔥' : si + 1}</span>
           <input inputmode="decimal" enterkeyhint="next" aria-label="Charge série ${si + 1}" data-set="${ei}:${si}" data-f="weight" value="${s.weight ? fmt(s.weight) : ''}" placeholder="0">
-          <input inputmode="numeric" enterkeyhint="done" aria-label="Reps série ${si + 1}" data-set="${ei}:${si}" data-f="reps" value="${s.reps}" placeholder="${s.target}">
-          ${rir ? `<select aria-label="Reps en réserve série ${si + 1}" data-set="${ei}:${si}" data-f="rir" class="${Number.isFinite(s.rir) ? 'set' : ''}">${rirOpts(s.rir)}</select>` : ''}
+          <input inputmode="numeric" enterkeyhint="done" aria-label="Reps série ${si + 1}" data-set="${ei}:${si}" data-f="reps" value="${s.fail && !s.done ? '' : s.reps}" placeholder="${s.fail ? 'total' : s.target}">
+          ${s.fail ? `<select aria-label="RIR estimé à ${s.at} reps" data-set="${ei}:${si}" data-f="est" class="${Number.isFinite(s.est) ? 'set' : ''}"><option value="">à ${s.at} ?</option>${[0, 1, 2, 3, 4, 5].map((n) => `<option value="${n}" ${s.est === n ? 'selected' : ''}>${n === 5 ? '5+' : n}</option>`).join('')}</select>`
+            : rir ? `<select aria-label="Reps en réserve série ${si + 1}" data-set="${ei}:${si}" data-f="rir" class="${Number.isFinite(s.rir) ? 'set' : ''}">${rirOpts(s.rir)}</select>` : ''}
           <button class="check" data-a="toggle" data-ei="${ei}" data-si="${si}" aria-label="Valider la série ${si + 1}">✓</button>
         </div>`).join('')}
     </div>
@@ -149,6 +171,22 @@ function entryCard(e, ei) {
       ${e.sets.length > 1 ? `<button class="link" data-a="delset" data-ei="${ei}">− série</button>` : ''}
       ${rir && ei === 0 && !state.sessions.length ? '<span class="muted small">RIR = reps que tu aurais encore pu faire</span>' : ''}</div>
   </section>`;
+}
+
+function sessionSwapPanel(e, ei) {
+  const alts = sessionAlternatives(ei);
+  const reason = ui.swapReason || 'busy';
+  return `<div class="swap" style="margin-bottom:8px">
+    <div class="lbl">Pourquoi ?</div>
+    <div class="chips">${[['busy', '🚧 Machine occupée'], ['pain', '🤕 Douleur'], ['other', '🔄 Envie de changer']].map(([k, v]) => `<button class="chip sm ${reason === k ? 'on' : ''}" data-a="sess-swap-reason" data-v="${k}">${v}</button>`).join('')}</div>
+    ${reason === 'pain' ? '<p class="muted small" style="margin:6px 0 0">Je note la douleur sur cet exercice. Si elle revient, je le remplace dans ton programme. Douleur vive ou persistante : consulte un professionnel.</p>' : ''}
+    <div class="lbl">Remplacer par</div>
+    ${alts.map((x, k) => `<button class="alt" data-a="sess-swap" data-k="${k}"><b>${esc(x.def.name)}</b>${x.def.trend ? ' <span class="badge up">🧪</span>' : ''}
+      <span class="muted small">${x.def.muscles.map((m) => MUSCLES[m]).join(', ')}${x.def.equip === 'bw' ? ' · poids du corps' : x.def.equip === 'db' ? ' · haltères' : ''}</span></button>`).join('') || '<p class="muted small">Pas d\'alternative connue.</p>'}
+    <div class="row" style="flex-wrap:nowrap;gap:6px;margin-top:4px"><input id="sess-swap-custom" class="grow" placeholder="Autre exercice…" style="min-width:0">
+      <button class="btn sm primary" data-a="sess-swap-custom">OK</button></div>
+    <button class="link" data-a="sess-swap-close" style="margin-top:6px">Annuler</button>
+  </div>`;
 }
 
 function viewSummary() {
@@ -542,8 +580,9 @@ function weeklyReport() {
     for (const s of week) for (const e of s.entries) {
       const ex = findEx(e.exId);
       for (const set of e.sets) {
+        if (set.fail) continue; // échec volontaire : pas une erreur de calibrage
         total++;
-        if (Number.isFinite(set.rir)) { logged++; if (ex) diffs.push(set.rir - targetRir(ex, st)); }
+        if (Number.isFinite(set.rir)) { logged++; if (ex) diffs.push(setRir(set, 0) - targetRir(ex, st)); }
       }
     }
     if (total && logged / total < 0.5) {
@@ -709,6 +748,7 @@ function viewMore() {
       ${science() ? `<div class="lbl" style="margin-top:12px">Cible de volume (séries dures / muscle / semaine)</div>
       <div class="chips">${Object.entries(VOLUME_TARGETS).map(([k, v]) => `<button class="chip ${(st.volumeTarget || 'optimal') === k ? 'on' : ''}" data-a="set-opt" data-k="volumeTarget" data-v="${k}">${v.label} · ${v.range}</button>`).join('')}</div>
       <p class="muted small">${{ efficient: 'Meilleur rapport gains / temps / fatigue : chaque série compte beaucoup, idéal si tu as peu de temps ou récupères mal.', optimal: 'Plus de croissance au total : les gains continuent d\'augmenter jusqu\'à ~20 séries, de moins en moins vite.', high: 'Pour pratiquants avancés qui récupèrent bien. Surveille la fatigue (l\'app proposera des décharges).' }[st.volumeTarget || 'optimal']}</p>` : ''}
+      ${science() ? failureSettings() : ''}
       <div class="ex-grid" style="grid-template-columns:1fr 1fr;margin-top:8px">${setField('bodyWeight', 'Poids de corps (kg)', st.bodyWeight ?? '')}<span class="muted small" style="align-self:end">Pour les exercices lestés (tractions, dips, pompes).</span></div>
       <label class="row check-row"><input type="checkbox" data-s="logRir" ${st.logRir ? 'checked' : ''}> Noter le RIR à chaque série${science() ? ' (recommandé)' : ''}</label>
       ${science() ? `<div style="margin-top:12px">${dl && dl.left > 0
@@ -759,8 +799,27 @@ function viewScience() {
     ${sec('11. Séance en temps limité', 'Pressé ? Choisis 30, 45, 60 ou 75 min. L\'app garde l\'intensité (les charges) et retire des séries en commençant par l\'isolation, sans descendre sous 2 séries sur les polyarticulaires. Réduire temporairement le volume en gardant la charge suffit à conserver ses acquis. La durée estimée se calibre sur la durée réelle de tes séances.', ['bickel2011'])}
     ${sec('12. Bilan et objectifs', 'Chaque semaine, l\'app analyse ta régularité, ton volume par muscle, la justesse de ton effort (RIR réel comparé à la cible) et ta progression sur 4 semaines. Pour un objectif de force, elle projette une date d\'atteinte à partir de la tendance de ton 1RM estimé sur 8 semaines.', ['schoenfeld2017vol', 'refalo2023'])}
     ${sec('13. Fréquence par muscle et par mouvement', 'Deux fréquences comptent. Par muscle, au moins 2 fois par semaine permet de répartir le volume. Par mouvement, la force est spécifique au geste : refaire le même squat ou le même développé couché plusieurs fois par semaine fait davantage progresser dessus, et donne à l\'app plus de données pour ajuster tes charges. Le générateur garde donc par défaut un socle de mouvements identiques et ne fait varier que les accessoires, ce qui suffit à travailler les muscles sous d\'autres angles.', ['grgic2018', 'schoenfeld2016freq', 'kassiano2022'])}
+    ${sec('14. Échec et calibration du RIR', 'Aller à l\'échec sur la dernière série est compatible avec l\'app : cette série est comptée comme volontaire et ne fait pas baisser tes charges. Elle sert même à mesurer ton 1RM plus précisément. On se trompe tous un peu sur son RIR, surtout loin de l\'échec. En estimant ton RIR puis en continuant jusqu\'à l\'échec, l\'app mesure ton écart personnel et corrige tous ses calculs.', ['halperin2022', 'robinson2024'])}
     <section class="card"><h2>Références</h2><ol class="ref-list">${Object.values(REFS).map((r) => `<li>${esc(r)}</li>`).join('')}</ol>
       <p class="muted small">Ces règles sont des moyennes issues d'études ; écoute aussi tes sensations, et en cas de douleur, consulte un professionnel.</p></section>`;
+}
+
+function failureSettings() {
+  const st = state.settings;
+  const info = rirBiasInfo();
+  const biasTxt = !info.n ? 'Pas encore de mesure.'
+    : info.n < 2 ? '1 mesure : il en faut au moins 2 avant de corriger.'
+    : Math.abs(info.bias) < 0.5 ? `Tes estimations sont justes (${info.n} mesures) : aucune correction.`
+    : `Tu ${info.bias > 0 ? 'sous-estimes' : 'surestimes'} tes reps en réserve d'environ ${fmt(Math.abs(info.bias))} rep (${info.n} mesures) : l'app corrige automatiquement tes RIR.`;
+  return `<div class="lbl" style="margin-top:12px">Dernière série à l'échec</div>
+    <div class="chips">${[['off', 'Jamais'], ['isolation', 'Isolation seulement'], ['all', 'Tous les exercices']].map(([k, v]) => `<button class="chip ${st.failureMode === k ? 'on' : ''}" data-a="set-opt" data-k="failureMode" data-v="${k}">${v}</button>`).join('')}</div>
+    <p class="muted small">${{ off: 'Toutes les séries s\'arrêtent à ton RIR cible.', isolation: 'Bon compromis : l\'échec apporte un léger plus pour le muscle, et sur l\'isolation il coûte peu en fatigue et en risque.', all: 'Possible, mais sur les gros mouvements lourds (squat, soulevé de terre), l\'échec fatigue beaucoup pour aucun gain de force supplémentaire.' }[st.failureMode || 'off']}
+      La série à l'échec est comptée comme volontaire : elle ne fait pas baisser tes charges. 📚 ${esc(refShort('robinson2024'))} · ${esc(refShort('refalo2023'))}</p>
+    <div class="lbl" style="margin-top:12px">Calibration du RIR</div>
+    <p class="small" style="margin:0">${esc(biasTxt)}</p>
+    <p class="muted small">Tout le monde se trompe un peu sur son RIR, surtout loin de l'échec. En estimant ton RIR puis en continuant jusqu'à l'échec, l'app mesure ton écart et corrige ses calculs. 📚 ${esc(refShort('halperin2022'))}</p>
+    <label class="row check-row" style="margin-top:4px"><input type="checkbox" data-s="autoCalib" ${st.autoCalib ? 'checked' : ''}> Calibration automatique toutes les ~2 semaines (sur un exercice d'isolation)</label>
+    ${info.n ? '<button class="link small" data-a="calib-reset">Réinitialiser la calibration</button>' : ''}`;
 }
 
 function setField(key, label, val) {
@@ -838,6 +897,7 @@ document.addEventListener('submit', async (ev) => {
 /* ---------------- Rendu ---------------- */
 
 function render() {
+  refreshRirBias();
   const views = { today: viewToday, program: viewProgram, history: viewHistory, stats: viewStats, more: viewMore, summary: viewSummary, science: viewScience, programs: viewPrograms, generate: viewGenerate };
   $('#app').innerHTML = (views[ui.view] || viewToday)();
   const navView = { summary: 'today', science: 'more', programs: 'program', generate: 'program' }[ui.view] || ui.view;
