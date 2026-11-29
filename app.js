@@ -49,7 +49,7 @@ function defaultProgram() {
 /* ---------------- State ---------------- */
 
 let state = load();
-const ui = { view: 'today', histTab: 'sessions', exName: null, summaryId: null, calcWeight: '' };
+const ui = { view: 'today', histTab: 'sessions', exName: null, summaryId: null, calcWeight: '', authMode: 'login', authBusy: false, recovery: false };
 
 function load() {
   try {
@@ -267,6 +267,7 @@ function finishSession() {
   state.active = null;
   stopTimer();
   save();
+  Sync.sessionChanged(session.id);
   ui.view = 'summary';
   ui.summaryId = session.id;
   render();
@@ -392,6 +393,14 @@ function viewToday() {
   return `
     <div class="row between"><span class="muted small">${dateLabel(Date.now(), { weekday: 'long', day: 'numeric', month: 'long' })}</span>
       <span class="muted small">${weekCount} séance${weekCount > 1 ? 's' : ''} cette semaine</span></div>
+    ${Sync.user ? `<div class="muted small" data-sync-status>${esc(Sync.statusLabel())}</div>` : ''}
+    ${Sync.enabled && !Sync.user && !localStorage.getItem('muscu.nudge') ? `
+      <div class="card nudge" style="margin-top:10px">
+        <b>☁️ Sauvegarde tes séances en ligne</b>
+        <p class="muted small" style="margin:4px 0 8px">Crée un compte pour ne jamais perdre ton historique et le retrouver sur tous tes appareils.</p>
+        <div class="row gap"><button class="btn sm primary" data-a="nav" data-v="more">Créer un compte</button>
+          <button class="link" data-a="nudge-off">Plus tard</button></div>
+      </div>` : ''}
     <section class="card" style="margin-top:10px">
       <div class="muted small">Prochaine séance</div>
       <h1>${esc(nd.name)}</h1>
@@ -665,6 +674,7 @@ function viewMore() {
   const st = state.settings;
   const calcW = num(ui.calcWeight, 0);
   return `<h1>Plus</h1>
+    ${viewAccount()}
     <h3>Calculateur de disques</h3>
     <div class="card">
       <label class="field"><span>Charge totale (kg)</span><input id="calc" inputmode="decimal" value="${esc(ui.calcWeight)}" placeholder="ex : 82,5"></label>
@@ -684,13 +694,81 @@ function viewMore() {
     </div>
     <h3>Sauvegarde</h3>
     <div class="card">
-      <p class="muted small" style="margin-top:0">Tes données restent sur cet appareil (dans le navigateur). Exporte régulièrement un fichier de sauvegarde, et utilise-le pour transférer tes données vers un autre appareil.</p>
+      <p class="muted small" style="margin-top:0">${Sync.user
+        ? 'Tes données sont sauvegardées dans la base en ligne. Tu peux aussi exporter un fichier JSON (copie de sécurité, ou pour les analyser ailleurs).'
+        : 'Sans compte, tes données restent uniquement sur cet appareil (dans le navigateur). Exporte régulièrement un fichier de sauvegarde.'}</p>
       <div class="row gap"><button class="btn sm" data-a="export">⬇️ Exporter</button>
         <label class="btn sm" style="display:inline-block">⬆️ Importer<input type="file" accept="application/json,.json" id="import" hidden></label>
-        <button class="btn sm ghost danger" data-a="reset">Tout effacer</button></div>
+        ${Sync.user ? '' : '<button class="btn sm ghost danger" data-a="reset">Tout effacer</button>'}</div>
     </div>
     <p class="muted small" style="text-align:center">Astuce : ajoute l'app à ton écran d'accueil (Partager → « Sur l'écran d'accueil ») pour l'utiliser comme une vraie app, même hors-ligne.</p>`;
 }
+function viewAccount() {
+  if (!Sync.enabled) {
+    return `<h3>Compte</h3><div class="card"><p class="muted small" style="margin:0">Base de données non configurée : les données restent sur cet appareil. (Voir le README pour brancher Supabase.)</p></div>`;
+  }
+  if (ui.recovery && Sync.user) {
+    return `<h3>Nouveau mot de passe</h3><form class="card auth" data-form="newpass">
+      <label class="field"><span>Nouveau mot de passe</span><input type="password" name="password" autocomplete="new-password" minlength="6" required></label>
+      <button class="btn primary big" ${ui.authBusy ? 'disabled' : ''}>Enregistrer</button></form>`;
+  }
+  if (Sync.user) {
+    const last = Sync.lastSync ? new Date(Sync.lastSync).toLocaleString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : 'jamais';
+    return `<h3>Compte</h3><div class="card">
+      <div><b>${esc(Sync.user.email)}</b></div>
+      <div class="small" data-sync-status style="margin-top:4px">${esc(Sync.statusLabel())}</div>
+      <div class="muted small">Dernière synchro : ${last}</div>
+      ${Sync.lastError ? `<div class="small" style="color:var(--bad);margin-top:4px">${esc(Sync.lastError)}</div>` : ''}
+      <div class="row gap" style="margin-top:10px"><button class="btn sm" data-a="sync-now">🔄 Synchroniser</button>
+        <button class="btn sm ghost danger" data-a="logout">Se déconnecter</button></div></div>`;
+  }
+  const signup = ui.authMode === 'signup';
+  const reset = ui.authMode === 'reset';
+  return `<h3>Compte</h3>
+    <form class="card auth" data-form="${ui.authMode}">
+      <p class="muted small" style="margin-top:0">${reset ? 'On t\'envoie un lien par email pour choisir un nouveau mot de passe.'
+        : 'Connecte-toi pour sauvegarder tes séances dans la base de données et les retrouver sur tous tes appareils.'}</p>
+      <label class="field"><span>Email</span><input type="email" name="email" autocomplete="email" inputmode="email" required></label>
+      ${reset ? '' : `<label class="field" style="margin-top:8px"><span>Mot de passe${signup ? ' (6 caractères min.)' : ''}</span>
+        <input type="password" name="password" autocomplete="${signup ? 'new-password' : 'current-password'}" minlength="6" required></label>`}
+      <button class="btn primary big" ${ui.authBusy ? 'disabled' : ''}>${ui.authBusy ? '…' : reset ? 'Envoyer le lien' : signup ? 'Créer mon compte' : 'Se connecter'}</button>
+      <div class="row between" style="margin-top:6px">
+        <button type="button" class="link" data-a="auth-mode" data-m="${signup ? 'login' : 'signup'}">${signup ? 'J\'ai déjà un compte' : 'Créer un compte'}</button>
+        ${reset ? '<button type="button" class="link" data-a="auth-mode" data-m="login">Retour</button>'
+          : '<button type="button" class="link" data-a="auth-mode" data-m="reset">Mot de passe oublié ?</button>'}
+      </div>
+    </form>`;
+}
+
+const AUTH_ERRORS = {
+  'Invalid login credentials': 'Email ou mot de passe incorrect.',
+  'Email not confirmed': 'Confirme d\'abord ton email (regarde dans ta boîte mail).',
+  'User already registered': 'Un compte existe déjà avec cet email.',
+};
+const authMsg = (e) => AUTH_ERRORS[e?.message] || e?.message || 'Erreur, réessaie.';
+
+document.addEventListener('submit', async (ev) => {
+  const form = ev.target.closest('[data-form]');
+  if (!form) return;
+  ev.preventDefault();
+  const kind = form.dataset.form;
+  const email = form.email?.value.trim();
+  const password = form.password?.value;
+  if (!navigator.onLine) { toast('Pas de connexion internet'); return; }
+  ui.authBusy = true; render();
+  try {
+    if (kind === 'login') { await Sync.signIn(email, password); toast('Connecté ✅'); }
+    else if (kind === 'signup') {
+      const needConfirm = await Sync.signUp(email, password);
+      if (needConfirm) { ui.authMode = 'login'; toast('📧 Clique sur le lien reçu par email, puis connecte-toi.'); }
+      else toast('Compte créé ✅');
+    } else if (kind === 'reset') { await Sync.resetPassword(email); ui.authMode = 'login'; toast('📧 Email envoyé'); }
+    else if (kind === 'newpass') { await Sync.updatePassword(password); ui.recovery = false; toast('Mot de passe modifié ✅'); }
+  } catch (e) { toast(authMsg(e)); }
+  ui.authBusy = false;
+  render();
+});
+
 function setField(key, label, val) {
   return `<label class="field"><span>${label}</span><input inputmode="decimal" data-s="${key}" value="${esc(String(val).replace('.', ','))}"></label>`;
 }
@@ -736,33 +814,43 @@ document.addEventListener('click', (ev) => {
 
     case 'day-add':
       P.days.push({ id: uid(), name: `Séance ${String.fromCharCode(65 + P.days.length)}`, exercises: [] });
-      save(); render(); break;
+      save(); Sync.profileChanged(); render(); break;
     case 'day-del':
-      if (confirm(`Supprimer « ${P.days[+d.di].name} » ? L'historique est conservé.`)) { P.days.splice(+d.di, 1); save(); render(); }
+      if (confirm(`Supprimer « ${P.days[+d.di].name} » ? L'historique est conservé.`)) { P.days.splice(+d.di, 1); save(); Sync.profileChanged(); render(); }
       break;
-    case 'day-move': move(P.days, +d.di, +d.dir); save(); render(); break;
+    case 'day-move': move(P.days, +d.di, +d.dir); save(); Sync.profileChanged(); render(); break;
     case 'ex-add':
       P.days[+d.di].exercises.push({ id: uid(), name: '', sets: 3, repMin: 8, repMax: 12, increment: 2.5, startWeight: 0, rest: null });
-      save(); render();
+      save(); Sync.profileChanged(); render();
       { const inputs = document.querySelectorAll(`[data-p^="${d.di}:"][data-p$=":name"]`); const last = inputs[inputs.length - 1]; if (last) last.focus(); }
       break;
     case 'ex-del': {
       const ex = P.days[+d.di].exercises[+d.xi];
-      if (confirm(`Supprimer « ${ex.name || 'cet exercice'} » ? L'historique est conservé.`)) { P.days[+d.di].exercises.splice(+d.xi, 1); save(); render(); }
+      if (confirm(`Supprimer « ${ex.name || 'cet exercice'} » ? L'historique est conservé.`)) { P.days[+d.di].exercises.splice(+d.xi, 1); save(); Sync.profileChanged(); render(); }
       break;
     }
-    case 'ex-move': move(P.days[+d.di].exercises, +d.xi, +d.dir); save(); render(); break;
+    case 'ex-move': move(P.days[+d.di].exercises, +d.xi, +d.dir); save(); Sync.profileChanged(); render(); break;
 
     case 'hist-tab': ui.histTab = d.t; ui.exName = null; render(); break;
     case 'ex-open': ui.exName = d.name; render(); window.scrollTo(0, 0); break;
     case 'ex-back': ui.exName = null; render(); break;
     case 'sess-del':
       if (confirm('Supprimer définitivement cette séance de l\'historique ?')) {
-        state.sessions = state.sessions.filter((s) => s.id !== d.id); save(); render();
+        state.sessions = state.sessions.filter((s) => s.id !== d.id); save(); Sync.sessionDeleted(d.id); render();
       }
       break;
 
     case 'export': exportData(); break;
+    case 'nudge-off': try { localStorage.setItem('muscu.nudge', '1'); } catch { /* ignore */ } render(); break;
+    case 'auth-mode': ui.authMode = d.m; render(); break;
+    case 'sync-now': Sync.syncNow().then(() => { render(); toast(Sync.lastError ? '⚠️ ' + Sync.lastError : 'Synchronisé ☁️'); }); break;
+    case 'logout': {
+      const n = Sync.pendingCount();
+      const msg = n ? `⚠️ ${n} changement(s) pas encore envoyé(s) seront perdus. Se déconnecter quand même ?`
+        : 'Se déconnecter ? Tes données restent dans la base et seront retirées de cet appareil.';
+      if (confirm(msg)) Sync.signOut().then(() => toast('Déconnecté'));
+      break;
+    }
     case 'reset':
       if (confirm('Effacer TOUTES les données (programme + historique) ? Pense à exporter avant.') && confirm('Vraiment sûr ?')) {
         localStorage.removeItem(STORAGE_KEY); state = load(); stopTimer(); save(); render(); toast('Données effacées');
@@ -804,13 +892,14 @@ document.addEventListener('input', (ev) => {
   if (el.dataset.p) {
     const [di, xi, key] = el.dataset.p.split(':');
     const day = state.program.days[+di];
-    if (+xi === -1) { day.name = el.value; save(); return; }
+    if (+xi === -1) { day.name = el.value; save(); Sync.profileChanged(); return; }
     const ex = day.exercises[+xi];
     if (key === 'name') ex.name = el.value;
     else if (key === 'rest') ex.rest = el.value.trim() === '' ? null : Math.max(0, Math.round(num(el.value, 0)));
     else if (['sets', 'repMin', 'repMax'].includes(key)) ex[key] = Math.max(key === 'sets' ? 1 : 0, Math.round(num(el.value, ex[key])));
     else ex[key] = Math.max(0, num(el.value, 0));
     save();
+    Sync.profileChanged();
     return;
   }
   if (el.dataset.s) {
@@ -819,6 +908,7 @@ document.addEventListener('input', (ev) => {
     else if (k === 'plates') state.settings.plates = el.value.split(/[\s;]+/).map((x) => num(x, 0)).filter((x) => x > 0);
     else state.settings[k] = Math.max(0, num(el.value, DEFAULT_SETTINGS[k]));
     save();
+    Sync.profileChanged();
     return;
   }
   if (el.id === 'calc') {
@@ -843,7 +933,7 @@ document.addEventListener('focusin', (ev) => {
 });
 
 function exportData() {
-  const blob = new Blob([JSON.stringify({ app: 'muscu-log', version: 1, exportedAt: new Date().toISOString(), ...state }, null, 2)], { type: 'application/json' });
+  const blob = new Blob([JSON.stringify({ app: 'muscu-log', version: 1, exportedAt: new Date().toISOString(), program: state.program, settings: state.settings, sessions: state.sessions }, null, 2)], { type: 'application/json' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
   a.download = `muscu-sauvegarde-${new Date().toISOString().slice(0, 10)}.json`;
@@ -859,9 +949,11 @@ function importData(file) {
       const data = JSON.parse(r.result);
       if (!data.program || !Array.isArray(data.sessions)) throw new Error('format');
       if (!confirm(`Importer ${data.sessions.length} séance(s) ? Les données actuelles seront remplacées.`)) return;
-      const { app, version, exportedAt, ...rest } = data;
+      const { app, version, exportedAt, sync, ...rest } = data;
+      const keepSync = state.sync;
       state = migrate(rest);
-      save(); render(); toast('Données importées ✅');
+      state.sync = keepSync;
+      save(); Sync.allChanged(); render(); toast('Données importées ✅');
     } catch { toast('Fichier invalide'); }
   };
   r.readAsText(file);
@@ -871,6 +963,7 @@ function importData(file) {
 
 if (state.active) ui.view = 'today';
 render();
+Sync.init().catch((e) => console.warn('Sync init', e));
 
 if ('serviceWorker' in navigator && location.protocol !== 'file:') {
   window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));

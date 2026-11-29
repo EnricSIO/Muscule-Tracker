@@ -1,7 +1,7 @@
 // Service worker : l'app fonctionne hors-ligne (salle de sport sans réseau).
 // Incrémente CACHE à chaque déploiement pour forcer la mise à jour.
-const CACHE = 'muscu-v1';
-const ASSETS = ['./', 'index.html', 'style.css', 'app.js', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png'];
+const CACHE = 'muscu-v2';
+const ASSETS = ['./', 'index.html', 'style.css', 'app.js', 'sync.js', 'config.js', 'vendor/supabase.js', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ASSETS)).then(() => self.skipWaiting()));

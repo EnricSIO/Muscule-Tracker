@@ -2,7 +2,8 @@
 
 Application web (PWA) pour suivre ses séances de musculation, avec **progression automatique**.
 Elle s'installe sur l'écran d'accueil du téléphone et fonctionne **hors-ligne**.
-Pas de compte ni de serveur : les données restent sur l'appareil.
+Les données sont enregistrées dans une **base de données PostgreSQL (Supabase)** et synchronisées entre tes appareils.
+Sans connexion, tout est gardé sur le téléphone puis envoyé dès que le réseau revient.
 
 ## Fonctionnalités
 
@@ -18,8 +19,31 @@ Pas de compte ni de serveur : les données restent sur l'appareil.
 - **Échauffement suggéré** et **calculateur de disques** (« par côté : 20 + 5 »).
 - **Historique** des séances et **graphique de progression** par exercice.
 - **Stats** : assiduité sur 12 semaines, semaines d'affilée, volume hebdomadaire.
-- **Sauvegarde** : export / import d'un fichier JSON (aussi pour changer de téléphone).
+- **Compte + base de données** : séances, programme et réglages sauvegardés en ligne, synchronisés entre appareils (mode hors-ligne avec file d'attente).
+- **Export / import** d'un fichier JSON (copie de sécurité).
 - Notes de séance, thème clair/sombre automatique.
+
+## Brancher la base de données (Supabase, gratuit)
+
+1. Crée un compte sur https://supabase.com puis **New project** (région Europe, ex. Paris ou Frankfurt).
+2. **SQL Editor → New query** : colle le contenu de [`supabase/schema.sql`](supabase/schema.sql) puis **Run**.
+   Ça crée les tables `profiles` (programme + réglages) et `sessions` (séances), protégées par des règles
+   *Row Level Security* : chaque utilisateur ne voit que ses propres données.
+3. **Authentication → URL Configuration** : mets l'adresse GitHub Pages de l'app dans **Site URL**
+   (ex. `https://enricsio.github.io/Muscule-Tracker/`), pour que les liens reçus par email (confirmation, mot de passe oublié) ramènent dans l'app.
+4. **Project Settings → API** : copie la **Project URL** et la clé **anon / publishable** dans [`config.js`](config.js).
+   Cette clé est faite pour être publique ; la sécurité repose sur les règles RLS.
+
+Sans configuration, l'app fonctionne quand même, avec les données uniquement sur l'appareil.
+
+Les données sont consultables dans Supabase : **Table Editor**, ou en SQL, par exemple :
+
+```sql
+-- Toutes les séries de squat
+select s.started_at, e->>'name' as exercice, set->>'weight' as kg, set->>'reps' as reps
+from sessions s, jsonb_array_elements(s.entries) e, jsonb_array_elements(e->'sets') set
+where e->>'name' ilike 'squat' order by s.started_at;
+```
 
 ## Lancer en local
 
