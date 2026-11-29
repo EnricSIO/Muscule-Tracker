@@ -1,0 +1,109 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { load } = require('./load');
+
+const S = load(['science.js']);
+const ex = { id: 'x', name: 'Développé couché', sets: 3, repMin: 6, repMax: 10, increment: 2.5, startWeight: 40, muscles: ['chest'], type: 'compound', rir: null };
+const settings = { goal: 'hypertrophy' };
+const H = (...sessions) => sessions.map((sets, i) => ({
+  session: { date: Date.now() - (i + 1) * 3 * 864e5 },
+  entry: { sets: sets.map(([weight, reps, rir, fail]) => ({ weight, reps, ...(rir === undefined ? {} : { rir }), ...(fail ? { fail: true } : {}) })) },
+}));
+
+test('première séance : charge de départ, bas de fourchette', () => {
+  const t = S.scienceTarget(ex, [], settings);
+  assert.equal(t.kind, 'start');
+  assert.equal(t.weight, 40);
+  assert.deepEqual(t.reps, [6, 6, 6]);
+});
+
+test('dans la fourchette, RIR conforme : +1 rep à charge égale', () => {
+  const t = S.scienceTarget(ex, H([[80, 8, 2], [80, 8, 2], [80, 7, 2]]), settings);
+  assert.equal(t.kind, 'reps');
+  assert.equal(t.weight, 80);
+  assert.deepEqual(t.reps, [9, 9, 8]);
+});
+
+test('trop facile : charge recalculée à la hausse, plafonnée à +10 %', () => {
+  const t = S.scienceTarget(ex, H([[80, 8, 5], [80, 8, 4], [80, 8, 4]]), settings);
+  assert.equal(t.kind, 'up');
+  assert.ok(t.weight > 80 && t.weight <= 88);
+});
+
+test('haut de fourchette : nouvelle charge calculée depuis le 1RM', () => {
+  const t = S.scienceTarget(ex, H([[80, 10, 2], [80, 10, 2], [80, 10, 2]]), settings);
+  assert.equal(t.kind, 'up');
+  assert.deepEqual(t.reps, [6, 6, 6]);
+  assert.ok(t.weight >= 82.5);
+});
+
+test('haut de fourchette mais plus dur que prévu : on consolide', () => {
+  const t = S.scienceTarget({ ...ex, rir: 3 }, H([[80, 10, 1], [80, 10, 1], [80, 10, 1]]), settings);
+  assert.equal(t.kind, 'retry');
+  assert.equal(t.weight, 80);
+});
+
+test('reps manquées nettement : charge recalée à la baisse', () => {
+  const t = S.scienceTarget(ex, H([[80, 6, 0], [80, 5, 0], [80, 5, 0]]), settings);
+  assert.equal(t.kind, 'down');
+  assert.ok(t.weight < 80);
+});
+
+test('poids du corps : le lest est calculé sur la charge totale', () => {
+  const bwEx = { ...ex, name: 'Tractions', repMin: 5, repMax: 8 };
+  const t = S.scienceTarget(bwEx, H([[10, 8, 2], [10, 8, 2], [10, 8, 2]]), settings, 75);
+  assert.equal(t.kind, 'up');
+  assert.equal(t.weight, 17.5); // 85 kg total à 8 reps @2 → ~92,5 kg total pour 5 reps @2
+  assert.match(t.msg, /de lest/);
+});
+
+test('ajustement en direct : série très facile → charge plus haute', () => {
+  const r = S.liveAdjust(ex, { weight: 80, reps: 8, rir: 5 }, 8, settings);
+  assert.ok(r && r.weight > 80);
+  assert.equal(S.liveAdjust(ex, { weight: 80, reps: 8, rir: 2 }, 8, settings), null);
+});
+
+test('inférence des muscles depuis le nom', () => {
+  assert.deepEqual([...S.inferExercise('Leg curl assis').muscles], ['hams']);
+  assert.equal(S.inferExercise('Curl marteau').muscles[0], 'biceps');
+  assert.equal(S.inferExercise('Extension triceps poulie').muscles[0], 'triceps');
+  assert.equal(S.inferExercise('Leg extension').muscles[0], 'quads');
+  assert.equal(S.inferExercise('Truc inconnu'), null);
+  assert.equal(S.inferBodyweight('Tractions lestées'), 1);
+  assert.equal(S.inferBodyweight('Pompes'), 0.65);
+});
+
+test('repos effectif en superset alterné', () => {
+  const exs = [{ superset: true, rest: 75, type: 'compound' }, { rest: 75, type: 'compound' }];
+  assert.deepEqual(S.effectiveRests(exs), [190, 190]);
+});
+
+test('temps limité : retire l\'isolation avant les polyarticulaires', () => {
+  const exs = [
+    { sets: 4, rest: 180, type: 'compound' }, { sets: 3, rest: 150, type: 'compound' },
+    { sets: 3, rest: 90, type: 'isolation' }, { sets: 3, rest: 90, type: 'isolation' },
+  ];
+  const fit = S.fitToTime(exs, 30);
+  assert.ok(fit.minutes <= 30);
+  assert.ok(fit.sets[2] <= 2 && fit.sets[3] <= 2);
+  assert.ok(fit.sets[0] >= 2 && fit.sets[1] >= 2);
+});
+
+test('projection d\'objectif', () => {
+  const now = Date.now();
+  const pts = [0, 1, 2, 3, 4, 5].map((i) => ({ t: now - (40 - i * 7) * 864e5, v: 90 + i }));
+  const pr = S.projectGoal(pts, 100, now);
+  assert.ok(pr.eta > now);
+  assert.equal(S.projectGoal(pts, 90, now).reached, true);
+});
+
+test('décharge conseillée quand plusieurs exercices baissent', () => {
+  assert.ok(S.deloadAdvice([{ trend: 'down', plateauWeeks: 0 }, { trend: 'down', plateauWeeks: 0 }, { trend: 'up', plateauWeeks: 0 }], 3));
+  assert.equal(S.deloadAdvice([{ trend: 'up', plateauWeeks: 0 }, { trend: 'flat', plateauWeeks: 0 }], 3), null);
+});
+
+test('zones de volume selon la cible', () => {
+  assert.equal(S.volumeZone(6, { volumeTarget: 'efficient' }), 'good');
+  assert.equal(S.volumeZone(6, { volumeTarget: 'optimal' }), 'low');
+});

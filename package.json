@@ -1,0 +1,9 @@
+{
+  "name": "muscule-tracker",
+  "private": true,
+  "description": "Suivi d'entraînement musculation science-based (PWA)",
+  "scripts": {
+    "test": "node --test tests/*.test.js",
+    "start": "python3 -m http.server 8000"
+  }
+}
