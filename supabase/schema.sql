@@ -25,6 +25,11 @@ create table if not exists public.sessions (
 );
 create index if not exists sessions_user_started_idx on public.sessions (user_id, started_at);
 
+-- Droits d'accès via l'API : uniquement pour les utilisateurs connectés
+-- (les visiteurs anonymes n'ont aucun accès)
+grant select, insert, update, delete on public.profiles to authenticated;
+grant select, insert, update, delete on public.sessions to authenticated;
+
 -- Sécurité : chaque utilisateur ne voit et ne modifie que ses propres lignes
 alter table public.profiles enable row level security;
 alter table public.sessions enable row level security;
