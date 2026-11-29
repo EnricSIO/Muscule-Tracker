@@ -44,6 +44,14 @@ const EXERCISE_LIBRARY = [
   [/crunch|gainage|planche|abdo|relevé|releve|ab ?wheel|roulette/i, 'abs', [], 'isolation'],
 ];
 
+/** Exercices au poids du corps (lestables) : part du poids du corps déplacée. */
+function inferBodyweight(name) {
+  const n = name || '';
+  if (/traction|pull.?up|chin|dips|muscle.?up/i.test(n)) return 1;
+  if (/pompe|push.?up/i.test(n)) return 0.65;
+  return 0;
+}
+
 function inferExercise(name) {
   for (const [re, primary, secondary, type] of EXERCISE_LIBRARY) {
     if (re.test(name || '')) return { muscles: [primary, ...secondary], type };
@@ -64,6 +72,15 @@ const REFS = {
   singer2024: 'Singer et al. (2024). Durée du repos entre séries et hypertrophie : méta-analyse bayésienne. Front Sports Act Living.',
   bell2023: 'Bell et al. (2023). Intégrer la décharge (deload) dans l\'entraînement : consensus Delphi international. Sports Med Open.',
   weakley2017: 'Weakley et al. (2017). Supersets vs séries classiques : volume similaire en moins de temps. Eur J Appl Physiol.',
+  iversen2021: 'Iversen et al. (2021). Pas le temps ? Concevoir un entraînement efficace en temps pour la force et l\'hypertrophie. Sports Med.',
+  maeo2021: 'Maeo et al. (2021). Plus d\'hypertrophie des ischios avec le leg curl assis qu\'allongé (muscle plus étiré). Med Sci Sports Exerc.',
+  maeo2023: 'Maeo et al. (2023). Hypertrophie du triceps nettement supérieure avec l\'extension bras au-dessus de la tête. Eur J Sport Sci.',
+  pedrosa2022: 'Pedrosa et al. (2022). Les amplitudes partielles en position allongée donnent d\'excellents résultats (leg extension). Eur J Sport Sci.',
+  wolf2023: 'Wolf et al. (2023). Amplitude partielle vs complète : revue systématique et méta-analyse (avantage aux longueurs musculaires longues). Int J Strength Cond.',
+  kassiano2023: 'Kassiano et al. (2023). Plus d\'hypertrophie des mollets avec des partielles en position étirée. J Strength Cond Res.',
+  plotkin2023: 'Plotkin et al. (2023). Hip thrust et squat : hypertrophie des fessiers similaire. PeerJ.',
+  kassiano2022: 'Kassiano et al. (2022). Varier les exercices favorise-t-il les gains ? Revue systématique. J Strength Cond Res.',
+  ebben2011: 'Ebben et al. (2011). Les pompes mobilisent environ 64 % du poids du corps. J Strength Cond Res.',
   bickel2011: 'Bickel, Cross & Bamman (2011). Un volume réduit (≈ 1/3) suffit à conserver les acquis si l\'intensité est maintenue. Med Sci Sports Exerc.',
   epley1985: 'Epley (1985). Formule d\'estimation du 1RM : charge × (1 + reps / 30).',
 };
@@ -163,16 +180,33 @@ function smoothedE1(hist, q) {
  * @param settings réglages (goal…)
  * @returns { weight, reps[], rir, kind, msg, why, refs[] }
  */
-function scienceTarget(ex, hist, settings) {
+/** Ajoute un poids fixe (poids du corps) à toutes les charges d'un historique. */
+function withOffset(hist, off) {
+  if (!off) return hist;
+  return hist.map((h) => ({ ...h, entry: { ...h.entry, sets: h.entry.sets.map((s) => ({ ...s, weight: s.weight + off })) } }));
+}
+
+/**
+ * Pour les exercices lestés, `off` = poids du corps × part déplacée : tous les calculs
+ * se font sur la charge totale (poids du corps + lest), puis on renvoie le lest.
+ */
+function scienceTarget(ex, hist, settings, off = 0) {
+  const t = scienceCore(ex, withOffset(hist, off), settings, off);
+  return { ...t, weight: Math.max(0, Math.round((t.weight - off) * 100) / 100) };
+}
+
+function scienceCore(ex, hist, settings, off) {
   const n = Math.max(1, ex.sets | 0);
   const q = targetRir(ex, settings);
   const step = ex.increment > 0 ? ex.increment : 0;
-  const R = (x) => sci.round(x, step || 2.5);
+  const R = (x) => Math.max(off, off + sci.round(x - off, step || 2.5));
+  const kg = (x) => (off ? `${sci.fmt(Math.max(0, x - off))} kg de lest` : `${sci.fmt(x)} kg`);
+  const rmNote = off ? ', poids du corps compris' : '';
   const fill = (r) => Array(n).fill(r);
   const base = { rir: q };
 
   if (!hist.length) {
-    return { ...base, weight: ex.startWeight || 0, reps: fill(ex.repMin), kind: 'start',
+    return { ...base, weight: (ex.startWeight || 0) + off, reps: fill(ex.repMin), kind: 'start',
       msg: `Première séance : choisis une charge qui te laisse ~${q} rep${q > 1 ? 's' : ''} en réserve à ${ex.repMin} reps.`,
       why: `Le RIR (répétitions en réserve) que tu notes après chaque série permet à l'app de calibrer ta charge dès la séance suivante. Viser ${q} RIR donne un stimulus efficace sans accumuler une fatigue inutile.`,
       refs: ['zourdos2016', 'helms2016', 'refalo2023'] };
@@ -212,8 +246,8 @@ function scienceTarget(ex, hist, settings) {
     let nw = R(sci.loadFor(lastE1, r, q));
     nw = Math.max(w + step, Math.min(nw, R(w * 1.1)));
     return { ...base, weight: nw, reps: fill(r), kind: 'up',
-      msg: `Trop facile (${rirTxt} pour ${q} visé) → ${sci.fmt(nw)} kg × ${r}.`,
-      why: `Tes séries ont fini loin de l'échec. Les études montrent que les séries efficaces finissent à environ 0–3 reps de l'échec. La nouvelle charge est calculée depuis ton 1RM estimé (${sci.fmt(Math.round(lastE1))} kg, en comptant les reps en réserve) pour ${r} reps à ${q} RIR, avec une hausse plafonnée à +10 %.`,
+      msg: `Trop facile (${rirTxt} pour ${q} visé) → ${kg(nw)} × ${r}.`,
+      why: `Tes séries ont fini loin de l'échec. Les études montrent que les séries efficaces finissent à environ 0–3 reps de l'échec. La nouvelle charge est calculée depuis ton 1RM estimé (${sci.fmt(Math.round(lastE1))} kg${rmNote}, en comptant les reps en réserve) pour ${r} reps à ${q} RIR, avec une hausse plafonnée à +10 %.`,
       refs: ['refalo2023', 'robinson2024', 'epley1985'] };
   }
 
@@ -222,9 +256,17 @@ function scienceTarget(ex, hist, settings) {
     let nw = R(sci.loadFor(est, ex.repMin, q));
     nw = Math.max(w + step, Math.min(nw, Math.max(w + step, R(w * 1.1))));
     return { ...base, weight: nw, reps: fill(ex.repMin), kind: 'up',
-      msg: `${ex.repMax} reps partout (${rirTxt}) → ${sci.fmt(nw)} kg × ${ex.repMin}.`,
-      why: `Double progression : tu as atteint le haut de la fourchette, on monte la charge et on repart à ${ex.repMin} reps. Plutôt qu'un incrément fixe, la charge est calculée pour que ${ex.repMin} reps te laissent ~${q} RIR, à partir de ton 1RM estimé lissé sur tes 3 dernières séances (${sci.fmt(Math.round(est))} kg).`,
+      msg: `${ex.repMax} reps partout (${rirTxt}) → ${kg(nw)} × ${ex.repMin}.`,
+      why: `Double progression : tu as atteint le haut de la fourchette, on monte la charge et on repart à ${ex.repMin} reps. Plutôt qu'un incrément fixe, la charge est calculée pour que ${ex.repMin} reps te laissent ~${q} RIR, à partir de ton 1RM estimé lissé sur tes 3 dernières séances (${sci.fmt(Math.round(est))} kg${rmNote}).`,
       refs: ['helms2016', 'epley1985'] };
+  }
+
+  // 2 bis. Haut de fourchette atteint mais plus dur que prévu → on consolide avant de monter
+  if (allTop) {
+    return { ...base, weight: w, reps: fill(ex.repMax), kind: 'retry',
+      msg: `${ex.repMax} reps partout mais plus dur que prévu (${rirTxt} pour ${q} visé) → même charge, on consolide.`,
+      why: `Tu as atteint le haut de la fourchette, mais avec moins de reps en réserve que la cible. Monter maintenant te ferait travailler trop près de l'échec. Quand ${ex.repMax} reps passeront à ~${q} RIR, la charge augmentera.`,
+      refs: ['helms2016', 'robinson2024'] };
   }
 
   // 3. Trop dur : reps manquées ou effort au-delà de la cible
@@ -242,8 +284,8 @@ function scienceTarget(ex, hist, settings) {
       let nw = Math.min(fitted, w - step);
       nw = Math.max(nw, R(w * 0.85));
       return { ...base, weight: nw, reps: fill(ex.repMin), kind: 'down',
-        msg: `${struggles >= 2 ? `${struggles} séances difficiles` : 'Charge trop lourde'} à ${sci.fmt(w)} kg → ${sci.fmt(nw)} kg pour repartir.`,
-        why: `Rester bloqué sur une charge trop lourde fait accumuler les séries à l'échec : plus de fatigue, sans gain de force supplémentaire. La charge est recalée sur ton niveau réel estimé (${sci.fmt(Math.round(est))} kg de 1RM) pour que ${ex.repMin} reps te laissent ~${q} RIR.`,
+        msg: `${struggles >= 2 ? `${struggles} séances difficiles` : 'Charge trop lourde'} à ${kg(w)} → ${kg(nw)} pour repartir.`,
+        why: `Rester bloqué sur une charge trop lourde fait accumuler les séries à l'échec : plus de fatigue, sans gain de force supplémentaire. La charge est recalée sur ton niveau réel estimé (${sci.fmt(Math.round(est))} kg de 1RM${rmNote}) pour que ${ex.repMin} reps te laissent ~${q} RIR.`,
         refs: ['robinson2024', 'helms2016'] };
     }
     return { ...base, weight: w,
@@ -264,19 +306,23 @@ function scienceTarget(ex, hist, settings) {
 }
 
 /** Ajustement en direct après une série : renvoie une suggestion de charge pour les séries suivantes, ou null. */
-function liveAdjust(ex, set, targetReps, settings) {
-  if (!ex || !(set.weight > 0) || !Number.isFinite(set.rir)) return null;
+function liveAdjust(ex, set, targetReps, settings, off = 0) {
+  if (!ex || !Number.isFinite(set.rir) || !(ex.increment > 0)) return null;
+  const W = set.weight + off;
+  if (!(W > 0)) return null;
   const q = targetRir(ex, settings);
-  const step = ex.increment > 0 ? ex.increment : 2.5;
-  const e1 = sci.e1rm(set.weight, set.reps, set.rir);
-  const fit = sci.round(sci.loadFor(e1, targetReps, q), step);
+  const step = ex.increment;
+  const R = (x) => Math.max(off, off + sci.round(x - off, step));
+  const kg = (x) => (off ? `${sci.fmt(x - off)} kg de lest` : `${sci.fmt(x)} kg`);
+  const e1 = sci.e1rm(W, set.reps, set.rir);
+  const fit = R(sci.loadFor(e1, targetReps, q));
   if (set.rir >= q + 2 && set.reps >= targetReps) {
-    const nw = Math.max(set.weight + step, Math.min(fit, sci.round(set.weight * 1.1, step)));
-    return { weight: nw, msg: `Série facile (RIR ${set.rir}) : passe à ${sci.fmt(nw)} kg pour les séries suivantes.` };
+    const nw = Math.max(W + step, Math.min(fit, R(W * 1.1)));
+    return { weight: nw - off, msg: `Série facile (RIR ${set.rir}) : passe à ${kg(nw)} pour les séries suivantes.` };
   }
   if (set.reps < (ex.repMin || 1) || (set.rir === 0 && set.reps < targetReps - 1)) {
-    const nw = Math.min(set.weight - step, Math.max(fit, sci.round(set.weight * 0.85, step)));
-    if (nw > 0) return { weight: nw, msg: `Série trop dure : baisse à ${sci.fmt(nw)} kg pour rester dans la fourchette.` };
+    const nw = Math.min(W - step, Math.max(fit, R(W * 0.85)));
+    if (nw - off >= 0 && nw < W) return { weight: nw - off, msg: `Série trop dure : ${off && nw - off === 0 ? 'retire le lest' : `baisse à ${kg(nw)}`} pour rester dans la fourchette.` };
   }
   return null;
 }
@@ -316,11 +362,25 @@ function plannedVolume(program, daysPerWeek) {
   return { vol, freq };
 }
 
-function volumeZone(v) {
+/**
+ * Cibles de volume hebdomadaire (séries dures / muscle) :
+ * - efficient : meilleur rapport gain / temps / fatigue (rendements décroissants — Iversen 2021, Pelland 2024)
+ * - optimal   : plus de croissance absolue (Schoenfeld 2017 ; ~+0,37 % par série hebdo ajoutée)
+ * - high      : pour pratiquants avancés qui récupèrent bien ; au-delà, gains marginaux
+ */
+const VOLUME_TARGETS = {
+  efficient: { min: 5, max: 10, warn: 4, label: 'Efficace', range: '5–10' },
+  optimal: { min: 10, max: 20, warn: 8, label: 'Optimale', range: '10–20' },
+  high: { min: 15, max: 24, warn: 12, label: 'Élevée', range: '15–24' },
+};
+const volTarget = (settings) => VOLUME_TARGETS[settings?.volumeTarget] || VOLUME_TARGETS.optimal;
+
+function volumeZone(v, settings) {
+  const T = volTarget(settings);
   if (v < 0.5) return 'none';
-  if (v < 8) return 'low';
-  if (v < 10) return 'min';
-  if (v <= 20) return 'good';
+  if (v < T.warn) return 'low';
+  if (v < T.min) return 'min';
+  if (v <= T.max) return 'good';
   return 'high';
 }
 
@@ -331,15 +391,16 @@ function analyzeProgram(program, settings) {
   const name = (m) => MUSCLES[m];
   const r1 = (x) => sci.fmt(Math.round(x * 10) / 10);
 
-  const low = MAJOR_MUSCLES.filter((m) => vol[m] < 10);
+  const T = volTarget(settings);
+  const low = MAJOR_MUSCLES.filter((m) => vol[m] < T.min);
   if (low.length) {
-    tips.push({ level: 'warn', text: `Volume faible (< 10 séries dures/semaine) : ${low.map((m) => `${name(m)} ${r1(vol[m])}`).join(' · ')}. Ajoute des séries ou un exercice pour ces muscles : au moins 10 séries/semaine donnent de meilleurs résultats en hypertrophie.`, refs: ['schoenfeld2017vol', 'pelland2024'] });
+    tips.push({ level: low.some((m) => vol[m] < T.warn) ? 'warn' : 'info', text: `Sous ta cible de volume ${T.label.toLowerCase()} (${T.range} séries dures/semaine) : ${low.map((m) => `${name(m)} ${r1(vol[m])}`).join(' · ')}.${settings.volumeTarget === 'efficient' ? ' Même en visant l\'efficacité, ~5 séries par muscle restent un minimum utile.' : ' Ajoute des séries ou un exercice pour ces muscles.'}`, refs: settings.volumeTarget === 'efficient' ? ['iversen2021', 'pelland2024'] : ['schoenfeld2017vol', 'pelland2024'] });
   }
   for (const m of MAJOR_MUSCLES) {
     const v = vol[m];
-    if (v < 10) continue;
-    if (v > 22) {
-      tips.push({ level: 'info', text: `${name(m)} : ${r1(v)} séries/semaine. Au-delà d'environ 20, les gains supplémentaires deviennent faibles alors que la fatigue continue de monter.`, refs: ['pelland2024'] });
+    if (v < T.min) continue;
+    if (v > T.max + 2) {
+      tips.push({ level: 'info', text: `${name(m)} : ${r1(v)} séries/semaine, au-dessus de ta cible (${T.range}). Chaque série en plus rapporte de moins en moins alors que la fatigue continue de monter.`, refs: ['pelland2024'] });
     } else if (freq[m] < 1.5) {
       tips.push({ level: 'info', text: `${name(m)} : volume correct, mais travaillé ~${r1(freq[m])}×/semaine. Le répartir sur 2 séances améliore la qualité des séries.`, refs: ['schoenfeld2016freq', 'pelland2024'] });
     }

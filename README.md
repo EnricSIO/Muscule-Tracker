@@ -17,6 +17,10 @@ Sans connexion, tout est gardé sur le téléphone puis envoyé dès que le rés
   - **détection de fatigue et de plateaux**, avec **décharge** proposée (Bell 2023) ;
   - bouton **« Pourquoi ? »** sur chaque recommandation, avec les études sources.
 - Mode **classique** disponible (double progression à incrément fixe).
+- **Mes programmes** : plusieurs programmes enregistrés, création manuelle, duplication. L'historique suit les exercices par nom d'un programme à l'autre.
+- **Générateur de programmes** (`generator.js`) : objectif (hypertrophie, force, les deux, forme), 2–6 jours, durée, niveau, matériel, cible de volume, muscles prioritaires. Il choisit un split avec chaque muscle ~2×/semaine, des fourchettes adaptées à l'objectif et des exercices récents en position étirée (leg curl assis, extension triceps au-dessus de la tête, partielles allongées…), puis équilibre le volume et cale la durée. Chaque choix est expliqué avec ses sources.
+- **Cible de volume réglable** : efficace (5–10), optimale (10–20) ou élevée (15–24) séries dures / muscle / semaine.
+- **Exercices lestés** : le poids de corps est pris en compte (tractions, dips, pompes) dans les calculs, records et objectifs.
 - **Log de séance** : charges et reps pré-remplies avec l'objectif du jour. On valide chaque série d'un tap.
 - **Progression automatique (double progression)** :
   - toutes les séries au **haut** de la fourchette → **+ incrément** de charge, retour au bas de la fourchette ;

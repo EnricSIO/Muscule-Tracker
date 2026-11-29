@@ -293,3 +293,9 @@ textarea { text-align: left; font-size: .95rem; resize: vertical; }
 .goal:last-of-type { border-bottom: 0; }
 .goal .mbar { height: 8px; }
 .superset-h .muted { font-weight: 500; }
+
+.gen .lbl { margin-top: 12px; }
+.gen .lbl:first-child { margin-top: 0; }
+.gen-list { list-style: none; padding: 0; margin: 8px 0 0; }
+.gen-list li { display: flex; gap: 8px; align-items: flex-start; padding: 8px 0; border-top: 1px solid var(--border); }
+.prog.active-prog { border-color: var(--accent); }
