@@ -918,7 +918,7 @@ function genParams() {
   if (!ui.gen) {
     const st = state.settings;
     ui.gen = { p: { goal: st.goal === 'strength' ? 'strength' : 'hypertrophy', days: Math.min(6, Math.max(2, st.daysPerWeek || 3)), duration: 60,
-      level: 'intermediate', equipment: 'gym', volume: st.volumeTarget || 'optimal', priorities: [], trend: true, seed: 0 }, result: null };
+      level: 'intermediate', equipment: 'gym', volume: st.volumeTarget || 'optimal', variation: 'core', priorities: [], trend: true, seed: 0 }, result: null };
   }
   return ui.gen;
 }
@@ -934,6 +934,8 @@ function viewGenerate() {
       <div class="lbl">Niveau</div>${chips('level', LEVELS)}
       <div class="lbl">Matériel</div>${chips('equipment', EQUIP)}
       <div class="lbl">Volume par muscle / semaine</div>${chips('volume', Object.fromEntries(Object.entries(VOLUME_TARGETS).map(([k, v]) => [k, `${v.label} (${v.range})`])))}
+      <div class="lbl">Variation entre les séances</div>${chips('variation', VARIATIONS)}
+      <p class="muted small" style="margin:4px 0 0">${{ core: 'Le squat, le développé couché, etc. reviennent sous la même forme : plus de pratique sur chaque geste, et des charges recalculées plus souvent. Les accessoires changent.', same: 'Séances identiques : fréquence maximale sur chaque exercice, idéal pour progresser vite sur les grands mouvements.', varied: 'Chaque séance a ses propres variantes : plus d\'angles différents, mais chaque geste revient moins souvent.' }[p.variation || 'core']}</p>
       <div class="lbl">Muscles prioritaires <span class="muted">(optionnel)</span></div>
       <div class="chips">${Object.entries(MUSCLES).map(([k, v]) => `<button class="chip sm ${p.priorities.includes(k) ? 'on' : ''}" data-a="gen-prio" data-v="${k}">${v}</button>`).join('')}</div>
       <label class="row check-row"><input type="checkbox" id="gen-trend" ${p.trend ? 'checked' : ''}> Privilégier les exercices science-based récents (position étirée…)</label>
@@ -1325,6 +1327,7 @@ function viewScience() {
     ${sec('10. Fatigue, plateaux et décharge', 'Quand ta performance baisse sur plusieurs exercices, ou après 6 semaines ou plus avec beaucoup de stagnation, l\'app propose une décharge : moitié des séries, −10 % de charge, RIR plus élevé. Un exercice sans record depuis 3 semaines est signalé « Plateau ».', ['bell2023'])}
     ${sec('11. Séance en temps limité', 'Pressé ? Choisis 30, 45, 60 ou 75 min. L\'app garde l\'intensité (les charges) et retire des séries en commençant par l\'isolation, sans descendre sous 2 séries sur les polyarticulaires. Réduire temporairement le volume en gardant la charge suffit à conserver ses acquis. La durée estimée se calibre sur la durée réelle de tes séances.', ['bickel2011'])}
     ${sec('12. Bilan et objectifs', 'Chaque semaine, l\'app analyse ta régularité, ton volume par muscle, la justesse de ton effort (RIR réel comparé à la cible) et ta progression sur 4 semaines. Pour un objectif de force, elle projette une date d\'atteinte à partir de la tendance de ton 1RM estimé sur 8 semaines.', ['schoenfeld2017vol', 'refalo2023'])}
+    ${sec('13. Fréquence par muscle et par mouvement', 'Deux fréquences comptent. Par muscle, au moins 2 fois par semaine permet de répartir le volume. Par mouvement, la force est spécifique au geste : refaire le même squat ou le même développé couché plusieurs fois par semaine fait davantage progresser dessus, et donne à l\'app plus de données pour ajuster tes charges. Le générateur garde donc par défaut un socle de mouvements identiques et ne fait varier que les accessoires, ce qui suffit à travailler les muscles sous d\'autres angles.', ['grgic2018', 'schoenfeld2016freq', 'kassiano2022'])}
     <section class="card"><h2>Références</h2><ol class="ref-list">${Object.values(REFS).map((r) => `<li>${esc(r)}</li>`).join('')}</ol>
       <p class="muted small">Ces règles sont des moyennes issues d'études ; écoute aussi tes sensations, et en cas de douleur, consulte un professionnel.</p></section>`;
 }

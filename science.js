@@ -79,6 +79,7 @@ const REFS = {
   wolf2023: 'Wolf et al. (2023). Amplitude partielle vs complète : revue systématique et méta-analyse (avantage aux longueurs musculaires longues). Int J Strength Cond.',
   kassiano2023: 'Kassiano et al. (2023). Plus d\'hypertrophie des mollets avec des partielles en position étirée. J Strength Cond Res.',
   plotkin2023: 'Plotkin et al. (2023). Hip thrust et squat : hypertrophie des fessiers similaire. PeerJ.',
+  grgic2018: 'Grgic et al. (2018). Fréquence d\'entraînement et gains de force : revue systématique et méta-analyse. Sports Med.',
   kassiano2022: 'Kassiano et al. (2022). Varier les exercices favorise-t-il les gains ? Revue systématique. J Strength Cond Res.',
   ebben2011: 'Ebben et al. (2011). Les pompes mobilisent environ 64 % du poids du corps. J Strength Cond Res.',
   bickel2011: 'Bickel, Cross & Bamman (2011). Un volume réduit (≈ 1/3) suffit à conserver les acquis si l\'intensité est maintenue. Med Sci Sports Exerc.',

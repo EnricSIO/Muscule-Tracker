@@ -133,6 +133,34 @@ const SPLITS = {
   6: { name: 'Push / Pull / Jambes ×2', days: [['PUSH', 0], ['PULL', 0], ['LEGS', 0], ['PUSH', 1], ['PULL', 1], ['LEGS', 1]] },
 };
 
+const VARIATIONS = {
+  core: 'Mouvements principaux identiques, accessoires variés (recommandé)',
+  same: 'Mêmes exercices à chaque séance (fréquence max)',
+  varied: 'Exercices différents à chaque séance',
+};
+
+/**
+ * Full body (2–3 j) : un "socle" de polyarticulaires répété à chaque séance
+ * (fréquence par mouvement élevée), + une partie qui tourne.
+ * Objectifs force : l'ordre du socle alterne → chaque mouvement principal a son jour lourd
+ * (et des jours plus légers), à la manière d'une périodisation ondulante.
+ */
+function fullBodyDays(nDays, variation, goal) {
+  const core = ['squat', 'hpush', 'vpull'];
+  if (variation === 'same') {
+    const slots = [...core, 'hinge', 'hpull', 'side_delt', 'biceps', 'triceps'];
+    return Array.from({ length: nDays }, () => ({ t: { name: 'Full body', slots }, v: 0 }));
+  }
+  const tails = nDays === 2
+    ? [['hinge', 'hams_iso', 'side_delt', 'triceps'], ['hpull', 'vpush', 'quads_iso', 'biceps']]
+    : [['hinge', 'side_delt', 'triceps'], ['hpull', 'hams_iso', 'biceps', 'chest_iso'], ['vpush', 'quads_iso', 'rear_delt', 'calves']];
+  const strength = goal === 'strength' || goal === 'powerbuilding';
+  return tails.map((tail, k) => {
+    const c = strength && k % 2 === 1 ? ['hpush', 'squat', 'vpull'] : core;
+    return { t: { name: 'Full body', slots: [...c, ...tail] }, v: k };
+  });
+}
+
 const GOALS = {
   hypertrophy: { label: 'Hypertrophie (muscle)', short: 'Hypertrophie' },
   strength: { label: 'Force', short: 'Force' },
@@ -153,7 +181,12 @@ function pickExercise(slot, variant, p, usedToday, wantMain) {
   let cands = (EXDB[slot] || []).filter((e) => equipOk(e.equip, p.equipment) && (p.level !== 'beginner' || !e.lvl));
   if (!cands.length) cands = (EXDB[slot] || []).filter((e) => equipOk(e.equip, p.equipment));
   if (!cands.length) return null;
-  const score = (e) => (wantMain && e.main ? -10 : 0) + (p.trend && e.trend ? -2 : 0) + (p.level === 'beginner' && e.main && !wantMain ? 1 : 0);
+  const compound = COMPOUND_SLOTS.has(slot);
+  // Polyarticulaires en salle : les grands classiques à la barre d'abord (socle stable, facile à suivre).
+  // Les exercices "science-based" sont surtout privilégiés sur les accessoires.
+  const score = (e) => (wantMain && e.main ? -10 : 0)
+    + (compound && e.main && p.equipment === 'gym' && (slot !== 'hinge' || p.goal === 'strength' || p.goal === 'powerbuilding') ? -3 : 0)
+    + (p.trend && e.trend ? (compound ? -1 : -2) : 0);
   cands = cands.map((e, i) => ({ e, i })).sort((a, b) => score(a.e) - score(b.e) || a.i - b.i).map((x) => x.e);
   const free = cands.filter((e) => !usedToday.has(e.name));
   if (!free.length) return null; // pas de doublon dans une même séance
@@ -186,8 +219,10 @@ function generateProgram(p) {
   const settingsLike = { goal: p.goal === 'strength' ? 'strength' : 'hypertrophy', volumeTarget: p.volume };
   const letterCount = {};
 
-  const days = split.days.map(([tpl, variant]) => {
-    const t = TEMPLATES[tpl];
+  const variation = p.variation || 'core';
+  let dayDefs = split.days.map(([tpl, v]) => ({ t: TEMPLATES[tpl], v }));
+  if (p.days <= 3 && variation !== 'varied') dayDefs = fullBodyDays(p.days, variation, p.goal);
+  const days = dayDefs.map(({ t, v: variant }) => {
     letterCount[t.name] = (letterCount[t.name] || 0) + 1;
     const used = new Set();
     const slotSeen = {};
@@ -195,7 +230,9 @@ function generateProgram(p) {
     t.slots.forEach((slot, k) => {
       slotSeen[slot] = (slotSeen[slot] || 0) + 1;
       const wantMain = (p.goal === 'strength' || p.goal === 'powerbuilding') && k === 0 && COMPOUND_SLOTS.has(slot);
-      const def = pickExercise(slot, variant + slotSeen[slot] - 1, p, used, wantMain);
+      // Socle identique d'une séance à l'autre : même variante pour les polyarticulaires (ou pour tout en mode "same")
+      const base = variation === 'varied' ? variant : (variation === 'same' || COMPOUND_SLOTS.has(slot)) ? 0 : variant;
+      const def = pickExercise(slot, base + slotSeen[slot] - 1, p, used, wantMain);
       if (!def) return;
       used.add(def.name);
       const type = def.type || (COMPOUND_SLOTS.has(slot) ? 'compound' : 'isolation');
@@ -213,7 +250,7 @@ function generateProgram(p) {
       });
     });
     const n = letterCount[t.name];
-    const sameName = split.days.filter(([x]) => TEMPLATES[x].name === t.name).length > 1;
+    const sameName = dayDefs.filter((x) => x.t.name === t.name).length > 1;
     return { id: uid(), name: sameName ? `${t.name} ${String.fromCharCode(64 + n)}` : t.name, exercises };
   });
 
@@ -283,7 +320,9 @@ function generateProgram(p) {
       const fit = fitToTime(d.exercises, p.duration);
       fit.sets.forEach((n, i) => { d.exercises[i].sets = n; });
       if (estimateMinutes(d.exercises) <= p.duration) break;
-      const idx = d.exercises.map((e, i) => ({ e, i })).reverse().find((x) => x.e.type === 'isolation');
+      // Retire le dernier accessoire, sinon le dernier polyarticulaire hors socle (les 3 premiers restent)
+      const rev = d.exercises.map((e, i) => ({ e, i })).reverse();
+      const idx = rev.find((x) => x.e.type === 'isolation') || rev.find((x) => x.i >= 3);
       if (!idx || d.exercises.length <= 3) break;
       const [gone] = d.exercises.splice(idx.i, 1);
       // Délie le partenaire de superset de l'exercice retiré
@@ -315,7 +354,16 @@ function generateProgram(p) {
     const refs = [...new Set([...trendUsed.values()].flat())];
     notes.push({ text: `Exercices choisis pour charger le muscle en position étirée, là où les études récentes montrent plus d'hypertrophie : ${[...trendUsed.keys()].join(', ')}.`, refs });
   }
-  notes.push({ text: 'Variantes différentes d\'une séance à l\'autre pour un même mouvement : varier les exercices aide à développer toutes les régions du muscle.', refs: ['kassiano2022'] });
+  if (variation === 'varied') {
+    notes.push({ text: 'Variantes différentes d\'une séance à l\'autre pour un même mouvement : varier les exercices aide à développer toutes les régions du muscle. Revers : chaque exercice revient moins souvent, la progression sur un geste précis est plus lente.', refs: ['kassiano2022'] });
+  } else if (variation === 'same') {
+    notes.push({ text: 'Mêmes exercices à chaque séance : fréquence maximale sur chaque geste. La force est spécifique au mouvement, et l\'app recalibre tes charges à chaque séance. Revers : moins de variété pour développer toutes les régions des muscles.', refs: ['grgic2018', 'kassiano2022'] });
+  } else {
+    notes.push({ text: `Les mouvements principaux reviennent ${p.days <= 3 ? 'à chaque séance' : 'deux fois par semaine'} sous la même forme : c'est ce qui fait progresser sur un geste (la force est spécifique au mouvement), et l'app ajuste tes charges plus souvent. Les accessoires varient pour toucher les muscles sous d'autres angles.`, refs: ['grgic2018', 'kassiano2022'] });
+    if (p.days <= 3 && (p.goal === 'strength' || p.goal === 'powerbuilding')) {
+      notes.push({ text: 'Le mouvement en tête de séance alterne (squat un jour, développé couché le suivant) : chaque grand mouvement a un jour lourd (3–6 reps) et des jours plus légers (6–10 reps), à la manière d\'une périodisation ondulante. Chaque variante a sa propre progression.', refs: ['schoenfeld2017load'] });
+    }
+  }
   if (days.some((d) => d.exercises.some((e) => e.superset))) notes.push({ text: 'Supersets alternés (repos après chaque exercice) sur des muscles non concurrents : même volume, moins de temps.', refs: ['weakley2017'] });
   notes.push({ text: `Séances calibrées pour tenir en ~${p.duration} min.`, refs: [] });
 
