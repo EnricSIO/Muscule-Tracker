@@ -135,6 +135,7 @@ const Sync = (() => {
       const remoteT = prof ? Date.parse(prof.updated_at) : 0;
       if (prof && (firstSync || (!m.profileDirty && remoteT > m.profileUpdatedAt))) {
         state.program = prof.program && Array.isArray(prof.program.days) ? prof.program : state.program;
+        if (typeof migrateProgram === 'function') migrateProgram(state.program);
         state.settings = { ...DEFAULT_SETTINGS, ...(prof.settings || {}) };
         m.profileUpdatedAt = remoteT;
         m.profileDirty = false;

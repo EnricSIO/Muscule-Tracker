@@ -7,7 +7,16 @@ Sans connexion, tout est gardé sur le téléphone puis envoyé dès que le rés
 
 ## Fonctionnalités
 
-- **Programme** : séances (A, B, …) qui tournent dans l'ordre. Pour chaque exercice : séries, fourchette de reps, incrément de charge, charge de départ, temps de repos.
+- **Programme** : séances (A, B, …) qui tournent dans l'ordre. Pour chaque exercice : séries, fourchette de reps, RIR cible, incrément, charge de départ, temps de repos, muscles travaillés, consigne, et **supersets** (enchaînement sans pause, repos après le tour).
+- **Mode science-based** (voir `science.js` et l'écran « Comment ça marche ? » dans l'app) :
+  - **RIR** noté à chaque série (répétitions en réserve — Zourdos 2016, Helms 2016) ;
+  - **charge calculée** depuis le 1RM estimé `charge × (1 + (reps + RIR) / 30)` lissé sur 3 séances ;
+  - **ajustement en direct** si une série est beaucoup plus facile ou plus dure que prévu ;
+  - **volume hebdomadaire par muscle** comparé à la zone 10–20 séries (Schoenfeld 2017, Pelland 2024) ;
+  - **analyse du programme** : volume, fréquence, repos, fourchettes de reps selon l'objectif (muscle / force) ;
+  - **détection de fatigue et de plateaux**, avec **décharge** proposée (Bell 2023) ;
+  - bouton **« Pourquoi ? »** sur chaque recommandation, avec les études sources.
+- Mode **classique** disponible (double progression à incrément fixe).
 - **Log de séance** : charges et reps pré-remplies avec l'objectif du jour. On valide chaque série d'un tap.
 - **Progression automatique (double progression)** :
   - toutes les séries au **haut** de la fourchette → **+ incrément** de charge, retour au bas de la fourchette ;

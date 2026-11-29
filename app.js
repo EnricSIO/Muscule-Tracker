@@ -2,7 +2,8 @@
 
 /* ============================================================
    Muscu Log — suivi d'entraînement avec progression automatique
-   Données stockées localement (localStorage) sur l'appareil.
+   - Données en local (offline-first) + synchro Supabase (sync.js)
+   - Recommandations "science-based" (science.js) ou classiques
    ============================================================ */
 
 const STORAGE_KEY = 'muscu.v1';
@@ -15,41 +16,80 @@ const fmt = (n) => (Math.round(n * 100) / 100).toLocaleString('fr-FR', { maximum
 const num = (v, d = 0) => { const n = parseFloat(String(v).replace(',', '.')); return Number.isFinite(n) ? n : d; };
 const norm = (s) => String(s || '').trim().toLowerCase();
 const DAY = 86400000;
+const WEEK = 7 * DAY;
 
 const DEFAULT_SETTINGS = {
+  engine: 'science',        // 'science' | 'classic'
+  goal: 'hypertrophy',      // 'hypertrophy' | 'strength'
+  daysPerWeek: 3,
+  logRir: true,
   barWeight: 20,
   plates: [25, 20, 15, 10, 5, 2.5, 1.25],
-  rest: 120,
+  rest: 120,                // repos par défaut (mode classique)
   deloadAfter: 2,
   deloadPct: 10,
   sound: true,
+  deload: null,             // { left: nb de séances restantes }
+  lastDeloadAt: 0,
+  deloadSnooze: 0,
 };
 
+function newExercise(name, sets, repMin, repMax, increment, startWeight, extra = {}) {
+  const inf = inferExercise(name);
+  return { id: uid(), name, sets, repMin, repMax, increment, startWeight, rest: null, rir: null, note: '',
+    muscles: inf?.muscles || [], type: inf?.type || 'compound', autoMuscles: true, superset: false, ...extra };
+}
 function defaultProgram() {
-  const ex = (name, sets, repMin, repMax, increment, startWeight, rest = null) =>
-    ({ id: uid(), name, sets, repMin, repMax, increment, startWeight, rest });
+  const ex = newExercise;
   return {
     days: [
       { id: uid(), name: 'Séance A', exercises: [
-        ex('Squat', 3, 5, 8, 2.5, 40, 180),
-        ex('Développé couché', 3, 6, 10, 2.5, 30, 150),
+        ex('Squat', 3, 5, 8, 2.5, 40),
+        ex('Développé couché', 3, 6, 10, 2.5, 30),
         ex('Rowing barre', 3, 8, 12, 2.5, 30),
-        ex('Curl biceps', 2, 10, 15, 1, 10, 90),
+        ex('Curl biceps', 3, 10, 15, 1, 10, { superset: true }),
+        ex('Extension triceps', 3, 10, 15, 1, 10),
       ] },
       { id: uid(), name: 'Séance B', exercises: [
-        ex('Soulevé de terre', 3, 5, 8, 5, 50, 180),
-        ex('Développé militaire', 3, 6, 10, 2.5, 20, 150),
+        ex('Soulevé de terre roumain', 3, 6, 10, 2.5, 40),
+        ex('Développé militaire', 3, 6, 10, 2.5, 20),
         ex('Tractions', 3, 5, 10, 0, 0),
-        ex('Extension triceps', 2, 10, 15, 1, 10, 90),
+        ex('Élévations latérales', 3, 12, 20, 1, 6, { superset: true }),
+        ex('Leg curl', 3, 10, 15, 2.5, 20),
       ] },
     ],
   };
 }
 
+/** Complète les exercices créés avec une ancienne version (muscles, type, superset…). */
+function migrateProgram(program) {
+  program.days = Array.isArray(program.days) ? program.days : [];
+  for (const d of program.days) {
+    d.exercises = Array.isArray(d.exercises) ? d.exercises : [];
+    for (const ex of d.exercises) {
+      if (!Array.isArray(ex.muscles)) {
+        const inf = inferExercise(ex.name);
+        ex.muscles = inf?.muscles || [];
+        ex.type = ex.type || inf?.type || 'compound';
+        ex.autoMuscles = true;
+      }
+      ex.type = ex.type || 'compound';
+      ex.superset = !!ex.superset;
+      if (ex.rir === undefined) ex.rir = null;
+      if (ex.rest === undefined) ex.rest = null;
+      if (ex.note === undefined) ex.note = '';
+    }
+  }
+  return program;
+}
+
 /* ---------------- State ---------------- */
 
 let state = load();
-const ui = { view: 'today', histTab: 'sessions', exName: null, summaryId: null, calcWeight: '', authMode: 'login', authBusy: false, recovery: false };
+const ui = {
+  view: 'today', histTab: 'sessions', exName: null, summaryId: null, calcWeight: '',
+  authMode: 'login', authBusy: false, recovery: false, why: new Set(), openEx: new Set(),
+};
 
 function load() {
   try {
@@ -61,7 +101,7 @@ function load() {
 function migrate(s) {
   s.settings = { ...DEFAULT_SETTINGS, ...(s.settings || {}) };
   s.sessions = Array.isArray(s.sessions) ? s.sessions : [];
-  s.program.days = Array.isArray(s.program.days) ? s.program.days : [];
+  migrateProgram(s.program);
   s.active = s.active || null;
   return s;
 }
@@ -69,6 +109,7 @@ function save() {
   try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); }
   catch (e) { toast('⚠️ Impossible de sauvegarder sur cet appareil'); }
 }
+const science = () => state.settings.engine !== 'classic';
 
 /* ---------------- Lookups ---------------- */
 
@@ -79,10 +120,11 @@ function findEx(exId) {
 function findDay(dayId) { return state.program.days.find((d) => d.id === dayId) || null; }
 
 /** Entrées passées d'un exercice (plus récente d'abord). */
-function exHistory(exId) {
+function exHistory(exId, { includeDeload = true } = {}) {
   const out = [];
   for (let i = state.sessions.length - 1; i >= 0; i--) {
     const s = state.sessions[i];
+    if (!includeDeload && s.deload) continue;
     const e = s.entries.find((x) => x.exId === exId);
     if (e && e.sets.length) out.push({ session: s, entry: e });
   }
@@ -97,20 +139,23 @@ function roundTo(x, step) {
   const st = step > 0 ? step : 2.5;
   return Math.round(x / st) * st;
 }
+function restFor(ex) {
+  if (!ex) return state.settings.rest;
+  if (Number.isFinite(ex.rest)) return ex.rest;
+  return science() ? defaultRest(ex) : state.settings.rest;
+}
 
-/* ---------------- Progression (double progression) ----------------
-   - Toutes les séries au haut de la fourchette  -> + incrément, retour au bas de la fourchette
-   - Dans la fourchette                         -> même charge, +1 rep par série
-   - Sous le bas de la fourchette               -> même charge (on retente)
-   - N séances ratées d'affilée à la même charge -> deload de X %
-------------------------------------------------------------------- */
-function computeTarget(ex) {
+/* ---------------- Progression ---------------- */
+
+/** Mode classique : double progression avec incrément fixe et deload après N échecs. */
+function classicTarget(ex, h) {
   const n = Math.max(1, ex.sets | 0);
   const fill = (r) => Array(n).fill(r);
-  const h = exHistory(ex.id);
+  const refs = ['helms2016'];
   if (!h.length) {
-    return { weight: ex.startWeight || 0, reps: fill(ex.repMin), kind: 'start',
-      msg: `Première fois : vise ${ex.repMin}–${ex.repMax} reps propres et ajuste la charge.` };
+    return { weight: ex.startWeight || 0, reps: fill(ex.repMin), kind: 'start', refs,
+      msg: `Première fois : vise ${ex.repMin}–${ex.repMax} reps propres et ajuste la charge.`,
+      why: 'Sans historique, on part de la charge de départ du programme.' };
   }
   const last = h[0].entry;
   const w = topWeight(last);
@@ -120,16 +165,16 @@ function computeTarget(ex) {
     const ws = entry.sets.filter((s) => s.weight === tw);
     return ws.length < n || ws.some((s) => s.reps < ex.repMin);
   };
+  const why = `Double progression : +1 rep par série jusqu'à ${ex.repMax}, puis +${fmt(ex.increment)} kg et retour à ${ex.repMin} reps.`;
 
   if (work.length >= n && work.every((s) => s.reps >= ex.repMax)) {
     if (!(ex.increment > 0)) {
-      return { weight: w, reps: fill(ex.repMax), kind: 'max',
-        msg: `Haut de fourchette atteint 💪 Ajoute du lest ou monte la fourchette de reps.` };
+      return { weight: w, reps: fill(ex.repMax), kind: 'max', why, refs,
+        msg: 'Haut de fourchette atteint 💪 Ajoute du lest ou monte la fourchette de reps.' };
     }
-    return { weight: w + ex.increment, reps: fill(ex.repMin), kind: 'up',
+    return { weight: w + ex.increment, reps: fill(ex.repMin), kind: 'up', why, refs,
       msg: `${ex.repMax} reps sur toutes les séries → +${fmt(ex.increment)} kg` };
   }
-
   if (failedAt(last)) {
     let fails = 0;
     for (const { entry } of h) {
@@ -140,21 +185,42 @@ function computeTarget(ex) {
     if (after > 0 && fails >= after && w > 0) {
       const pct = state.settings.deloadPct;
       const nw = Math.max(0, roundTo(w * (1 - pct / 100), ex.increment));
-      return { weight: nw, reps: fill(ex.repMin), kind: 'deload',
+      return { weight: nw, reps: fill(ex.repMin), kind: 'deload', why, refs,
         msg: `${fails} séances sous ${ex.repMin} reps → deload −${pct} %, on repart plus fort.` };
     }
-    return { weight: w,
+    return { weight: w, why, refs,
       reps: Array.from({ length: n }, (_, i) => Math.min(ex.repMax, Math.max(ex.repMin, work[i]?.reps ?? ex.repMin))),
-      kind: 'retry',
-      msg: `Pas encore ${ex.repMin} reps partout → même charge, on retente.` };
+      kind: 'retry', msg: `Pas encore ${ex.repMin} reps partout → même charge, on retente.` };
   }
-
-  return { weight: w,
+  return { weight: w, why, refs,
     reps: Array.from({ length: n }, (_, i) => Math.min(ex.repMax, (work[i]?.reps ?? ex.repMin) + 1)),
     kind: 'reps', msg: 'Même charge, +1 rep par série.' };
 }
 
-const KIND_LABEL = { start: 'Nouveau', up: '↑ Charge', reps: '+1 rep', retry: 'Retente', deload: 'Deload', max: 'Top' };
+function computeTarget(ex) {
+  const h = exHistory(ex.id, { includeDeload: false });
+  let t = science() ? scienceTarget(ex, h, state.settings) : classicTarget(ex, h);
+  if (science() && h.length >= 4) {
+    const tr = exerciseTrend(h, targetRir(ex, state.settings));
+    if (tr && tr.plateauWeeks) {
+      t = { ...t, plateau: tr.plateauWeeks,
+        why: `${t.why} ⚠️ Pas de record depuis ${tr.plateauWeeks} semaines : si ça continue, change de variante ou de fourchette de reps pour relancer la progression.` };
+    }
+  }
+  const dl = state.settings.deload;
+  if (dl && dl.left > 0) {
+    const n = Math.max(1, Math.ceil(t.reps.length / 2));
+    const w = t.weight > 0 ? roundTo(t.weight * 0.9, ex.increment || 2.5) : t.weight;
+    const rir = (Number.isFinite(t.rir) ? t.rir : 2) + 2;
+    t = { ...t, weight: w, reps: t.reps.slice(0, n), rir, kind: 'deload',
+      msg: `Décharge : ${n} série${n > 1 ? 's' : ''}, −10 % de charge, garde ~${rir} reps en réserve.`,
+      why: 'Baisser temporairement le volume (environ la moitié des séries) et l\'intensité dissipe la fatigue accumulée. La progression reprend ensuite là où elle s\'était arrêtée ; les séances de décharge ne sont pas prises en compte dans les calculs.',
+      refs: ['bell2023'] };
+  }
+  return t;
+}
+
+const KIND_LABEL = { start: 'Nouveau', up: '↑ Charge', reps: '+ reps', retry: 'Consolide', down: '↓ Charge', deload: '🧘 Décharge', max: 'Top' };
 
 function repsLabel(reps) {
   return reps.every((r) => r === reps[0]) ? `${reps.length}×${reps[0]}` : reps.join('/');
@@ -162,8 +228,33 @@ function repsLabel(reps) {
 function weightLabel(w) { return w > 0 ? `${fmt(w)} kg` : 'PDC'; }
 function setsLabel(sets) {
   const ws = [...new Set(sets.map((s) => s.weight))];
-  if (ws.length === 1) return `${weightLabel(ws[0])} · ${sets.map((s) => s.reps).join('/')}`;
-  return sets.map((s) => `${fmt(s.weight)}×${s.reps}`).join(', ');
+  let out = ws.length === 1
+    ? `${weightLabel(ws[0])} · ${sets.map((s) => s.reps).join('/')}`
+    : sets.map((s) => `${fmt(s.weight)}×${s.reps}`).join(', ');
+  if (sets.some((s) => Number.isFinite(s.rir))) out += ` · RIR ${sets.map((s) => (Number.isFinite(s.rir) ? s.rir : '–')).join('/')}`;
+  return out;
+}
+const refShort = (k) => { const r = REFS[k] || ''; const m = r.match(/^.*?\(\d{4}\)/); return m ? m[0] : r; };
+function whyHtml(t) {
+  return `<div class="why">${esc(t.why || '')}${t.refs && t.refs.length
+    ? `<div class="refs">📚 ${t.refs.map((k) => esc(refShort(k))).join(' · ')} <button class="link small" data-a="nav" data-v="science">En savoir plus</button></div>` : ''}</div>`;
+}
+const mmssRest = (s) => (s >= 60 ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` : `${s} s`);
+
+/* ---------------- Supersets ---------------- */
+
+/** Identifiant de groupe pour chaque exercice (les exercices liés au suivant partagent le même). */
+function groupIds(exs) {
+  let g = 0;
+  return exs.map((ex, i) => { const id = g; if (!(ex.superset && i < exs.length - 1)) g++; return id; });
+}
+function groupLabels(exs) {
+  const ids = groupIds(exs);
+  return ids.map((id, i) => {
+    const size = ids.filter((x) => x === id).length;
+    const letter = String.fromCharCode(65 + id);
+    return size > 1 ? `${letter}${ids.slice(0, i + 1).filter((x) => x === id).length}` : letter;
+  });
 }
 
 /* ---------------- Outils : disques & échauffement ---------------- */
@@ -204,12 +295,17 @@ function startSession(dayId) {
   const day = findDay(dayId);
   if (!day) return;
   if (!day.exercises.length) { toast('Cette séance n\'a aucun exercice'); return; }
+  const gids = groupIds(day.exercises);
+  const labels = groupLabels(day.exercises);
   state.active = {
     id: uid(), dayId, dayName: day.name, start: Date.now(), notes: '',
-    entries: day.exercises.map((ex) => {
+    deload: !!(state.settings.deload && state.settings.deload.left > 0),
+    entries: day.exercises.map((ex, i) => {
       const t = computeTarget(ex);
-      return { exId: ex.id, name: ex.name, target: t, showWarmup: false,
-        sets: t.reps.map((r) => ({ weight: t.weight, reps: r, target: r, done: false })) };
+      const inGroup = gids.filter((g) => g === gids[i]).length > 1;
+      return { exId: ex.id, name: ex.name, note: ex.note || '', label: labels[i], group: inGroup ? `g${gids[i]}` : null,
+        rest: restFor(ex), target: t, showWarmup: false, showWhy: false, suggest: null,
+        sets: t.reps.map((r) => ({ weight: t.weight, reps: r, target: r, rir: null, done: false })) };
     }),
   };
   save();
@@ -229,25 +325,43 @@ function toggleSet(ei, si) {
   const e = a.entries[ei];
   const s = e.sets[si];
   s.done = !s.done;
+  e.suggest = null;
+  let scrollTo = null;
   if (s.done) {
     const best = bestBefore(e.name);
     const v = e1rm(s.weight, s.reps);
     const sessionBest = Math.max(0, ...e.sets.filter((x, i) => x.done && i !== si).map((x) => e1rm(x.weight, x.reps)));
     if (best > 0 && v > best && v > sessionBest) toast(`🏆 Nouveau record sur ${e.name} ! (1RM est. ${fmt(Math.round(v * 10) / 10)} kg)`);
-    const ex = findEx(e.exId);
-    // Pas de repos après la toute dernière série de la séance
+
+    // Ajustement en direct (mode science, RIR noté, séries restantes)
+    if (science() && !a.deload && e.sets.some((x, i) => i > si && !x.done)) {
+      e.suggest = liveAdjust(findEx(e.exId), s, s.target, state.settings);
+    }
+
     if (!a.entries.every((x) => x.sets.every((y) => y.done))) {
-      startTimer((ex && ex.rest) || state.settings.rest);
+      if (e.group) {
+        const next = a.entries.findIndex((x, i) => i > ei && x.group === e.group && x.sets[si] && !x.sets[si].done);
+        if (next >= 0) {
+          toast(`🔗 Enchaîne : ${a.entries[next].label} ${a.entries[next].name}`);
+          scrollTo = next;
+        } else {
+          startTimer(Math.max(...a.entries.filter((x) => x.group === e.group).map((x) => x.rest)));
+        }
+      } else {
+        startTimer(e.rest);
+      }
     }
   }
   save();
   render();
+  if (scrollTo !== null) document.getElementById(`ex-${scrollTo}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
 function finishSession() {
   const a = state.active;
   const entries = a.entries
-    .map((e) => ({ exId: e.exId, name: e.name, sets: e.sets.filter((s) => s.done).map(({ weight, reps }) => ({ weight, reps })) }))
+    .map((e) => ({ exId: e.exId, name: e.name,
+      sets: e.sets.filter((s) => s.done).map(({ weight, reps, rir }) => (Number.isFinite(rir) ? { weight, reps, rir } : { weight, reps })) }))
     .filter((e) => e.sets.length);
   if (!entries.length) {
     if (confirm('Aucune série validée. Abandonner la séance ?')) cancelSession(true);
@@ -263,8 +377,18 @@ function finishSession() {
     if (before > 0 && now > before) prs.push({ name: e.name, value: now, before });
   }
   const session = { id: a.id, dayId: a.dayId, dayName: a.dayName, date: a.start, end: Date.now(), notes: a.notes.trim(), entries, prs };
+  if (a.deload) session.deload = true;
   state.sessions.push(session);
   state.active = null;
+  if (a.deload && state.settings.deload) {
+    state.settings.deload.left--;
+    if (state.settings.deload.left <= 0) {
+      state.settings.deload = null;
+      state.settings.lastDeloadAt = Date.now();
+      toast('Décharge terminée : la progression reprend 💪');
+    }
+    Sync.profileChanged();
+  }
   stopTimer();
   save();
   Sync.sessionChanged(session.id);
@@ -280,6 +404,25 @@ function cancelSession(force) {
   stopTimer();
   save();
   render();
+}
+
+/* ---------------- Décharge ---------------- */
+
+function deloadStatus() {
+  const st = state.settings;
+  if (!science() || (st.deload && st.deload.left > 0) || Date.now() < (st.deloadSnooze || 0)) return null;
+  const trends = [];
+  for (const d of state.program.days) for (const ex of d.exercises) {
+    trends.push(exerciseTrend(exHistory(ex.id, { includeDeload: false }), targetRir(ex, st)));
+  }
+  const first = state.sessions[0]?.date || Date.now();
+  const since = Math.floor((Date.now() - Math.max(st.lastDeloadAt || 0, first)) / WEEK);
+  return deloadAdvice(trends, since);
+}
+function startDeload() {
+  state.settings.deload = { left: Math.max(2, state.program.days.filter((d) => d.exercises.length).length) };
+  save(); Sync.profileChanged(); render();
+  toast('Décharge activée pour tes prochaines séances');
 }
 
 /* ---------------- Minuteur de repos ---------------- */
@@ -371,6 +514,7 @@ function startOfWeek(ts) {
   return d.getTime() - wd * DAY;
 }
 function dayKey(ts) { const d = new Date(ts); return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`; }
+function startOfDay(ts) { const d = new Date(ts); d.setHours(0, 0, 0, 0); return d.getTime(); }
 
 function nextDay() {
   const days = state.program.days;
@@ -383,6 +527,16 @@ function nextDay() {
 
 /* ---------------- Vues ---------------- */
 
+function targetRow(ex, t, label, key) {
+  const open = ui.why.has(key);
+  return `<li class="tap" data-a="why" data-k="${key}">
+      <span>${label ? `<span class="lbl-badge">${label}</span>` : ''}${esc(ex.name)}</span>
+      <span class="tgt">${weightLabel(t.weight)} · ${repsLabel(t.reps)}${science() && Number.isFinite(t.rir) ? ` <span class="muted small">@${t.rir} RIR</span>` : ''}</span>
+      <span class="row" style="gap:6px"><span class="badge ${t.kind}">${KIND_LABEL[t.kind]}</span>${t.plateau ? '<span class="badge retry">Plateau</span>' : ''}<span class="muted small">${open ? '▲' : 'Pourquoi ?'}</span></span>
+      ${open ? `<div class="full"><div class="small">${esc(t.msg)}</div>${whyHtml(t)}</div>` : ''}
+    </li>`;
+}
+
 function viewToday() {
   if (state.active) return viewActive();
   const nd = nextDay();
@@ -390,6 +544,9 @@ function viewToday() {
   const weekCount = state.sessions.filter((s) => s.date >= startOfWeek(Date.now())).length;
   const last = state.sessions[state.sessions.length - 1];
   const others = state.program.days.filter((d) => d.id !== nd.id);
+  const labels = groupLabels(nd.exercises);
+  const dl = state.settings.deload;
+  const advice = deloadStatus();
   return `
     <div class="row between"><span class="muted small">${dateLabel(Date.now(), { weekday: 'long', day: 'numeric', month: 'long' })}</span>
       <span class="muted small">${weekCount} séance${weekCount > 1 ? 's' : ''} cette semaine</span></div>
@@ -401,15 +558,19 @@ function viewToday() {
         <div class="row gap"><button class="btn sm primary" data-a="nav" data-v="more">Créer un compte</button>
           <button class="link" data-a="nudge-off">Plus tard</button></div>
       </div>` : ''}
+    ${dl && dl.left > 0 ? `<div class="card alert deload" style="margin-top:10px"><b>🧘 Décharge en cours</b>
+        <p class="small" style="margin:4px 0">Encore ${dl.left} séance${dl.left > 1 ? 's' : ''} allégée${dl.left > 1 ? 's' : ''} : moitié des séries, −10 % de charge.</p>
+        <button class="link small" data-a="deload-stop">Arrêter la décharge</button></div>` : ''}
+    ${advice ? `<div class="card alert retry" style="margin-top:10px"><b>🧪 Décharge conseillée</b>
+        <p class="small" style="margin:4px 0">${esc(advice.reason)} Une semaine allégée (moitié des séries, −10 % de charge) permet de récupérer puis de repartir plus fort.</p>
+        <div class="muted small">📚 ${advice.refs.map((k) => esc(refShort(k))).join(' · ')}</div>
+        <div class="row gap" style="margin-top:8px"><button class="btn sm primary" data-a="deload-start">Lancer la décharge</button>
+          <button class="link" data-a="deload-snooze">Plus tard</button></div></div>` : ''}
     <section class="card" style="margin-top:10px">
-      <div class="muted small">Prochaine séance</div>
+      <div class="muted small">Prochaine séance${science() ? ' · 🧪 recommandations science-based' : ''}</div>
       <h1>${esc(nd.name)}</h1>
       <ul class="preview">
-        ${nd.exercises.map((ex) => {
-          const t = computeTarget(ex);
-          return `<li><span>${esc(ex.name)}</span><span class="tgt">${weightLabel(t.weight)} · ${repsLabel(t.reps)}</span>
-            <span class="badge ${t.kind}">${KIND_LABEL[t.kind]}</span></li>`;
-        }).join('') || '<li class="muted">Aucun exercice</li>'}
+        ${nd.exercises.map((ex, i) => targetRow(ex, computeTarget(ex), labels[i], `p-${ex.id}`)).join('') || '<li class="muted">Aucun exercice</li>'}
       </ul>
       <button class="btn primary big" data-a="start" data-id="${nd.id}">Démarrer la séance</button>
     </section>
@@ -423,7 +584,6 @@ function daysAgo(ts) {
   const d = Math.round((startOfDay(Date.now()) - startOfDay(ts)) / DAY);
   return d === 0 ? " · aujourd'hui" : d === 1 ? ' · hier' : ` · il y a ${d} j`;
 }
-function startOfDay(ts) { const d = new Date(ts); d.setHours(0, 0, 0, 0); return d.getTime(); }
 
 function lastLabel(exId) {
   const h = exHistory(exId)[0];
@@ -432,10 +592,21 @@ function lastLabel(exId) {
 
 function viewActive() {
   const a = state.active;
+  let html = '';
+  for (let i = 0; i < a.entries.length;) {
+    const g = a.entries[i].group;
+    if (!g) { html += entryCard(a.entries[i], i); i++; continue; }
+    let j = i;
+    let cards = '';
+    while (j < a.entries.length && a.entries[j].group === g) { cards += entryCard(a.entries[j], j); j++; }
+    const rest = Math.max(...a.entries.slice(i, j).map((x) => x.rest));
+    html += `<div class="superset"><div class="superset-h">🔗 Superset ${a.entries.slice(i, j).map((x) => x.label).join(' + ')} · enchaîne sans pause, ${mmssRest(rest)} de repos après chaque tour</div>${cards}</div>`;
+    i = j;
+  }
   return `
-    <div class="session-head"><div><div class="muted small">Séance en cours</div><h1>${esc(a.dayName)}</h1></div>
+    <div class="session-head"><div><div class="muted small">Séance en cours${a.deload ? ' · 🧘 décharge' : ''}</div><h1>${esc(a.dayName)}</h1></div>
       <div class="elapsed" id="elapsed">${mmss(Date.now() - a.start)}</div></div>
-    ${a.entries.map(entryCard).join('')}
+    ${html}
     <div class="card"><label class="lbl" for="notes">Notes de séance</label>
       <textarea id="notes" data-note rows="3" placeholder="Sensations, sommeil, douleur…">${esc(a.notes)}</textarea></div>
     <div class="row gap"><button class="btn ghost danger" data-a="cancel">Abandonner</button>
@@ -449,28 +620,37 @@ function entryCard(e, ei) {
   const w = e.sets[0]?.weight || 0;
   const step = ex?.increment || 2.5;
   const wu = warmupSets(w, step);
+  const rir = state.settings.logRir;
+  const rirOpts = (v) => `<option value="">RIR</option>${[0, 1, 2, 3, 4, 5].map((n) => `<option value="${n}" ${v === n ? 'selected' : ''}>${n === 5 ? '5+' : n}</option>`).join('')}`;
   return `
-  <section class="card ex ${done === e.sets.length ? 'complete' : ''}">
-    <div class="ex-head"><h2>${esc(e.name)}</h2><span class="muted small num">${done}/${e.sets.length} ${done === e.sets.length ? '✅' : ''}</span></div>
-    <div class="hint ${t.kind}">${esc(t.msg)}</div>
-    <div class="muted small">${ex ? `Fourchette ${ex.repMin}–${ex.repMax} reps · ` : ''}${esc(lastLabel(e.exId))}</div>
+  <section class="card ex ${done === e.sets.length ? 'complete' : ''}" id="ex-${ei}">
+    <div class="ex-head"><h2><span class="lbl-badge">${esc(e.label || '')}</span>${esc(e.name)}</h2><span class="muted small num">${done}/${e.sets.length} ${done === e.sets.length ? '✅' : ''}</span></div>
+    ${e.note ? `<div class="muted small">💬 ${esc(e.note)}</div>` : ''}
+    <div class="hint ${t.kind}">${esc(t.msg)} <button class="link small" data-a="entry-why" data-ei="${ei}">${e.showWhy ? 'Masquer' : 'Pourquoi ?'}</button>
+      ${e.showWhy ? whyHtml(t) : ''}</div>
+    ${e.suggest ? `<div class="hint up row between" style="flex-wrap:nowrap"><span>💡 ${esc(e.suggest.msg)}</span>
+      <span class="row" style="gap:6px;flex-wrap:nowrap"><button class="btn sm primary" data-a="apply-sug" data-ei="${ei}">Appliquer</button>
+      <button class="icon-btn" data-a="dismiss-sug" data-ei="${ei}" aria-label="Ignorer">✕</button></span></div>` : ''}
+    <div class="muted small">${ex ? `Fourchette ${ex.repMin}–${ex.repMax} reps${science() && Number.isFinite(t.rir) ? ` · cible ${t.rir} RIR` : ''} · repos ${mmssRest(e.rest)} · ` : ''}${esc(lastLabel(e.exId))}</div>
     <div class="tools">
       ${wu.length ? `<button class="link" data-a="warmup" data-ei="${ei}">${e.showWarmup ? 'Masquer' : 'Échauffement'}</button>` : ''}
       <span class="plates">${esc(platesLabel(w))}</span>
     </div>
     ${e.showWarmup && wu.length ? `<div class="warmup">${wu.map(([ww, r]) => `<div><span>${fmt(ww)} kg × ${r}</span><span class="muted">${esc(platesLabel(ww))}</span></div>`).join('')}</div>` : ''}
-    <div class="sets">
-      <div class="set-row head"><span></span><span>kg</span><span>reps</span><span></span></div>
+    <div class="sets ${rir ? 'with-rir' : ''}">
+      <div class="set-row head"><span></span><span>kg</span><span>reps</span>${rir ? '<span>RIR</span>' : ''}<span></span></div>
       ${e.sets.map((s, si) => `
         <div class="set-row ${s.done ? 'done' : ''} ${ex && s.done && s.reps < ex.repMin ? 'under' : ''}">
           <span class="n">${si + 1}</span>
           <input inputmode="decimal" enterkeyhint="next" aria-label="Charge série ${si + 1}" data-set="${ei}:${si}" data-f="weight" value="${s.weight ? fmt(s.weight) : ''}" placeholder="0">
           <input inputmode="numeric" enterkeyhint="done" aria-label="Reps série ${si + 1}" data-set="${ei}:${si}" data-f="reps" value="${s.reps}" placeholder="${s.target}">
+          ${rir ? `<select aria-label="Reps en réserve série ${si + 1}" data-set="${ei}:${si}" data-f="rir" class="${Number.isFinite(s.rir) ? 'set' : ''}">${rirOpts(s.rir)}</select>` : ''}
           <button class="check" data-a="toggle" data-ei="${ei}" data-si="${si}" aria-label="Valider la série ${si + 1}">✓</button>
         </div>`).join('')}
     </div>
     <div class="row" style="gap:16px"><button class="link" data-a="addset" data-ei="${ei}">+ série</button>
-      ${e.sets.length > 1 ? `<button class="link" data-a="delset" data-ei="${ei}">− série</button>` : ''}</div>
+      ${e.sets.length > 1 ? `<button class="link" data-a="delset" data-ei="${ei}">− série</button>` : ''}
+      ${rir && ei === 0 && !state.sessions.length ? '<span class="muted small">RIR = reps que tu aurais encore pu faire</span>' : ''}</div>
   </section>`;
 }
 
@@ -480,10 +660,11 @@ function viewSummary() {
   const day = findDay(s.dayId);
   const nSets = s.entries.reduce((n, e) => n + e.sets.length, 0);
   const prs = s.prs || [];
+  const labels = day ? groupLabels(day.exercises) : [];
   return `
     <div class="summary-big">💪</div>
     <h1 style="text-align:center">${esc(s.dayName)}</h1>
-    <p class="muted" style="text-align:center;margin-top:-6px">${dateLabel(s.date, { weekday: 'long', day: 'numeric', month: 'long' })}</p>
+    <p class="muted" style="text-align:center;margin-top:-6px">${dateLabel(s.date, { weekday: 'long', day: 'numeric', month: 'long' })}${s.deload ? ' · décharge' : ''}</p>
     <div class="kpis">
       <div class="kpi"><div class="v">${duration(s.end - s.date)}</div><div class="k">Durée</div></div>
       <div class="kpi"><div class="v">${nSets}</div><div class="k">Séries</div></div>
@@ -495,17 +676,40 @@ function viewSummary() {
       ${s.entries.map((e) => `<li style="border:0"><b>${esc(e.name)}</b><span class="muted num">${esc(setsLabel(e.sets))}</span></li>`).join('')}
     </ul>${s.notes ? `<p class="muted small" style="margin-bottom:0">📝 ${esc(s.notes)}</p>` : ''}</div>
     ${day ? `<h3>La prochaine fois sur « ${esc(day.name)} »</h3><div class="card"><ul class="preview">
-      ${day.exercises.map((ex) => { const t = computeTarget(ex); return `<li><span>${esc(ex.name)}</span><span class="tgt">${weightLabel(t.weight)} · ${repsLabel(t.reps)}</span><span class="badge ${t.kind}">${KIND_LABEL[t.kind]}</span></li>`; }).join('')}
+      ${day.exercises.map((ex, i) => targetRow(ex, computeTarget(ex), labels[i], `s-${ex.id}`)).join('')}
     </ul></div>` : ''}
     <button class="btn primary big" data-a="nav" data-v="today">OK</button>`;
 }
 
+/* ----- Programme ----- */
+
+function muscleBars(vol, { planned = false } = {}) {
+  const max = 25;
+  return `<div class="mbars">${Object.keys(MUSCLES).map((m) => {
+    const v = vol[m] || 0;
+    const z = volumeZone(v);
+    return `<div class="mbar-row"><span>${MUSCLES[m]}</span>
+      <div class="mbar"><div class="mbar-zone"></div><div class="mbar-fill ${z}" style="width:${Math.min(100, (v / max) * 100)}%"></div></div>
+      <span class="num small">${fmt(Math.round(v * 10) / 10)}</span></div>`;
+  }).join('')}</div>
+  <div class="legend"><span><i class="zone-swatch"></i>Zone 10–20 séries/sem.</span><span>${planned ? 'Principal = 1 série, secondaire = ½' : 'Séries dures (RIR ≤ 4)'}</span></div>`;
+}
+
 function viewProgram() {
   const days = state.program.days;
+  const an = science() ? analyzeProgram(state.program, state.settings) : null;
   return `
     <h1>Programme</h1>
-    <p class="muted small" style="margin-top:-6px">Les séances tournent dans l'ordre. Progression : quand tu fais le haut de la fourchette sur toutes les séries, la charge augmente de l'incrément.</p>
-    ${days.map((d, di) => `
+    <p class="muted small" style="margin-top:-6px">Les séances tournent dans l'ordre. Touche un exercice pour le régler (repos, RIR, muscles, superset…).</p>
+    ${an ? `<details class="card analysis" ${ui.analysisOpen === false ? '' : 'open'}>
+      <summary data-a="analysis-toggle"><b>🧪 Analyse du programme</b><span class="muted small">${an.tips.filter((t) => t.level === 'warn').length ? `${an.tips.filter((t) => t.level === 'warn').length} point(s) à revoir` : 'OK'}</span></summary>
+      <div class="muted small" style="margin:8px 0 4px">Volume prévu par muscle (séries/semaine, ${state.settings.daysPerWeek} séances/sem.)</div>
+      ${muscleBars(an.vol, { planned: true })}
+      <ul class="tips">${an.tips.map((t) => `<li class="${t.level}">${esc(t.text)}${t.refs.length ? `<div class="muted small">📚 ${t.refs.map((k) => esc(refShort(k))).join(' · ')}</div>` : ''}</li>`).join('')}</ul>
+    </details>` : ''}
+    ${days.map((d, di) => {
+      const labels = groupLabels(d.exercises);
+      return `
       <section class="card">
         <div class="row" style="flex-wrap:nowrap">
           <label class="field day-name grow"><input value="${esc(d.name)}" data-p="${di}:-1:name" aria-label="Nom de la séance"></label>
@@ -513,30 +717,65 @@ function viewProgram() {
           <button class="icon-btn" data-a="day-move" data-di="${di}" data-dir="1" aria-label="Descendre">↓</button>
           <button class="icon-btn danger" data-a="day-del" data-di="${di}" aria-label="Supprimer la séance">✕</button>
         </div>
-        ${d.exercises.map((ex, xi) => `
-          <div class="ex-edit">
-            <div class="row" style="flex-wrap:nowrap">
-              <label class="field name grow"><input value="${esc(ex.name)}" data-p="${di}:${xi}:name" aria-label="Nom de l'exercice" placeholder="Nom de l'exercice"></label>
-              <button class="icon-btn" data-a="ex-move" data-di="${di}" data-xi="${xi}" data-dir="-1" aria-label="Monter">↑</button>
-              <button class="icon-btn" data-a="ex-move" data-di="${di}" data-xi="${xi}" data-dir="1" aria-label="Descendre">↓</button>
-              <button class="icon-btn danger" data-a="ex-del" data-di="${di}" data-xi="${xi}" aria-label="Supprimer l'exercice">✕</button>
-            </div>
-            <div class="ex-grid">
-              ${field(di, xi, 'sets', 'Séries', ex.sets, 'numeric')}
-              ${field(di, xi, 'repMin', 'Reps min', ex.repMin, 'numeric')}
-              ${field(di, xi, 'repMax', 'Reps max', ex.repMax, 'numeric')}
-              ${field(di, xi, 'increment', '+ kg', ex.increment, 'decimal')}
-              ${field(di, xi, 'startWeight', 'Départ kg', ex.startWeight, 'decimal')}
-              ${field(di, xi, 'rest', 'Repos (s)', ex.rest ?? '', 'numeric', state.settings.rest)}
-            </div>
-          </div>`).join('')}
+        ${d.exercises.map((ex, xi) => exEditor(ex, di, xi, labels[xi], d.exercises)).join('')}
         <button class="link" data-a="ex-add" data-di="${di}">+ Ajouter un exercice</button>
-      </section>`).join('')}
+      </section>`;
+    }).join('')}
     <button class="btn big" data-a="day-add">+ Ajouter une séance</button>`;
+}
+
+function exEditor(ex, di, xi, label, list) {
+  const open = ui.openEx.has(ex.id);
+  const muscles = exerciseMuscles(ex);
+  const linkedPrev = xi > 0 && list[xi - 1].superset;
+  const q = targetRir(ex, state.settings);
+  const rest = restFor(ex);
+  const summary = `${ex.sets}×${ex.repMin}–${ex.repMax}${science() ? ` · ${q} RIR` : ''} · ${mmssRest(rest)}${muscles.length ? ` · ${MUSCLES[muscles[0]] || ''}` : ''}`;
+  const mOpts = (sel) => `<option value="">—</option>${Object.entries(MUSCLES).map(([k, v]) => `<option value="${k}" ${sel === k ? 'selected' : ''}>${v}</option>`).join('')}`;
+  return `
+  <div class="ex-edit ${ex.superset ? 'linked' : ''} ${linkedPrev ? 'linked-prev' : ''}">
+    <button class="ex-sum" data-a="ex-open" data-id="${ex.id}">
+      <span class="lbl-badge">${label}</span>
+      <span class="grow"><b>${esc(ex.name) || '<span class="muted">Nouvel exercice</span>'}</b><br><span class="muted small">${esc(summary)}</span></span>
+      <span class="muted">${open ? '▲' : '▼'}</span>
+    </button>
+    ${ex.superset ? '<div class="link-chip">🔗 superset avec le suivant</div>' : ''}
+    ${open ? `
+    <div class="ex-body">
+      <label class="field name"><span>Nom</span><input value="${esc(ex.name)}" data-p="${di}:${xi}:name" placeholder="ex : Développé couché"></label>
+      <div class="ex-grid">
+        <label class="field"><span>Muscle</span><select data-p="${di}:${xi}:m0">${mOpts(muscles[0])}</select></label>
+        <label class="field"><span>Secondaire</span><select data-p="${di}:${xi}:m1">${mOpts(muscles[1])}</select></label>
+        <label class="field"><span>Type</span><select data-p="${di}:${xi}:type">
+          <option value="compound" ${exerciseType(ex) === 'compound' ? 'selected' : ''}>Polyarticulaire</option>
+          <option value="isolation" ${exerciseType(ex) === 'isolation' ? 'selected' : ''}>Isolation</option></select></label>
+        ${field(di, xi, 'sets', 'Séries', ex.sets, 'numeric')}
+        ${field(di, xi, 'repMin', 'Reps min', ex.repMin, 'numeric')}
+        ${field(di, xi, 'repMax', 'Reps max', ex.repMax, 'numeric')}
+        ${field(di, xi, 'increment', '+ kg', ex.increment, 'decimal')}
+        ${field(di, xi, 'startWeight', 'Départ kg', ex.startWeight, 'decimal')}
+        ${science() ? field(di, xi, 'rir', 'RIR cible', ex.rir ?? '', 'numeric', String(targetRir({ ...ex, rir: null }, state.settings))) : '<span></span>'}
+      </div>
+      <div class="field" style="margin-top:8px"><span>Repos entre séries (s)</span>
+        <div class="row" style="flex-wrap:nowrap;gap:6px">
+          <input inputmode="numeric" data-p="${di}:${xi}:rest" value="${ex.rest ?? ''}" placeholder="${science() ? defaultRest(ex) : state.settings.rest} (auto)" style="max-width:110px">
+          ${[60, 90, 120, 180].map((v) => `<button class="chip sm ${ex.rest === v ? 'on' : ''}" data-a="rest-set" data-di="${di}" data-xi="${xi}" data-v="${v}">${mmssRest(v)}</button>`).join('')}
+        </div></div>
+      <label class="field name" style="margin-top:8px"><span>Consigne / note</span><input value="${esc(ex.note || '')}" data-p="${di}:${xi}:note" placeholder="ex : prise serrée, tempo 3-1-1"></label>
+      ${xi < list.length - 1 ? `<label class="row check-row"><input type="checkbox" data-p="${di}:${xi}:superset" ${ex.superset ? 'checked' : ''}> 🔗 Superset avec « ${esc(list[xi + 1].name || 'exercice suivant')} »</label>` : ''}
+      <div class="row" style="justify-content:flex-end;margin-top:8px">
+        <button class="icon-btn" data-a="ex-move" data-di="${di}" data-xi="${xi}" data-dir="-1" aria-label="Monter">↑</button>
+        <button class="icon-btn" data-a="ex-move" data-di="${di}" data-xi="${xi}" data-dir="1" aria-label="Descendre">↓</button>
+        <button class="icon-btn danger" data-a="ex-del" data-di="${di}" data-xi="${xi}" aria-label="Supprimer l'exercice">✕</button>
+      </div>
+    </div>` : ''}
+  </div>`;
 }
 function field(di, xi, key, label, val, mode, ph = '') {
   return `<label class="field"><span>${label}</span><input inputmode="${mode}" data-p="${di}:${xi}:${key}" value="${esc(val === '' || val == null ? '' : String(val).replace('.', ','))}" placeholder="${ph}"></label>`;
 }
+
+/* ----- Historique ----- */
 
 function viewHistory() {
   const tabs = `<div class="chips" style="margin-bottom:12px">
@@ -548,7 +787,7 @@ function viewHistory() {
   return `<h1>Historique</h1>${tabs}
     ${list.map((s) => `
       <details class="card hist-item">
-        <summary><span><b>${esc(s.dayName)}</b><br><span class="muted small">${dateLabel(s.date, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</span></span>
+        <summary><span><b>${esc(s.dayName)}</b>${s.deload ? ' <span class="badge deload">décharge</span>' : ''}<br><span class="muted small">${dateLabel(s.date, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</span></span>
           <span class="muted small num" style="text-align:right">${duration(s.end - s.date)}<br>${fmt(Math.round(volume(s.entries)))} kg${(s.prs || []).length ? ' · 🏆' : ''}</span></summary>
         <ul class="hist-sets">${s.entries.map((e) => `<li><b>${esc(e.name)}</b><span class="muted num">${esc(setsLabel(e.sets))}</span></li>`).join('')}</ul>
         ${s.notes ? `<p class="muted small">📝 ${esc(s.notes)}</p>` : ''}
@@ -569,19 +808,24 @@ function allExerciseNames() {
 function viewExerciseList() {
   const list = allExerciseNames();
   if (!list.length) return '<div class="empty">Pas encore de données.</div>';
-  return list.map((x) => `<button class="list-btn" data-a="ex-open" data-name="${esc(x.name)}"><span>${esc(x.name)}<br><span class="muted small">${x.count} séance${x.count > 1 ? 's' : ''}</span></span>
+  return list.map((x) => `<button class="list-btn" data-a="ex-hist" data-name="${esc(x.name)}"><span>${esc(x.name)}<br><span class="muted small">${x.count} séance${x.count > 1 ? 's' : ''}</span></span>
     <span class="muted small num" style="text-align:right">${x.best ? `1RM est.<br><b>${fmt(Math.round(x.best))} kg</b>` : ''}</span></button>`).join('');
 }
 function viewExercise(name) {
   const pts = [];
   for (const s of state.sessions) for (const e of s.entries) if (norm(e.name) === norm(name)) {
-    pts.push({ t: s.date, top: topWeight(e), rm: entryBest(e), sets: e.sets, vol: volume([e]) });
+    pts.push({ t: s.date, top: topWeight(e), rm: entryBest(e), sets: e.sets, deload: s.deload });
   }
   const best = pts.reduce((b, p) => (p.rm > (b?.rm || 0) ? p : b), null);
   const bestW = pts.reduce((b, p) => (p.top > (b?.top || 0) ? p : b), null);
+  let ex = null;
+  for (const d of state.program.days) for (const x of d.exercises) if (norm(x.name) === norm(name)) ex = ex || x;
+  const tr = ex ? exerciseTrend(exHistory(ex.id, { includeDeload: false }), targetRir(ex, state.settings)) : null;
+  const trTxt = tr ? (tr.plateauWeeks ? `⚠️ Plateau depuis ${tr.plateauWeeks} semaines` : tr.trend === 'up' ? '📈 En progression' : tr.trend === 'down' ? '📉 En baisse (fatigue ?)' : '➡️ Stable') : '';
   return `
     <button class="link" data-a="ex-back">← Tous les exercices</button>
-    <h2 style="margin:6px 0 12px;font-size:1.3rem">${esc(name)}</h2>
+    <h2 style="margin:6px 0 4px;font-size:1.3rem">${esc(name)}</h2>
+    ${trTxt ? `<div class="muted small" style="margin-bottom:10px">${trTxt}</div>` : '<div style="height:8px"></div>'}
     <div class="kpis">
       <div class="kpi"><div class="v">${best && best.rm ? fmt(Math.round(best.rm * 10) / 10) : '—'}</div><div class="k">1RM estimé max (kg)</div></div>
       <div class="kpi"><div class="v">${bestW && bestW.top ? fmt(bestW.top) : '—'}</div><div class="k">Charge max (kg)</div></div>
@@ -590,7 +834,7 @@ function viewExercise(name) {
       <div class="legend"><span><i style="background:var(--accent)"></i>1RM estimé</span><span><i style="background:var(--good)"></i>Charge de travail</span></div></div>`
       : '<p class="muted small">Le graphique apparaît à partir de 2 séances.</p>'}
     <div class="card"><ul class="hist-sets" style="margin:0">
-      ${[...pts].reverse().map((p) => `<li style="border:0;padding:4px 0"><span class="muted small">${dateLabel(p.t)}</span> — <span class="num">${esc(setsLabel(p.sets))}</span></li>`).join('')}
+      ${[...pts].reverse().map((p) => `<li style="border:0;padding:4px 0"><span class="muted small">${dateLabel(p.t)}${p.deload ? ' (décharge)' : ''}</span> — <span class="num">${esc(setsLabel(p.sets))}</span></li>`).join('')}
     </ul></div>`;
 }
 
@@ -615,22 +859,25 @@ function lineChart(data) {
   </svg>`;
 }
 
+/* ----- Stats ----- */
+
 function viewStats() {
   const ss = state.sessions;
   const now = Date.now();
   const wk = startOfWeek(now);
   const thisWeek = ss.filter((s) => s.date >= wk).length;
-  // série de semaines consécutives avec au moins une séance
   const weeks = new Set(ss.map((s) => startOfWeek(s.date)));
   let streak = 0; let w = wk;
-  if (!weeks.has(w)) w -= 7 * DAY; // la semaine en cours ne casse pas la série
+  if (!weeks.has(w)) w -= WEEK; // la semaine en cours ne casse pas la série
   while (weeks.has(w)) { streak++; w = startOfWeek(w - 3 * DAY); }
   const totalVol = volume(ss.flatMap((s) => s.entries));
   const prCount = ss.reduce((n, s) => n + (s.prs || []).length, 0);
 
-  // heatmap 12 semaines
+  const recent = ss.filter((s) => s.date >= now - WEEK).flatMap((s) => s.entries);
+  const vol7 = volumeByMuscle(recent, (e) => findEx(e.exId));
+
   const done = new Set(ss.map((s) => dayKey(s.date)));
-  const startHeat = wk - 11 * 7 * DAY;
+  const startHeat = wk - 11 * WEEK;
   let cols = '';
   for (let c = 0; c < 12; c++) {
     let cells = '';
@@ -642,10 +889,9 @@ function viewStats() {
     cols += `<div class="heat-col">${cells}</div>`;
   }
 
-  // volume hebdo 8 semaines
   const bars = [];
   for (let i = 7; i >= 0; i--) {
-    const a = wk - i * 7 * DAY, b = a + 7 * DAY;
+    const a = wk - i * WEEK, b = a + WEEK;
     bars.push({ t: a, v: volume(ss.filter((s) => s.date >= a && s.date < b).flatMap((s) => s.entries)) });
   }
   const maxV = Math.max(1, ...bars.map((b) => b.v));
@@ -663,6 +909,10 @@ function viewStats() {
       <div class="kpi"><div class="v">${ss.length}</div><div class="k">Séances au total</div></div>
       <div class="kpi"><div class="v">${prCount}</div><div class="k">Records battus</div></div>
     </div>
+    <h3>Séries par muscle · 7 derniers jours</h3>
+    <div class="card">${muscleBars(vol7)}
+      <p class="muted small" style="margin-bottom:0">Les méta-analyses montrent un bénéfice net à partir d'environ 10 séries dures par muscle et par semaine, avec des gains de plus en plus faibles au-delà d'environ 20.
+      📚 ${esc(refShort('schoenfeld2017vol'))} · ${esc(refShort('pelland2024'))}</p></div>
     <h3>Assiduité (12 semaines)</h3>
     <div class="card"><div class="heat">${cols}</div><div class="legend"><span>Lun → Dim, de haut en bas</span></div></div>
     <h3>Volume par semaine (kg soulevés)</h3>
@@ -670,27 +920,50 @@ function viewStats() {
     <p class="muted small">Volume total : ${fmt(Math.round(totalVol))} kg</p>`;
 }
 
+/* ----- Plus / réglages ----- */
+
 function viewMore() {
   const st = state.settings;
   const calcW = num(ui.calcWeight, 0);
+  const dl = st.deload;
   return `<h1>Plus</h1>
     ${viewAccount()}
+    <h3>Recommandations</h3>
+    <div class="card">
+      <div class="lbl">Moteur de progression</div>
+      <div class="chips"><button class="chip ${science() ? 'on' : ''}" data-a="set-opt" data-k="engine" data-v="science">🧪 Science-based</button>
+        <button class="chip ${!science() ? 'on' : ''}" data-a="set-opt" data-k="engine" data-v="classic">Classique</button></div>
+      <p class="muted small">${science()
+        ? 'Charges calculées à partir de ton RIR et de ton 1RM estimé, ajustement pendant la séance, analyse du volume par muscle, détection de la fatigue et des plateaux.'
+        : 'Double progression simple : +1 rep par séance, puis + incrément fixe, deload après plusieurs échecs.'}
+        <button class="link small" data-a="nav" data-v="science">Comment ça marche ?</button></p>
+      ${science() ? `<div class="lbl" style="margin-top:10px">Objectif</div>
+      <div class="chips"><button class="chip ${st.goal !== 'strength' ? 'on' : ''}" data-a="set-opt" data-k="goal" data-v="hypertrophy">💪 Muscle (hypertrophie)</button>
+        <button class="chip ${st.goal === 'strength' ? 'on' : ''}" data-a="set-opt" data-k="goal" data-v="strength">🏋️ Force</button></div>` : ''}
+      <div class="ex-grid" style="grid-template-columns:1fr 1fr;margin-top:12px">
+        ${setField('daysPerWeek', 'Séances / semaine', st.daysPerWeek)}
+        ${science() ? '<span></span>' : setField('rest', 'Repos par défaut (s)', st.rest)}
+        ${science() ? '' : setField('deloadAfter', 'Deload après N échecs', st.deloadAfter)}
+        ${science() ? '' : setField('deloadPct', 'Deload (%)', st.deloadPct)}
+      </div>
+      <label class="row check-row"><input type="checkbox" data-s="logRir" ${st.logRir ? 'checked' : ''}> Noter le RIR à chaque série${science() ? ' (recommandé)' : ''}</label>
+      ${science() ? `<div style="margin-top:12px">${dl && dl.left > 0
+        ? `<span class="small">🧘 Décharge en cours (${dl.left} séance${dl.left > 1 ? 's' : ''})</span> <button class="link small" data-a="deload-stop">Arrêter</button>`
+        : '<button class="btn sm" data-a="deload-start">🧘 Lancer une décharge maintenant</button>'}</div>` : ''}
+    </div>
     <h3>Calculateur de disques</h3>
     <div class="card">
       <label class="field"><span>Charge totale (kg)</span><input id="calc" inputmode="decimal" value="${esc(ui.calcWeight)}" placeholder="ex : 82,5"></label>
       <p id="calc-out" style="margin:10px 0 0;font-weight:600">${calcW ? esc(platesLabel(calcW)) : '<span class="muted">Barre de ' + fmt(st.barWeight) + ' kg</span>'}</p>
     </div>
-    <h3>Réglages</h3>
+    <h3>Matériel & minuteur</h3>
     <div class="card">
       <div class="ex-grid" style="grid-template-columns:1fr 1fr;margin:0">
         ${setField('barWeight', 'Barre (kg)', st.barWeight)}
-        ${setField('rest', 'Repos par défaut (s)', st.rest)}
-        ${setField('deloadAfter', 'Deload après N échecs', st.deloadAfter)}
-        ${setField('deloadPct', 'Deload (%)', st.deloadPct)}
       </div>
       <label class="field" style="margin-top:8px"><span>Disques disponibles (kg, séparés par des espaces)</span>
         <input data-s="plates" value="${esc(st.plates.map(fmt).join(' '))}" style="text-align:left"></label>
-      <label class="row" style="margin-top:12px"><input type="checkbox" data-s="sound" ${st.sound ? 'checked' : ''} style="width:20px;height:20px"> Son à la fin du repos</label>
+      <label class="row check-row"><input type="checkbox" data-s="sound" ${st.sound ? 'checked' : ''}> Son à la fin du repos</label>
     </div>
     <h3>Sauvegarde</h3>
     <div class="card">
@@ -703,6 +976,32 @@ function viewMore() {
     </div>
     <p class="muted small" style="text-align:center">Astuce : ajoute l'app à ton écran d'accueil (Partager → « Sur l'écran d'accueil ») pour l'utiliser comme une vraie app, même hors-ligne.</p>`;
 }
+
+function viewScience() {
+  const sec = (title, body, refs) => `<section class="card"><h2>${title}</h2><p>${body}</p>${refs ? `<div class="muted small">📚 ${refs.map((k) => esc(refShort(k))).join(' · ')}</div>` : ''}</section>`;
+  return `<button class="link" data-a="nav" data-v="more">← Retour</button>
+    <h1>🧪 Le mode science-based</h1>
+    <p class="muted">Chaque recommandation de l'app suit une règle tirée de la recherche en sciences du sport. Touche « Pourquoi ? » sur un exercice pour voir le raisonnement.</p>
+    ${sec('1. Mesurer l\'effort : le RIR', 'Après chaque série, note combien de répétitions tu aurais encore pu faire (Reps In Reserve). 0 = échec, 2 = il en restait deux. Cette échelle est fiable, surtout près de l\'échec, et c\'est elle qui permet à l\'app de savoir si une charge était trop facile ou trop dure.', ['zourdos2016', 'helms2016'])}
+    ${sec('2. S\'arrêter près de l\'échec, sans y aller à chaque série', 'Pour l\'hypertrophie, les séries efficaces finissent à environ 0–3 RIR. Aller systématiquement à l\'échec n\'apporte pas plus de force et augmente la fatigue. Cibles par défaut : 2 RIR sur les polyarticulaires (3 en objectif force), 1 RIR sur l\'isolation. Modifiables par exercice.', ['refalo2023', 'robinson2024'])}
+    ${sec('3. Une charge calculée, pas devinée', 'L\'app estime ton 1RM à chaque séance avec la formule d\'Epley, en comptant les reps en réserve : charge × (1 + (reps + RIR) / 30). Elle lisse l\'estimation sur tes 3 dernières séances pour éviter de réagir à une mauvaise journée, puis en déduit la charge qui te fera finir à ton RIR cible. Les hausses sont plafonnées à +10 % par séance.', ['epley1985', 'helms2016'])}
+    ${sec('4. Double progression autorégulée', 'À charge égale, tu ajoutes des reps (+2 si tu avais de la marge). Arrivé en haut de la fourchette, la charge monte de la quantité calculée. Si c\'est trop dur deux fois de suite, la charge est recalée sur ton niveau réel au lieu de t\'acharner.', ['helms2016'])}
+    ${sec('5. Ajustement pendant la séance', 'Si ta première série est beaucoup plus facile (RIR ≥ cible + 2) ou beaucoup plus dure que prévu, l\'app te propose immédiatement une nouvelle charge pour les séries suivantes. C\'est l\'autorégulation : tenir compte de ta forme du jour.', ['helms2016', 'zourdos2016'])}
+    ${sec('6. Volume par muscle', 'Le gain musculaire augmente avec le nombre de séries dures par semaine : au moins 10 séries par muscle donnent de meilleurs résultats, avec des rendements décroissants au-delà d\'environ 20. L\'app compte 1 série pour le muscle principal et ½ pour les secondaires (ex. triceps au développé couché).', ['schoenfeld2017vol', 'pelland2024'])}
+    ${sec('7. Fréquence', 'À volume égal, travailler un muscle au moins 2 fois par semaine permet de répartir les séries et de garder des séries de meilleure qualité. L\'analyse du programme te le signale.', ['schoenfeld2016freq', 'pelland2024'])}
+    ${sec('8. Repos entre séries', '2 à 3 minutes sur les polyarticulaires préservent la performance des séries suivantes, et donc le volume total. Par défaut : 2:30 sur les polyarticulaires, 1:30 sur l\'isolation. Les supersets permettent de gagner du temps sur les exercices d\'isolation.', ['schoenfeld2016rest', 'singer2024', 'weakley2017'])}
+    ${sec('9. Charges lourdes ou légères ?', 'Pour la masse musculaire, de ~6 à 30 reps fonctionnent si l\'on finit proche de l\'échec. Pour la force maximale, les charges lourdes (≤ 6–8 reps) sont supérieures. Ton objectif (Muscle / Force) ajuste les cibles et l\'analyse.', ['schoenfeld2017load'])}
+    ${sec('10. Fatigue, plateaux et décharge', 'Quand ta performance baisse sur plusieurs exercices, ou après 6 semaines ou plus avec beaucoup de stagnation, l\'app propose une décharge : moitié des séries, −10 % de charge, RIR plus élevé. Un exercice sans record depuis 3 semaines est signalé « Plateau ».', ['bell2023'])}
+    <section class="card"><h2>Références</h2><ol class="ref-list">${Object.values(REFS).map((r) => `<li>${esc(r)}</li>`).join('')}</ol>
+      <p class="muted small">Ces règles sont des moyennes issues d'études ; écoute aussi tes sensations, et en cas de douleur, consulte un professionnel.</p></section>`;
+}
+
+function setField(key, label, val) {
+  return `<label class="field"><span>${label}</span><input inputmode="decimal" data-s="${key}" value="${esc(String(val).replace('.', ','))}"></label>`;
+}
+
+/* ----- Compte ----- */
+
 function viewAccount() {
   if (!Sync.enabled) {
     return `<h3>Compte</h3><div class="card"><p class="muted small" style="margin:0">Base de données non configurée : les données restent sur cet appareil. (Voir le README pour brancher Supabase.)</p></div>`;
@@ -769,21 +1068,19 @@ document.addEventListener('submit', async (ev) => {
   render();
 });
 
-function setField(key, label, val) {
-  return `<label class="field"><span>${label}</span><input inputmode="decimal" data-s="${key}" value="${esc(String(val).replace('.', ','))}"></label>`;
-}
-
 /* ---------------- Rendu ---------------- */
 
 function render() {
-  const views = { today: viewToday, program: viewProgram, history: viewHistory, stats: viewStats, more: viewMore, summary: viewSummary };
+  const views = { today: viewToday, program: viewProgram, history: viewHistory, stats: viewStats, more: viewMore, summary: viewSummary, science: viewScience };
   $('#app').innerHTML = (views[ui.view] || viewToday)();
-  const navView = ui.view === 'summary' ? 'today' : ui.view;
+  const navView = ui.view === 'summary' ? 'today' : ui.view === 'science' ? 'more' : ui.view;
   document.querySelectorAll('#nav button').forEach((b) => b.classList.toggle('on', b.dataset.v === navView));
   tick();
 }
 
 /* ---------------- Événements ---------------- */
+
+function programChanged() { save(); Sync.profileChanged(); }
 
 document.addEventListener('click', (ev) => {
   const el = ev.target.closest('[data-a]');
@@ -797,12 +1094,24 @@ document.addEventListener('click', (ev) => {
     case 'start':
       if (state.active) { toast('Une séance est déjà en cours'); ui.view = 'today'; render(); break; }
       startSession(d.id); break;
+    case 'why': {
+      if (ev.target.closest('.full button')) break;
+      ui.why.has(d.k) ? ui.why.delete(d.k) : ui.why.add(d.k);
+      render(); break;
+    }
+    case 'entry-why': { const e = state.active.entries[+d.ei]; e.showWhy = !e.showWhy; save(); render(); break; }
     case 'toggle': toggleSet(+d.ei, +d.si); break;
+    case 'apply-sug': {
+      const e = state.active.entries[+d.ei];
+      if (e.suggest) e.sets.forEach((s) => { if (!s.done) s.weight = e.suggest.weight; });
+      e.suggest = null; save(); render(); toast('Charge ajustée'); break;
+    }
+    case 'dismiss-sug': state.active.entries[+d.ei].suggest = null; save(); render(); break;
     case 'warmup': { const e = state.active.entries[+d.ei]; e.showWarmup = !e.showWarmup; save(); render(); break; }
     case 'addset': {
       const e = state.active.entries[+d.ei];
       const last = e.sets[e.sets.length - 1];
-      e.sets.push({ weight: last?.weight || 0, reps: last?.target || 8, target: last?.target || 8, done: false });
+      e.sets.push({ weight: last?.weight || 0, reps: last?.target || 8, target: last?.target || 8, rir: null, done: false });
       save(); render(); break;
     }
     case 'delset': { const e = state.active.entries[+d.ei]; if (e.sets.length > 1) e.sets.pop(); save(); render(); break; }
@@ -812,27 +1121,48 @@ document.addEventListener('click', (ev) => {
     case 'timer-stop': stopTimer(); break;
     case 'open-summary': ui.view = 'summary'; ui.summaryId = d.id; render(); window.scrollTo(0, 0); break;
 
+    case 'deload-start': startDeload(); break;
+    case 'deload-stop': state.settings.deload = null; state.settings.lastDeloadAt = Date.now(); programChanged(); render(); break;
+    case 'deload-snooze': state.settings.deloadSnooze = Date.now() + WEEK; programChanged(); render(); break;
+    case 'set-opt': state.settings[d.k] = d.v; programChanged(); render(); break;
+    case 'analysis-toggle': ev.preventDefault(); ui.analysisOpen = ui.analysisOpen === false; render(); break;
+
     case 'day-add':
       P.days.push({ id: uid(), name: `Séance ${String.fromCharCode(65 + P.days.length)}`, exercises: [] });
-      save(); Sync.profileChanged(); render(); break;
+      programChanged(); render(); break;
     case 'day-del':
-      if (confirm(`Supprimer « ${P.days[+d.di].name} » ? L'historique est conservé.`)) { P.days.splice(+d.di, 1); save(); Sync.profileChanged(); render(); }
+      if (confirm(`Supprimer « ${P.days[+d.di].name} » ? L'historique est conservé.`)) { P.days.splice(+d.di, 1); programChanged(); render(); }
       break;
-    case 'day-move': move(P.days, +d.di, +d.dir); save(); Sync.profileChanged(); render(); break;
-    case 'ex-add':
-      P.days[+d.di].exercises.push({ id: uid(), name: '', sets: 3, repMin: 8, repMax: 12, increment: 2.5, startWeight: 0, rest: null });
-      save(); Sync.profileChanged(); render();
-      { const inputs = document.querySelectorAll(`[data-p^="${d.di}:"][data-p$=":name"]`); const last = inputs[inputs.length - 1]; if (last) last.focus(); }
-      break;
-    case 'ex-del': {
-      const ex = P.days[+d.di].exercises[+d.xi];
-      if (confirm(`Supprimer « ${ex.name || 'cet exercice'} » ? L'historique est conservé.`)) { P.days[+d.di].exercises.splice(+d.xi, 1); save(); Sync.profileChanged(); render(); }
+    case 'day-move': move(P.days, +d.di, +d.dir); programChanged(); render(); break;
+    case 'ex-add': {
+      const ex = newExercise('', 3, 8, 12, 2.5, 0);
+      P.days[+d.di].exercises.push(ex);
+      ui.openEx.add(ex.id);
+      programChanged(); render();
+      document.querySelector(`[data-p="${d.di}:${P.days[+d.di].exercises.length - 1}:name"]`)?.focus();
       break;
     }
-    case 'ex-move': move(P.days[+d.di].exercises, +d.xi, +d.dir); save(); Sync.profileChanged(); render(); break;
+    case 'ex-open': ui.openEx.has(d.id) ? ui.openEx.delete(d.id) : ui.openEx.add(d.id); render(); break;
+    case 'ex-del': {
+      const ex = P.days[+d.di].exercises[+d.xi];
+      if (confirm(`Supprimer « ${ex.name || 'cet exercice'} » ? L'historique est conservé.`)) {
+        const list = P.days[+d.di].exercises;
+        list.splice(+d.xi, 1);
+        if (list.length) list[list.length - 1].superset = false;
+        programChanged(); render();
+      }
+      break;
+    }
+    case 'ex-move': {
+      const list = P.days[+d.di].exercises;
+      move(list, +d.xi, +d.dir);
+      if (list.length) list[list.length - 1].superset = false;
+      programChanged(); render(); break;
+    }
+    case 'rest-set': { const ex = P.days[+d.di].exercises[+d.xi]; ex.rest = +d.v; programChanged(); render(); break; }
 
     case 'hist-tab': ui.histTab = d.t; ui.exName = null; render(); break;
-    case 'ex-open': ui.exName = d.name; render(); window.scrollTo(0, 0); break;
+    case 'ex-hist': ui.exName = d.name; render(); window.scrollTo(0, 0); break;
     case 'ex-back': ui.exName = null; render(); break;
     case 'sess-del':
       if (confirm('Supprimer définitivement cette séance de l\'historique ?')) {
@@ -871,6 +1201,17 @@ document.addEventListener('input', (ev) => {
     const [ei, si] = el.dataset.set.split(':').map(Number);
     const e = state.active.entries[ei];
     const f = el.dataset.f;
+    if (f === 'rir') {
+      e.sets[si].rir = el.value === '' ? null : +el.value;
+      el.classList.toggle('set', el.value !== '');
+      // Si la série est déjà validée, le RIR peut déclencher un ajustement
+      if (e.sets[si].done && science() && !state.active.deload && e.sets.some((x, i) => i > si && !x.done)) {
+        e.suggest = liveAdjust(findEx(e.exId), e.sets[si], e.sets[si].target, state.settings);
+        save(); render(); return;
+      }
+      save();
+      return;
+    }
     const old = e.sets[si][f];
     const v = f === 'reps' ? Math.max(0, Math.round(num(el.value, 0))) : Math.max(0, num(el.value, 0));
     e.sets[si][f] = v;
@@ -889,26 +1230,23 @@ document.addEventListener('input', (ev) => {
     return;
   }
   if (el.hasAttribute('data-note')) { state.active.notes = el.value; save(); return; }
-  if (el.dataset.p) {
+  if (el.dataset.p && el.tagName === 'INPUT' && el.type !== 'checkbox') {
     const [di, xi, key] = el.dataset.p.split(':');
     const day = state.program.days[+di];
-    if (+xi === -1) { day.name = el.value; save(); Sync.profileChanged(); return; }
+    if (+xi === -1) { day.name = el.value; programChanged(); return; }
     const ex = day.exercises[+xi];
-    if (key === 'name') ex.name = el.value;
-    else if (key === 'rest') ex.rest = el.value.trim() === '' ? null : Math.max(0, Math.round(num(el.value, 0)));
+    if (key === 'name' || key === 'note') ex[key] = el.value;
+    else if (key === 'rest' || key === 'rir') ex[key] = el.value.trim() === '' ? null : Math.max(0, Math.round(num(el.value, 0)));
     else if (['sets', 'repMin', 'repMax'].includes(key)) ex[key] = Math.max(key === 'sets' ? 1 : 0, Math.round(num(el.value, ex[key])));
     else ex[key] = Math.max(0, num(el.value, 0));
-    save();
-    Sync.profileChanged();
+    programChanged();
     return;
   }
-  if (el.dataset.s) {
+  if (el.dataset.s && el.type !== 'checkbox') {
     const k = el.dataset.s;
-    if (k === 'sound') state.settings.sound = el.checked;
-    else if (k === 'plates') state.settings.plates = el.value.split(/[\s;]+/).map((x) => num(x, 0)).filter((x) => x > 0);
-    else state.settings[k] = Math.max(0, num(el.value, DEFAULT_SETTINGS[k]));
-    save();
-    Sync.profileChanged();
+    if (k === 'plates') state.settings.plates = el.value.split(/[\s;]+/).map((x) => num(x, 0)).filter((x) => x > 0);
+    else state.settings[k] = Math.max(k === 'daysPerWeek' ? 1 : 0, num(el.value, DEFAULT_SETTINGS[k]));
+    programChanged();
     return;
   }
   if (el.id === 'calc') {
@@ -918,13 +1256,39 @@ document.addEventListener('input', (ev) => {
   }
 });
 
-// Valeurs incohérentes corrigées en quittant le champ (ex : reps min > reps max)
 document.addEventListener('change', (ev) => {
-  if (ev.target.dataset.p) {
-    for (const d of state.program.days) for (const ex of d.exercises) if (ex.repMin > ex.repMax) [ex.repMin, ex.repMax] = [ex.repMax, ex.repMin];
-    save();
+  const el = ev.target;
+  if (el.dataset.p) {
+    const [di, xi, key] = el.dataset.p.split(':');
+    const ex = +xi >= 0 ? state.program.days[+di].exercises[+xi] : null;
+    if (ex) {
+      if (key === 'm0' || key === 'm1') {
+        const m = [...exerciseMuscles(ex)];
+        m[key === 'm0' ? 0 : 1] = el.value;
+        ex.muscles = m.filter(Boolean).filter((x, i, a) => a.indexOf(x) === i);
+        ex.autoMuscles = false;
+      } else if (key === 'type') { ex.type = el.value; ex.autoMuscles = false; }
+      else if (key === 'superset') ex.superset = el.checked;
+      else if (key === 'name' && ex.autoMuscles !== false) {
+        const inf = inferExercise(ex.name);
+        if (inf) { ex.muscles = inf.muscles; ex.type = inf.type; }
+      }
+      let swapped = false;
+      if (ex.repMin > ex.repMax) { [ex.repMin, ex.repMax] = [ex.repMax, ex.repMin]; swapped = true; }
+      programChanged();
+      // Pas de re-rendu pour les champs texte : on ne veut pas voler le focus du champ suivant
+      if (el.tagName === 'SELECT' || el.type === 'checkbox' || swapped) render();
+      return;
+    }
+    programChanged();
+    return;
   }
-  if (ev.target.id === 'import') importData(ev.target.files[0]);
+  if (el.dataset.s && el.type === 'checkbox') {
+    state.settings[el.dataset.s] = el.checked;
+    programChanged();
+    return;
+  }
+  if (el.id === 'import') importData(el.files[0]);
 });
 
 // Sélectionne le contenu d'un champ numérique au focus (plus rapide à modifier au pouce)
@@ -933,7 +1297,7 @@ document.addEventListener('focusin', (ev) => {
 });
 
 function exportData() {
-  const blob = new Blob([JSON.stringify({ app: 'muscu-log', version: 1, exportedAt: new Date().toISOString(), program: state.program, settings: state.settings, sessions: state.sessions }, null, 2)], { type: 'application/json' });
+  const blob = new Blob([JSON.stringify({ app: 'muscu-log', version: 2, exportedAt: new Date().toISOString(), program: state.program, settings: state.settings, sessions: state.sessions }, null, 2)], { type: 'application/json' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
   a.download = `muscu-sauvegarde-${new Date().toISOString().slice(0, 10)}.json`;
