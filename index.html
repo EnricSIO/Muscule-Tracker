@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Muscu Log</title>
+  <meta name="description" content="Suivi d'entraînement musculation avec progression automatique">
+  <meta name="theme-color" content="#111418">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Muscu">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main id="app" class="app"></main>
+
+  <div id="timer" class="timer hidden" role="timer" aria-live="polite">
+    <div class="timer-bar"><div id="timer-fill"></div></div>
+    <div class="timer-row">
+      <span class="timer-label">Repos</span>
+      <span id="timer-t" class="timer-t">0:00</span>
+      <button class="tbtn" data-a="timer-add" data-s="-15">−15</button>
+      <button class="tbtn" data-a="timer-add" data-s="30">+30</button>
+      <button class="tbtn" data-a="timer-stop" aria-label="Arrêter le minuteur">✕</button>
+    </div>
+  </div>
+
+  <nav class="nav" id="nav">
+    <button data-a="nav" data-v="today"><span class="ico">🏋️</span>Séance</button>
+    <button data-a="nav" data-v="program"><span class="ico">📋</span>Programme</button>
+    <button data-a="nav" data-v="history"><span class="ico">🗓️</span>Historique</button>
+    <button data-a="nav" data-v="stats"><span class="ico">📈</span>Stats</button>
+    <button data-a="nav" data-v="more"><span class="ico">⚙️</span>Plus</button>
+  </nav>
+
+  <div id="toast" class="toast hidden"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>
