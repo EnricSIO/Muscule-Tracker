@@ -56,6 +56,13 @@ export const EXDB: Record<Slot, ExDef[]> = {
     { name: 'Hip thrust haltère', muscles: ['glutes', 'hams'], equip: 'db', inc: 2, note: 'Dos sur le banc, pause en haut.' },
     { name: 'Soulevé de terre roumain unijambe', muscles: ['hams', 'glutes'], equip: 'bw', inc: 0, note: 'Contrôle l\'équilibre, étirement des ischios en bas.' },
   ],
+  // Emplacement dédié aux fessiers (utilisé quand ils sont prioritaires)
+  glute_iso: [
+    { name: 'Hip thrust', muscles: ['glutes', 'hams'], equip: 'gym', type: 'compound', inc: 2.5, note: 'Pause 1 s en haut, menton rentré.', refs: ['plotkin2023'] },
+    { name: 'Abduction de hanche à la machine', muscles: ['glutes'], equip: 'gym', inc: 2.5, hiRep: true, note: 'Buste penché vers l\'avant : plus de fessier (moyen et grand).' },
+    { name: 'Hip thrust haltère', muscles: ['glutes', 'hams'], equip: 'db', type: 'compound', inc: 2, note: 'Dos sur le banc, pause en haut.' },
+    { name: 'Pont fessier unijambe', muscles: ['glutes', 'hams'], equip: 'bw', inc: 0, note: 'Pousse dans le talon, pause 2 s en haut.' },
+  ],
   hams_iso: [
     { name: 'Leg curl assis', muscles: ['hams'], equip: 'gym', trend: true, inc: 2.5, note: 'Assis plutôt qu\'allongé : hanche fléchie, ischios plus étirés, plus d\'hypertrophie.', refs: ['maeo2021'] },
     { name: 'Leg curl allongé', muscles: ['hams'], equip: 'gym', inc: 2.5, note: 'Bassin plaqué au banc.' },
@@ -131,7 +138,7 @@ export const EXDB: Record<Slot, ExDef[]> = {
 };
 
 export const COMPOUND_SLOTS = new Set<Slot>(['squat', 'hinge', 'hpush', 'vpush', 'hpull', 'vpull']);
-export const PRIORITY_SLOT: Record<MuscleId, Slot> = { chest: 'chest_iso', back: 'hpull', shoulders: 'side_delt', biceps: 'biceps', triceps: 'triceps', quads: 'quads_iso', hams: 'hams_iso', glutes: 'hinge', calves: 'calves', abs: 'abs' };
+export const PRIORITY_SLOT: Record<MuscleId, Slot> = { chest: 'chest_iso', back: 'hpull', shoulders: 'side_delt', biceps: 'biceps', triceps: 'triceps', quads: 'quads_iso', hams: 'hams_iso', glutes: 'glute_iso', calves: 'calves', abs: 'abs' };
 
 export const TEMPLATES: Record<string, { name: string; slots: Slot[] }> = {
   FB_A: { name: 'Full body A', slots: ['squat', 'hpush', 'vpull', 'hams_iso', 'side_delt', 'triceps'] },
@@ -322,12 +329,14 @@ export function generateProgram(p: GenParams): { program: Program; notes: Note[]
     return { id: uid(), name: sameName ? `${t.name} ${String.fromCharCode(64 + n)}` : t.name, exercises };
   });
 
-  // Priorités : un exercice d'isolation en plus sur les séances les plus courtes
+  // Priorités : un exercice en plus sur les séances qui ont le plus de marge de temps
   for (const m of p.priorities || []) {
     const slot = PRIORITY_SLOT[m];
-    const sorted = [...days].sort((a, b) => a.exercises.length - b.exercises.length);
-    for (const d of sorted.slice(0, Math.max(1, Math.floor(days.length / 2)))) {
-      if (d.exercises.some((e) => e.slot === slot)) continue;
+    // Séances qui n'ont pas encore d'exercice de ce type, les plus courtes en durée d'abord (la moitié des séances, au moins une)
+    const candidates = days.filter((d) => !d.exercises.some((e) => e.slot === slot)).sort((a, b) => estimateMinutes(a.exercises) - estimateMinutes(b.exercises));
+    for (const d of candidates.slice(0, Math.max(1, Math.floor(days.length / 2)))) {
+      // Pas plus qu'utile : on s'arrête quand le muscle atteint le haut de sa cible
+      if (plannedVolume({ days }, p.days).vol[m] >= T.max) break;
       const def = pickExercise(slot, 1, p, new Set(d.exercises.map((e) => e.name)), false);
       if (!def) continue;
       const type = def.type || (COMPOUND_SLOTS.has(slot) ? 'compound' : 'isolation');
@@ -340,13 +349,13 @@ export function generateProgram(p: GenParams): { program: Program; notes: Note[]
 
   // Équilibrage du volume vers la cible
   const program = { days };
-  for (let it = 0; it < 40; it++) {
+  for (let it = 0; it < 300; it++) {
     const { vol } = plannedVolume(program, p.days);
     let changed = false;
     for (const m of MAJOR_MUSCLES) {
       const prio = (p.priorities || []).includes(m);
       const lo = T.min + (prio ? 2 : 0);
-      const hi = T.max + (prio ? 4 : 0);
+      const hi = T.max + (prio ? 2 : 0);
       const own = days.flatMap((d) => d.exercises).filter((e) => e.muscles[0] === m);
       if (!own.length) continue;
       if (vol[m] < lo) {
@@ -382,29 +391,55 @@ export function generateProgram(p: GenParams): { program: Program; notes: Note[]
     if (d.exercises.length) d.exercises[d.exercises.length - 1].superset = false;
   }
 
-  // Durée : on retire des séries (isolation d'abord), puis le dernier accessoire si besoin
-  for (const d of days) {
-    for (let guard = 0; guard < 10 && estimateMinutes(d.exercises) > p.duration; guard++) {
-      const fit = fitToTime(d.exercises, p.duration);
-      fit.sets.forEach((n, i) => { d.exercises[i].sets = n; });
-      if (estimateMinutes(d.exercises) <= p.duration) break;
-      // Retire le dernier accessoire, sinon le dernier polyarticulaire hors socle (les 3 premiers restent)
-      const rev = d.exercises.map((e, i) => ({ e, i })).reverse();
-      const idx = rev.find((x) => x.e.type === 'isolation') || rev.find((x) => x.i >= 3);
-      if (!idx || d.exercises.length <= 3) break;
-      const [gone] = d.exercises.splice(idx.i, 1);
+  // Durée : on retire des séries là où le muscle a le plus de marge au-dessus de sa cible
+  // (muscles prioritaires en dernier), puis, si ça ne suffit pas, un exercice entier.
+  const isPrio = (e: Partial<Exercise>) => !!e.muscles && (p.priorities || []).includes(e.muscles[0]);
+  const floorOf = (e: Exercise) => (e.type === 'compound' ? 2 : 1);
+  /** Marge d'un exercice : séries que son muscle principal peut perdre avant de passer sous sa cible. */
+  // Un muscle prioritaire vise ~4 séries de plus que le minimum de la cible : au-delà, c'est lui qui cède du temps
+  const prioFloor = Math.min(T.max, T.min + 4);
+  const surplus = (e: Exercise, vol: Record<MuscleId, number>) => vol[e.muscles[0]] - (isPrio(e) ? prioFloor : T.min);
+  /** Une étape de réduction, par ordre de gravité croissante. Renvoie false si rien n'est possible à ce niveau. */
+  const trimStep = (d: Day, vol: Record<MuscleId, number>): boolean => {
+    const reducible = (prio: boolean, aboveTarget: boolean) => d.exercises.filter((e) => isPrio(e) === prio && e.sets > floorOf(e) && (!aboveTarget || surplus(e, vol) > 0));
+    const bySurplus = (list: Exercise[]) => list.reduce((a, b) => {
+      const sa = surplus(a, vol) + (a.type === 'isolation' ? 0.5 : 0) + a.sets * 0.01;
+      const sb = surplus(b, vol) + (b.type === 'isolation' ? 0.5 : 0) + b.sets * 0.01;
+      return sb > sa ? b : a;
+    });
+    const removable = (prio: boolean) => d.exercises.map((e, i) => ({ e, i })).filter((x) => isPrio(x.e) === prio && (x.e.type === 'isolation' || x.i >= 3));
+    const removeOne = (prio: boolean): boolean => {
+      const list = removable(prio);
+      if (!list.length || d.exercises.length <= 3) return false;
+      const pick = list.reduce((a, b) => (surplus(b.e, vol) > surplus(a.e, vol) ? b : a));
+      const [gone] = d.exercises.splice(pick.i, 1);
       // Délie le partenaire de superset de l'exercice retiré
-      const prev = d.exercises[idx.i - 1];
+      const prev = d.exercises[pick.i - 1];
       if (prev && prev.superset) { prev.superset = false; prev.rest = 90; }
-      if (gone.superset && d.exercises[idx.i]) d.exercises[idx.i].rest = 90;
+      if (gone.superset && d.exercises[pick.i]) d.exercises[pick.i].rest = 90;
       if (d.exercises.length) d.exercises[d.exercises.length - 1].superset = false;
+      return true;
+    };
+    const steps: (() => boolean)[] = [
+      () => { const l = reducible(false, true); if (!l.length) return false; bySurplus(l).sets--; return true; }, // 1. autres muscles au-dessus de leur minimum
+      () => { const l = reducible(true, true); if (!l.length) return false; bySurplus(l).sets--; return true; }, // 2. prioritaire au-dessus de son objectif
+      () => { const l = reducible(false, false); if (!l.length) return false; bySurplus(l).sets--; return true; }, // 3. autres muscles jusqu'au plancher
+      () => removeOne(false), // 4. retirer un accessoire d'un autre muscle
+      () => { const l = reducible(true, false); if (!l.length) return false; bySurplus(l).sets--; return true; }, // 5. prioritaire jusqu'au plancher
+      () => removeOne(true), // 6. dernier recours
+    ];
+    return steps.some((step) => step());
+  };
+  for (const d of days) {
+    for (let guard = 0; guard < 80 && estimateMinutes(d.exercises) > p.duration; guard++) {
+      if (!trimStep(d, plannedVolume({ days }, p.days).vol)) break;
     }
   }
 
   // Nettoyage des champs internes (on garde `slot` pour proposer des alternatives)
   for (const d of days) for (const e of d.exercises) { delete e.trend; delete e.refs; }
 
-  const notes = [];
+  const notes: Note[] = [];
   notes.push({ text: `${split.name} sur ${p.days} jours : chaque muscle est travaillé environ 2 fois par semaine, ce qui répartit le volume et garde des séries de qualité.`, refs: ['schoenfeld2016freq', 'pelland2024'] });
   const g = {
     hypertrophy: 'Polyarticulaires en 6–10 reps, isolation en 10–20 reps, à 1–2 reps de l\'échec : toutes ces fourchettes construisent du muscle si on s\'approche de l\'échec.',
@@ -428,6 +463,16 @@ export function generateProgram(p: GenParams): { program: Program; notes: Note[]
   }
   if (days.some((d) => d.exercises.some((e) => e.superset))) notes.push({ text: 'Supersets alternés (repos après chaque exercice) sur des muscles non concurrents : même volume, moins de temps.', refs: ['weakley2017'] });
   notes.push({ text: `Séances calibrées pour tenir en ~${p.duration} min.`, refs: [] });
+  // Bilan honnête du volume obtenu : priorités et muscles restés sous la cible
+  const finalVol = plannedVolume({ days }, p.days).vol;
+  const r1 = (x: number) => (Math.round(x * 10) / 10).toLocaleString('fr-FR');
+  if ((p.priorities || []).length) {
+    notes.push({ level: 'good', refs: [], text: `Muscles prioritaires : ${p.priorities.map((m) => `${MUSCLES[m]} ${r1(finalVol[m])} séries/sem.`).join(' · ')} (cible ${T.range}).` });
+  }
+  const under = MAJOR_MUSCLES.filter((m) => !(p.priorities || []).includes(m) && finalVol[m] < T.min);
+  if (under.length) {
+    notes.push({ level: 'warn', refs: ['schoenfeld2017vol'], text: `Pour tenir en ${p.duration} min${(p.priorities || []).length ? ' avec tes priorités' : ''}, ces muscles restent sous ta cible (${T.range}) : ${under.map((m) => `${MUSCLES[m]} ${r1(finalVol[m])}`).join(' · ')}. Pour les remettre dans la cible : plus de temps par séance, une séance de plus${(p.priorities || []).length ? ', ou moins de priorités' : ''}.` });
+  }
 
   const name = `${GOALS[p.goal].short} · ${split.name} ${p.days} j`;
   return {

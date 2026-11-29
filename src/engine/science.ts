@@ -481,24 +481,28 @@ export const fmtRest = (s: number): string => (s >= 60 ? `${Math.floor(s / 60)}:
  * les séries d'isolation, puis on ramène les polyarticulaires à 2 séries.
  * @returns { sets: number[], removed, minutes }
  */
-export function fitToTime(exs: Partial<Exercise>[], budgetMin: number, fallback?: number, factor = 1): { sets: number[]; removed: number; minutes: number } {
+export function fitToTime(exs: Partial<Exercise>[], budgetMin: number, fallback?: number, factor = 1,
+  keep: (ex: Partial<Exercise>) => boolean = () => false): { sets: number[]; removed: number; minutes: number } {
   const sets = exs.map((ex) => Math.max(1, (ex.sets || 0) | 0));
   const est = () => estimateMinutes(exs, fallback, (_, i) => sets[i]) * factor;
   let removed = 0;
   const floorOf = (ex: Partial<Exercise>) => (exerciseType(ex) === 'compound' ? 2 : 1);
-  const pass = (type: ExType) => {
+  // `keep` : exercices à préserver (muscles prioritaires) — on retire d'abord ailleurs
+  const pass = (type: ExType, kept: boolean) => {
     while (est() > budgetMin) {
       let best = -1;
       exs.forEach((ex, i) => {
-        if (exerciseType(ex) !== type || sets[i] <= floorOf(ex)) return;
+        if (exerciseType(ex) !== type || keep(ex) !== kept || sets[i] <= floorOf(ex)) return;
         if (best < 0 || sets[i] > sets[best] || (sets[i] === sets[best] && i > best)) best = i;
       });
       if (best < 0) return;
       sets[best]--; removed++;
     }
   };
-  pass('isolation');
-  pass('compound');
+  pass('isolation', false);
+  pass('compound', false);
+  pass('isolation', true);
+  pass('compound', true);
   return { sets, removed, minutes: Math.round(est()) };
 }
 

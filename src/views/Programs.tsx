@@ -135,7 +135,7 @@ export function Generate() {
         })}
         <div className="card"><div className="muted small" style={{ marginBottom: 6 }}>Volume prévu par muscle (séries/semaine)</div><MuscleBars vol={an.vol} planned volumeTarget={p.volume} /></div>
         <h3>Pourquoi ce programme</h3>
-        <div className="card"><TipsList items={notes.map((n) => ({ level: 'info', text: n.text, refs: n.refs }))} /></div>
+        <div className="card"><TipsList items={notes.map((n) => ({ level: n.level || 'info', text: n.text, refs: n.refs }))} /></div>
         <div className="row gap" style={{ marginBottom: 8 }}><button className="btn primary grow" data-a="gen-save" data-use="1" onClick={() => saveGenerated(true)}>✅ Utiliser ce programme</button></div>
         <div className="row gap"><button className="btn grow" onClick={() => saveGenerated(false)}>Enregistrer sans l'activer</button>
           <button className="btn grow" data-a="gen-again" onClick={() => runGenerator(true)}>🔄 Autre variante</button></div>
