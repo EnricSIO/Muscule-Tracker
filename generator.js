@@ -212,6 +212,53 @@ function scheme(goal, isMain, type, hiRep) {
  * @param p { goal, days, duration, level, equipment, volume, priorities[], trend, seed }
  * @returns { program, notes[] }
  */
+const findDef = (name) => Object.values(EXDB).flat().find((e) => e.name === name);
+
+/** Note listant les exercices "position étirée" présents dans le programme. */
+function trendNote(program) {
+  const used = new Map();
+  for (const d of program.days) for (const e of d.exercises) {
+    const def = findDef(e.name);
+    if (def && def.trend) used.set(e.name, def.refs || []);
+  }
+  if (!used.size) return null;
+  return { kind: 'trend', text: `Exercices choisis pour charger le muscle en position étirée, là où les études récentes montrent plus d'hypertrophie : ${[...used.keys()].join(', ')}.`,
+    refs: [...new Set([...used.values()].flat())] };
+}
+
+/** Alternatives à un exercice : même mouvement d'abord, puis autres exercices du même muscle principal. */
+function alternativesFor(ex, p, dayExercises = []) {
+  const taken = new Set(dayExercises.map((e) => e.name));
+  const prim = ex.muscles && ex.muscles[0];
+  const out = [];
+  const seen = new Set();
+  const add = (def, slot, sameMove) => {
+    if (seen.has(def.name) || taken.has(def.name) || !equipOk(def.equip, p.equipment)) return;
+    seen.add(def.name);
+    out.push({ def, slot, sameMove });
+  };
+  if (ex.slot && EXDB[ex.slot]) EXDB[ex.slot].forEach((d) => add(d, ex.slot, true));
+  for (const [slot, list] of Object.entries(EXDB)) list.forEach((d) => { if (d.muscles[0] === prim) add(d, slot, slot === ex.slot); });
+  return out;
+}
+
+/** Remplace un exercice généré par un autre (de la base ou saisi librement), en gardant séries et superset. */
+function swapExercise(ex, p, def, slot) {
+  const custom = !def;
+  const name = custom ? slot : def.name;
+  const inf = custom ? inferExercise(name) : null;
+  const type = custom ? (inf?.type || ex.type) : (def.type || (COMPOUND_SLOTS.has(slot) ? 'compound' : 'isolation'));
+  const hiRep = !custom && !!def.hiRep;
+  const wasHi = ex.repMin >= 12;
+  const keepScheme = type === ex.type && hiRep === wasHi;
+  const sc = keepScheme ? { repMin: ex.repMin, repMax: ex.repMax, rest: ex.rest, rir: ex.rir } : scheme(p.goal, false, type, hiRep);
+  const bwf = custom ? inferBodyweight(name) : (def.bw || 0);
+  return { ...ex, id: uid(), name, type, repMin: sc.repMin, repMax: sc.repMax, rest: ex.superset || keepScheme ? ex.rest ?? sc.rest : sc.rest, rir: sc.rir ?? null,
+    muscles: custom ? (inf?.muscles?.length ? inf.muscles : ex.muscles) : [...def.muscles],
+    increment: custom ? (bwf ? 2.5 : (type === 'compound' ? 2.5 : 1)) : def.inc,
+    note: custom ? '' : (def.note || ''), bw: bwf > 0, bwFactor: bwf || 1, slot: custom ? ex.slot : slot, autoMuscles: custom };
+}
+
 function generateProgram(p) {
   const split = SPLITS[Math.min(6, Math.max(2, p.days))];
   const T = VOLUME_TARGETS[p.volume] || VOLUME_TARGETS.optimal;
@@ -333,12 +380,8 @@ function generateProgram(p) {
     }
   }
 
-  // Nettoyage des champs internes
-  const trendUsed = new Map();
-  for (const d of days) for (const e of d.exercises) {
-    if (e.trend) trendUsed.set(e.name, e.refs);
-    delete e.slot; delete e.trend; delete e.refs;
-  }
+  // Nettoyage des champs internes (on garde `slot` pour proposer des alternatives)
+  for (const d of days) for (const e of d.exercises) { delete e.trend; delete e.refs; }
 
   const notes = [];
   notes.push({ text: `${split.name} sur ${p.days} jours : chaque muscle est travaillé environ 2 fois par semaine, ce qui répartit le volume et garde des séries de qualité.`, refs: ['schoenfeld2016freq', 'pelland2024'] });
@@ -350,10 +393,8 @@ function generateProgram(p) {
   }[p.goal];
   notes.push({ text: g, refs: ['schoenfeld2017load', 'refalo2023'] });
   notes.push({ text: `Volume réglé sur ta cible ${T.label.toLowerCase()} (${T.range} séries dures / muscle / semaine)${(p.priorities || []).length ? `, avec un bonus pour tes priorités (${p.priorities.map((m) => MUSCLES[m]).join(', ')})` : ''}.`, refs: p.volume === 'efficient' ? ['iversen2021', 'pelland2024'] : ['schoenfeld2017vol', 'pelland2024'] });
-  if (trendUsed.size) {
-    const refs = [...new Set([...trendUsed.values()].flat())];
-    notes.push({ text: `Exercices choisis pour charger le muscle en position étirée, là où les études récentes montrent plus d'hypertrophie : ${[...trendUsed.keys()].join(', ')}.`, refs });
-  }
+  const tn = trendNote({ days });
+  if (tn) notes.push(tn);
   if (variation === 'varied') {
     notes.push({ text: 'Variantes différentes d\'une séance à l\'autre pour un même mouvement : varier les exercices aide à développer toutes les régions du muscle. Revers : chaque exercice revient moins souvent, la progression sur un geste précis est plus lente.', refs: ['kassiano2022'] });
   } else if (variation === 'same') {

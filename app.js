@@ -953,9 +953,16 @@ function viewGenerate() {
       ${program.days.map((d) => {
         const labels = groupLabels(d.exercises);
         return `<section class="card"><div class="row between"><b>${esc(d.name)}</b><span class="muted small">~${estimateMinutes(d.exercises)} min</span></div>
-          <ul class="gen-list">${d.exercises.map((e, i) => `<li><span class="lbl-badge">${labels[i]}</span><span class="grow"><b>${esc(e.name)}</b>
+          <ul class="gen-list">${d.exercises.map((e, i) => {
+            const di = program.days.indexOf(d);
+            const open = ui.genSwap && ui.genSwap.di === di && ui.genSwap.xi === i;
+            const def = findDef(e.name);
+            return `<li class="${open ? 'open' : ''}"><span class="lbl-badge">${labels[i]}</span><span class="grow"><b>${esc(e.name)}</b>${def && def.trend ? ' <span class="badge up">🧪</span>' : ''}
             <span class="muted small">${e.sets}×${e.repMin}–${e.repMax} · ${e.superset ? `repos ${mmssRest(e.rest)} puis ${esc(d.exercises[i + 1]?.name || '')}` : mmssRest(e.rest)}</span>
-            <br><span class="muted small">${esc(e.note)}</span></span></li>`).join('')}</ul></section>`;
+            <br><span class="muted small">${esc(e.note)}</span>
+            ${open ? swapPanel(e, d) : ''}</span>
+            ${open ? '' : `<button class="btn sm" data-a="gen-swap-open" data-di="${di}" data-xi="${i}">Changer</button>`}</li>`;
+          }).join('')}</ul></section>`;
       }).join('')}
       <div class="card"><div class="muted small" style="margin-bottom:6px">Volume prévu par muscle (séries/semaine)</div>${bars}</div>
       <h3>Pourquoi ce programme</h3>
@@ -967,6 +974,36 @@ function viewGenerate() {
     <h1>🧪 Générateur</h1>
     <p class="muted small" style="margin-top:-6px">Choisis tes critères : le programme est construit à partir des recommandations de la recherche (fréquence, volume, fourchettes de reps, exercices), puis reste entièrement modifiable.</p>
     ${form}${preview}`;
+}
+
+function swapPanel(e, d) {
+  const alts = alternativesFor(e, genParams().p, d.exercises);
+  const same = alts.filter((a) => a.sameMove);
+  const other = alts.filter((a) => !a.sameMove);
+  const item = (a, k) => `<button class="alt" data-a="gen-swap" data-k="${k}"><b>${esc(a.def.name)}</b>${a.def.trend ? ' <span class="badge up">🧪 science-based</span>' : ''}
+      <span class="muted small">${a.def.muscles.map((m) => MUSCLES[m]).join(', ')}${a.def.equip === 'bw' ? ' · poids du corps' : a.def.equip === 'db' ? ' · haltères' : ''}</span>
+      ${a.def.note ? `<span class="muted small">${esc(a.def.note)}</span>` : ''}</button>`;
+  let k = 0;
+  return `<div class="swap">
+    ${same.length ? `<div class="lbl">Même mouvement</div>${same.map((a) => item(a, k++)).join('')}` : ''}
+    ${other.length ? `<div class="lbl">Autres exercices pour ${esc(MUSCLES[e.muscles[0]] || 'ce muscle')}</div>${other.map((a) => item(a, k++)).join('')}` : ''}
+    ${!alts.length ? '<p class="muted small">Pas d\'alternative dans la base avec ton matériel.</p>' : ''}
+    <div class="lbl">Ou un exercice de ton choix</div>
+    <div class="row" style="flex-wrap:nowrap;gap:6px"><input id="swap-custom" class="grow" placeholder="ex : Développé Larsen" style="min-width:0">
+      <button class="btn sm primary" data-a="gen-swap-custom">OK</button></div>
+    <div class="row" style="gap:14px;margin-top:8px"><button class="link" data-a="gen-swap-close">Annuler</button>
+      <button class="link danger" data-a="gen-remove">Retirer cet exercice</button></div>
+  </div>`;
+}
+function applyGenChange() {
+  const g = genParams();
+  const prog = g.result.program;
+  for (const d of prog.days) if (d.exercises.length) d.exercises[d.exercises.length - 1].superset = false;
+  const tn = trendNote(prog);
+  g.result.notes = g.result.notes.filter((n) => n.kind !== 'trend');
+  if (tn) g.result.notes.splice(Math.min(3, g.result.notes.length), 0, tn);
+  ui.genSwap = null;
+  render();
 }
 
 function cloneProgram(p, name) {
@@ -1517,11 +1554,50 @@ document.addEventListener('click', (ev) => {
       g.p.priorities = g.p.priorities.includes(d.v) ? g.p.priorities.filter((x) => x !== d.v) : [...g.p.priorities, d.v].slice(-3);
       render(); break;
     }
+    case 'gen-swap-open': ui.genSwap = { di: +d.di, xi: +d.xi }; render(); break;
+    case 'gen-swap-close': ui.genSwap = null; render(); break;
+    case 'gen-swap': case 'gen-swap-custom': case 'gen-remove': {
+      const g = genParams();
+      const { di, xi } = ui.genSwap || {};
+      const day = g.result?.program.days[di];
+      const ex = day?.exercises[xi];
+      if (!ex) break;
+      if (d.a === 'gen-remove') {
+        if (day.exercises.length <= 1) { toast('Garde au moins un exercice'); break; }
+        if (xi > 0 && day.exercises[xi - 1].superset) day.exercises[xi - 1].superset = ex.superset;
+        day.exercises.splice(xi, 1);
+        applyGenChange(); toast('Exercice retiré'); break;
+      }
+      let next;
+      if (d.a === 'gen-swap') {
+        const alt = alternativesFor(ex, g.p, day.exercises)[+d.k];
+        if (!alt) break;
+        next = swapExercise(ex, g.p, alt.def, alt.slot);
+      } else {
+        const name = ($('#swap-custom')?.value || '').trim();
+        if (!name) { toast('Écris le nom de l\'exercice'); break; }
+        next = swapExercise(ex, g.p, null, name);
+      }
+      // Même exercice dans d'autres séances (socle) : on le remplace partout pour garder la fréquence par mouvement
+      let count = 0;
+      for (const dd of g.result.program.days) {
+        dd.exercises.forEach((x, i) => {
+          if (x.name !== ex.name || dd.exercises.some((y) => y.name === next.name)) return;
+          dd.exercises[i] = x === ex ? next : { ...swapExercise(x, g.p, d.a === 'gen-swap' ? findDef(next.name) : null, d.a === 'gen-swap' ? next.slot : next.name) };
+          count++;
+        });
+      }
+      if (!count) day.exercises[xi] = next;
+      applyGenChange();
+      toast(`${ex.name} → ${next.name}${count > 1 ? ` (dans ${count} séances)` : ''}`);
+      break;
+    }
     case 'gen-run': case 'gen-again': {
       const g = genParams();
       g.p.trend = !!$('#gen-trend')?.checked;
       if (d.a === 'gen-again') g.p.seed = (g.p.seed || 0) + 1;
       g.result = generateProgram(g.p);
+      ui.genSwap = null;
       render();
       document.getElementById('gen-result')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
       break;
