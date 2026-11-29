@@ -1,0 +1,133 @@
+/* Page explicative : les règles du mode science-based et leurs sources. */
+import { REFS } from '../engine/science';
+import { go } from '../state/store';
+import { refsLine } from '../state/format';
+
+const SECTIONS: [string, string, string[]][] = [
+  [
+    "1. Mesurer l'effort : le RIR",
+    "Après chaque série, note combien de répétitions tu aurais encore pu faire (Reps In Reserve). 0 = échec, 2 = il en restait deux. Cette échelle est fiable, surtout près de l'échec, et c'est elle qui permet à l'app de savoir si une charge était trop facile ou trop dure.",
+    [
+      "zourdos2016",
+      "helms2016"
+    ]
+  ],
+  [
+    "2. S'arrêter près de l'échec, sans y aller à chaque série",
+    "Pour l'hypertrophie, les séries efficaces finissent à environ 0–3 RIR. Aller systématiquement à l'échec n'apporte pas plus de force et augmente la fatigue. Cibles par défaut : 2 RIR sur les polyarticulaires (3 en objectif force), 1 RIR sur l'isolation. Modifiables par exercice.",
+    [
+      "refalo2023",
+      "robinson2024"
+    ]
+  ],
+  [
+    "3. Une charge calculée, pas devinée",
+    "L'app estime ton 1RM à chaque séance avec la formule d'Epley, en comptant les reps en réserve : charge × (1 + (reps + RIR) / 30). Elle lisse l'estimation sur tes 3 dernières séances pour éviter de réagir à une mauvaise journée, puis en déduit la charge qui te fera finir à ton RIR cible. Les hausses sont plafonnées à +10 % par séance.",
+    [
+      "epley1985",
+      "helms2016"
+    ]
+  ],
+  [
+    "4. Double progression autorégulée",
+    "À charge égale, tu ajoutes des reps (+2 si tu avais de la marge). Arrivé en haut de la fourchette, la charge monte de la quantité calculée. Si c'est trop dur deux fois de suite, la charge est recalée sur ton niveau réel au lieu de t'acharner.",
+    [
+      "helms2016"
+    ]
+  ],
+  [
+    "5. Ajustement pendant la séance",
+    "Si ta première série est beaucoup plus facile (RIR ≥ cible + 2) ou beaucoup plus dure que prévu, l'app te propose immédiatement une nouvelle charge pour les séries suivantes. C'est l'autorégulation : tenir compte de ta forme du jour.",
+    [
+      "helms2016",
+      "zourdos2016"
+    ]
+  ],
+  [
+    "6. Volume par muscle",
+    "Le gain musculaire augmente avec le nombre de séries dures par semaine : au moins 10 séries par muscle donnent de meilleurs résultats, avec des rendements décroissants au-delà d'environ 20. L'app compte 1 série pour le muscle principal et ½ pour les secondaires (ex. triceps au développé couché).",
+    [
+      "schoenfeld2017vol",
+      "pelland2024"
+    ]
+  ],
+  [
+    "7. Fréquence",
+    "À volume égal, travailler un muscle au moins 2 fois par semaine permet de répartir les séries et de garder des séries de meilleure qualité. L'analyse du programme te le signale.",
+    [
+      "schoenfeld2016freq",
+      "pelland2024"
+    ]
+  ],
+  [
+    "8. Repos entre séries et supersets",
+    "2 à 3 minutes sur les polyarticulaires préservent la performance des séries suivantes, et donc le volume total. Par défaut : 2:30 sur les polyarticulaires, 1:30 sur l'isolation. En superset, chaque exercice a son « repos après » : alterné (A → 1:15 → B → 1:15 → A) ou enchaîné (A → B → repos). L'app calcule le repos effectif entre deux séries du même exercice, qui est celui qui compte pour la performance, et gagne du temps sans réduire le volume.",
+    [
+      "schoenfeld2016rest",
+      "singer2024",
+      "weakley2017"
+    ]
+  ],
+  [
+    "9. Charges lourdes ou légères ?",
+    "Pour la masse musculaire, de ~6 à 30 reps fonctionnent si l'on finit proche de l'échec. Pour la force maximale, les charges lourdes (≤ 6–8 reps) sont supérieures. Ton objectif (Muscle / Force) ajuste les cibles et l'analyse.",
+    [
+      "schoenfeld2017load"
+    ]
+  ],
+  [
+    "10. Fatigue, plateaux et décharge",
+    "Quand ta performance baisse sur plusieurs exercices, ou après 6 semaines ou plus avec beaucoup de stagnation, l'app propose une décharge : moitié des séries, −10 % de charge, RIR plus élevé. Un exercice sans record depuis 3 semaines est signalé « Plateau ».",
+    [
+      "bell2023"
+    ]
+  ],
+  [
+    "11. Séance en temps limité",
+    "Pressé ? Choisis 30, 45, 60 ou 75 min. L'app garde l'intensité (les charges) et retire des séries en commençant par l'isolation, sans descendre sous 2 séries sur les polyarticulaires. Réduire temporairement le volume en gardant la charge suffit à conserver ses acquis. La durée estimée se calibre sur la durée réelle de tes séances.",
+    [
+      "bickel2011"
+    ]
+  ],
+  [
+    "12. Bilan et objectifs",
+    "Chaque semaine, l'app analyse ta régularité, ton volume par muscle, la justesse de ton effort (RIR réel comparé à la cible) et ta progression sur 4 semaines. Pour un objectif de force, elle projette une date d'atteinte à partir de la tendance de ton 1RM estimé sur 8 semaines.",
+    [
+      "schoenfeld2017vol",
+      "refalo2023"
+    ]
+  ],
+  [
+    "13. Fréquence par muscle et par mouvement",
+    "Deux fréquences comptent. Par muscle, au moins 2 fois par semaine permet de répartir le volume. Par mouvement, la force est spécifique au geste : refaire le même squat ou le même développé couché plusieurs fois par semaine fait davantage progresser dessus, et donne à l'app plus de données pour ajuster tes charges. Le générateur garde donc par défaut un socle de mouvements identiques et ne fait varier que les accessoires, ce qui suffit à travailler les muscles sous d'autres angles.",
+    [
+      "grgic2018",
+      "schoenfeld2016freq",
+      "kassiano2022"
+    ]
+  ],
+  [
+    "14. Échec et calibration du RIR",
+    "Aller à l'échec sur la dernière série est compatible avec l'app : cette série est comptée comme volontaire et ne fait pas baisser tes charges. Elle sert même à mesurer ton 1RM plus précisément. On se trompe tous un peu sur son RIR, surtout loin de l'échec. En estimant ton RIR puis en continuant jusqu'à l'échec, l'app mesure ton écart personnel et corrige tous ses calculs.",
+    [
+      "halperin2022",
+      "robinson2024"
+    ]
+  ]
+];
+
+export function Science() {
+  return (
+    <>
+      <button className="link" onClick={() => go('more')}>← Retour</button>
+      <h1>🧪 Le mode science-based</h1>
+      <p className="muted">Chaque recommandation de l'app suit une règle tirée de la recherche en sciences du sport. Touche « Pourquoi ? » sur un exercice pour voir le raisonnement.</p>
+      {SECTIONS.map(([title, body, refs]) => (
+        <section className="card" key={title}><h2>{title}</h2><p>{body}</p><div className="muted small">📚 {refsLine(refs)}</div></section>
+      ))}
+      <section className="card"><h2>Références</h2>
+        <ol className="ref-list">{Object.values(REFS).map((r) => <li key={r}>{r}</li>)}</ol>
+        <p className="muted small">Ces règles sont des moyennes issues d'études ; écoute aussi tes sensations, et en cas de douleur, consulte un professionnel.</p></section>
+    </>
+  );
+}

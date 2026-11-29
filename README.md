@@ -49,7 +49,7 @@ Sans connexion, tout est gardé sur le téléphone puis envoyé dès que le rés
    *Row Level Security* : chaque utilisateur ne voit que ses propres données.
 3. **Authentication → URL Configuration** : mets l'adresse GitHub Pages de l'app dans **Site URL**
    (ex. `https://enricsio.github.io/Muscule-Tracker/`), pour que les liens reçus par email (confirmation, mot de passe oublié) ramènent dans l'app.
-4. **Project Settings → API** : copie la **Project URL** et la clé **anon / publishable** dans [`config.js`](config.js).
+4. **Project Settings → API** : copie la **Project URL** et la clé **anon / publishable** dans [`src/config.ts`](src/config.ts).
    Cette clé est faite pour être publique ; la sécurité repose sur les règles RLS.
 
 Sans configuration, l'app fonctionne quand même, avec les données uniquement sur l'appareil.
@@ -63,38 +63,38 @@ from sessions s, jsonb_array_elements(s.entries) e, jsonb_array_elements(e->'set
 where e->>'name' ilike 'squat' order by s.started_at;
 ```
 
-## Structure du code
+## Technique
 
-| Fichier | Rôle |
+Application **TypeScript + React**, compilée avec **Vite**, installable et utilisable hors-ligne (PWA).
+Les données restent compatibles avec la version précédente (mêmes clés dans le navigateur, même format dans Supabase).
+
+| Dossier / fichier | Rôle |
 |---|---|
-| `science.js` | Moteur de recommandation (fonctions pures) : RIR, 1RM, progression, volume, fatigue, références |
-| `generator.js` | Générateur de programmes et base d'exercices |
-| `core.js` | État de l'app, séance en cours, coach automatique, minuteur |
-| `views.js` | Écrans (HTML) |
-| `app.js` | Événements et démarrage |
-| `sync.js` | Synchronisation Supabase (offline-first) |
+| `src/engine/science.ts` | Moteur de recommandation (fonctions pures) : RIR, 1RM, progression, volume, fatigue, références |
+| `src/engine/generator.ts` | Générateur de programmes et base d'exercices |
+| `src/engine/types.ts` | Types des données (séances, programmes, réglages…) |
+| `src/state/store.ts` | État de l'app, sauvegarde, migration des anciennes données |
+| `src/state/logic.ts` | Séance en cours, coach automatique, programmes, objectifs, import/export |
+| `src/sync/sync.ts` | Synchronisation Supabase (offline-first) |
+| `src/views/*.tsx` | Écrans (React) |
+| `src/config.ts` | Adresse et clé publique Supabase |
 
-## Tests
-
-```bash
-npm test        # tests unitaires du moteur et du générateur (Node, sans dépendance)
-npm run e2e     # parcours complets dans un navigateur (nécessite Playwright + Chromium)
-```
-
-Les tests unitaires tournent automatiquement sur GitHub (Actions) à chaque push.
-
-## Lancer en local
+## Développement et tests
 
 ```bash
-python3 -m http.server 8000
+npm install          # dépendances
+npm run dev          # serveur de développement
+npm test             # tests unitaires du moteur et du générateur (Vitest)
+npm run typecheck    # vérification des types
+npm run e2e          # compile puis teste les parcours complets dans un navigateur (Playwright + Chromium)
 ```
 
-Puis ouvrir http://localhost:8000.
+À chaque push, GitHub Actions vérifie les types et lance les tests. Sur `main`, l'app est ensuite compilée et publiée sur GitHub Pages.
 
 ## Mettre en ligne (GitHub Pages)
 
-Dans le dépôt GitHub : **Settings → Pages → Source : Deploy from a branch → `main` / `(root)`**.
+Dans le dépôt GitHub : **Settings → Pages → Source : GitHub Actions**. Chaque push sur `main` publie la nouvelle version.
 L'app est ensuite disponible sur `https://<utilisateur>.github.io/<depot>/`.
 Sur le téléphone : ouvrir l'adresse, puis **Partager → « Sur l'écran d'accueil »** (iPhone) ou **⋮ → « Installer l'application »** (Android).
 
-Après une modification, incrémenter `CACHE` dans `sw.js` pour que les téléphones récupèrent la nouvelle version.
+Les téléphones récupèrent automatiquement la nouvelle version (service worker en mise à jour automatique).

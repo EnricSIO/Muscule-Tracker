@@ -1,12 +1,12 @@
-'use strict';
-const test = require('node:test');
-const assert = require('node:assert/strict');
-const { load } = require('./load');
+import { test } from 'vitest';
+import assert from 'node:assert/strict';
 
-const S = load(['science.js']);
-const ex = { id: 'x', name: 'Développé couché', sets: 3, repMin: 6, repMax: 10, increment: 2.5, startWeight: 40, muscles: ['chest'], type: 'compound', rir: null };
-const settings = { goal: 'hypertrophy' };
-const H = (...sessions) => sessions.map((sets, i) => ({
+import * as S from '../../src/engine/science';
+import type { Exercise, HistItem } from '../../src/engine/types';
+const ex: Exercise = { note: '', superset: false, rest: null, id: 'x', name: 'Développé couché', sets: 3, repMin: 6, repMax: 10, increment: 2.5, startWeight: 40, muscles: ['chest'], type: 'compound', rir: null };
+const settings = { goal: 'hypertrophy' as const };
+type Row = [number, number, number?, boolean?];
+const H = (...sessions: Row[][]): HistItem[] => sessions.map((sets, i) => ({
   session: { date: Date.now() - (i + 1) * 3 * 864e5 },
   entry: { sets: sets.map(([weight, reps, rir, fail]) => ({ weight, reps, ...(rir === undefined ? {} : { rir }), ...(fail ? { fail: true } : {}) })) },
 }));
@@ -65,24 +65,24 @@ test('ajustement en direct : série très facile → charge plus haute', () => {
 });
 
 test('inférence des muscles depuis le nom', () => {
-  assert.deepEqual([...S.inferExercise('Leg curl assis').muscles], ['hams']);
-  assert.equal(S.inferExercise('Curl marteau').muscles[0], 'biceps');
-  assert.equal(S.inferExercise('Extension triceps poulie').muscles[0], 'triceps');
-  assert.equal(S.inferExercise('Leg extension').muscles[0], 'quads');
+  assert.deepEqual(S.inferExercise('Leg curl assis')?.muscles, ['hams']);
+  assert.equal(S.inferExercise('Curl marteau')?.muscles[0], 'biceps');
+  assert.equal(S.inferExercise('Extension triceps poulie')?.muscles[0], 'triceps');
+  assert.equal(S.inferExercise('Leg extension')?.muscles[0], 'quads');
   assert.equal(S.inferExercise('Truc inconnu'), null);
   assert.equal(S.inferBodyweight('Tractions lestées'), 1);
   assert.equal(S.inferBodyweight('Pompes'), 0.65);
 });
 
 test('repos effectif en superset alterné', () => {
-  const exs = [{ superset: true, rest: 75, type: 'compound' }, { rest: 75, type: 'compound' }];
+  const exs = [{ superset: true, rest: 75, type: 'compound' as const }, { rest: 75, type: 'compound' as const }];
   assert.deepEqual(S.effectiveRests(exs), [190, 190]);
 });
 
 test('temps limité : retire l\'isolation avant les polyarticulaires', () => {
   const exs = [
-    { sets: 4, rest: 180, type: 'compound' }, { sets: 3, rest: 150, type: 'compound' },
-    { sets: 3, rest: 90, type: 'isolation' }, { sets: 3, rest: 90, type: 'isolation' },
+    { sets: 4, rest: 180, type: 'compound' as const }, { sets: 3, rest: 150, type: 'compound' as const },
+    { sets: 3, rest: 90, type: 'isolation' as const }, { sets: 3, rest: 90, type: 'isolation' as const },
   ];
   const fit = S.fitToTime(exs, 30);
   assert.ok(fit.minutes <= 30);
@@ -94,7 +94,7 @@ test('projection d\'objectif', () => {
   const now = Date.now();
   const pts = [0, 1, 2, 3, 4, 5].map((i) => ({ t: now - (40 - i * 7) * 864e5, v: 90 + i }));
   const pr = S.projectGoal(pts, 100, now);
-  assert.ok(pr.eta > now);
+  assert.ok((pr.eta || 0) > now);
   assert.equal(S.projectGoal(pts, 90, now).reached, true);
 });
 
@@ -126,9 +126,9 @@ test('haut de fourchette avec une dernière série à l\'échec : la charge mont
 test('calibration du RIR : biais médian, rétréci avec peu de mesures', () => {
   assert.equal(S.computeRirBias([]).bias, 0);
   // estime 1 RIR à 10 reps, fait 13 au total → réel 3 → biais +2
-  const one = S.computeRirBias([{ est: 1, at: 10, reps: 13 }]);
+  const one = S.computeRirBias([{ weight: 10, est: 1, at: 10, reps: 13 }]);
   assert.equal(one.bias, 0); // une seule mesure : pas de correction
-  const many = S.computeRirBias([1, 2, 3, 4, 5, 6].map(() => ({ est: 1, at: 10, reps: 13 })));
+  const many = S.computeRirBias([1, 2, 3, 4, 5, 6].map(() => ({ weight: 10, est: 1, at: 10, reps: 13 })));
   assert.equal(many.n, 6);
   assert.equal(many.bias, 1.5); // 2 × 6/8 = 1,5
 });
@@ -144,6 +144,6 @@ test('relance après plateau : nouvelle fourchette, charge recalculée depuis le
   const changed = { ...ex, repMin: 10, repMax: 15, rangeChangedAt: Date.now() - 864e5 };
   const t = S.scienceTarget(changed, H([[80, 8, 2], [80, 8, 2], [80, 8, 2]]), settings);
   assert.equal(t.kind, 'reset');
-  assert.deepEqual([...t.reps], [10, 10, 10]);
+  assert.deepEqual(t.reps, [10, 10, 10]);
   assert.ok(t.weight < 80 && t.weight >= 65); // 1RM ~101 kg → ~72,5 kg pour 10 reps @2
 });

@@ -1,0 +1,346 @@
+'use strict';
+/*
+ * Tests de bout en bout dans un vrai navigateur (Chromium via Playwright), sur la version compilée.
+ *   npm run e2e        (compile puis lance les tests)
+ * Nécessite Playwright + Chromium installés sur la machine.
+ */
+const { spawn } = require('child_process');
+const path = require('path');
+const assert = require('node:assert/strict');
+const { chromium, devices } = require('playwright');
+
+const root = path.join(__dirname, '..', '..');
+const PORT = 4300 + Math.floor(Math.random() * 500);
+const BASE = `http://localhost:${PORT}/`;
+const DAY = 864e5;
+let failures = 0;
+
+/* ---------- Fausse base Supabase (en mémoire) pour tester la synchro ---------- */
+function fakeSupabase() {
+  const DB = { users: {}, sessions: [], profiles: [] };
+  let n = 0;
+  const filt = (rows, u) => {
+    let r = rows;
+    for (const [k, v] of u.searchParams) {
+      if (['select', 'order', 'on_conflict', 'columns', 'limit', 'offset'].includes(k)) continue;
+      if (v.startsWith('eq.')) r = r.filter((x) => String(x[k]) === v.slice(3));
+      else if (v.startsWith('in.(')) { const ids = v.slice(4, -1).split(',').map((s) => s.replace(/^"|"$/g, '')); r = r.filter((x) => ids.includes(String(x[k]))); }
+    }
+    return r;
+  };
+  const handler = async (route) => {
+    const req = route.request(); const u = new URL(req.url()); const m = req.method();
+    const auth = req.headers().authorization || ''; const uid = auth.startsWith('Bearer tok-') ? auth.slice(11) : null;
+    const json = (status, body) => route.fulfill({ status, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: body === undefined ? '' : JSON.stringify(body) });
+    if (m === 'OPTIONS') return route.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' } });
+    const sess = (user) => ({ access_token: `tok-${user.id}`, token_type: 'bearer', expires_in: 3600, expires_at: Math.floor(Date.now() / 1000) + 3600, refresh_token: `r-${user.id}`, user });
+    if (u.pathname === '/auth/v1/signup') { const b = JSON.parse(req.postData()); const user = { id: `u${++n}`, email: b.email, aud: 'authenticated', role: 'authenticated' }; DB.users[b.email] = { user, pw: b.password }; return json(200, sess(user)); }
+    if (u.pathname === '/auth/v1/token') { const b = JSON.parse(req.postData()); const e = DB.users[b.email]; if (!e || e.pw !== b.password) return json(400, { error: 'invalid_grant', error_description: 'Invalid login credentials', msg: 'Invalid login credentials', error_code: 'invalid_credentials' }); return json(200, sess(e.user)); }
+    if (u.pathname === '/auth/v1/user') { const e = Object.values(DB.users).find((x) => x.user.id === uid); return e ? json(200, e.user) : json(401, { msg: 'no' }); }
+    if (u.pathname === '/auth/v1/logout') return json(204);
+    if (!uid) return json(401, { message: 'JWT required' });
+    const table = u.pathname.split('/').pop(); const T = DB[table];
+    if (m === 'GET') {
+      const rows = filt(T.filter((x) => x.user_id === uid), u).sort((a, b) => (a.started_at || '').localeCompare(b.started_at || ''));
+      if ((req.headers().accept || '').includes('vnd.pgrst.object')) return rows.length === 1 ? json(200, rows[0]) : json(406, { code: 'PGRST116', message: 'no rows' });
+      return json(200, rows);
+    }
+    if (m === 'POST') {
+      let body = JSON.parse(req.postData()); if (!Array.isArray(body)) body = [body];
+      for (const row of body) {
+        if (row.user_id !== uid) return json(403, { message: 'RLS' });
+        const key = table === 'sessions' ? (x) => x.user_id === row.user_id && x.id === row.id : (x) => x.user_id === row.user_id;
+        const i = T.findIndex(key); if (i >= 0) T[i] = { ...T[i], ...row }; else T.push(row);
+      }
+      return json(201);
+    }
+    if (m === 'DELETE') { const del = filt(T.filter((x) => x.user_id === uid), u); DB[table] = T.filter((x) => !del.includes(x)); return json(204); }
+    return json(400, { message: 'unhandled' });
+  };
+  return { DB, handler };
+}
+
+/* ---------- Outils ---------- */
+async function newPage(browser, { supabase = null } = {}) {
+  const ctx = await browser.newContext({ ...devices['iPhone 13'], serviceWorkers: 'block' });
+  await ctx.addInitScript((sb) => { window.__MUSCU_SUPABASE__ = sb; }, supabase ? { url: 'https://fake.supabase.co', key: 'anon' } : null);
+  const p = await ctx.newPage();
+  p.errors = [];
+  p.on('pageerror', (e) => p.errors.push(e.message));
+  p.on('console', (m) => { if (process.env.DEBUG && m.type() !== 'log') console.log('   [console]', m.text().slice(0, 300)); });
+  p.on('dialog', (d) => d.accept());
+  await p.goto(BASE);
+  return { ctx, p };
+}
+const S = (p, fn, arg) => p.evaluate(fn, arg); // raccourci evaluate
+async function test(name, fn) {
+  if (process.env.ONLY && !name.includes(process.env.ONLY)) return;
+  try { await fn(); console.log(`✔ ${name}`); } catch (e) { failures++; const at = (e.stack || '').split('\n').find((l) => l.includes('run.cjs')) || ''; console.log(`✘ ${name}\n   ${e.message.split('\n').slice(0, 6).join('\n   ')}\n   ${at.trim()}`); }
+}
+
+(async () => {
+  const server = spawn('npx', ['vite', 'preview', '--port', String(PORT), '--strictPort'], { cwd: root, stdio: 'ignore' });
+  for (let i = 0; i < 40; i++) { try { await fetch(BASE); break; } catch { await new Promise((r) => setTimeout(r, 250)); } }
+  const browser = await chromium.launch();
+  try {
+    /* ----- 1. Compatibilité avec les données de l'ancienne version ----- */
+    await test('données de l\'ancienne version reprises', async () => {
+      const { p } = await newPage(browser);
+      await S(p, () => {
+        const t = Date.now() - 3 * 864e5;
+        localStorage.setItem('muscu.v1', JSON.stringify({ program: { days: [{ id: 'd1', name: 'Ancienne A', exercises: [
+          { id: 'e1', name: 'Squat', sets: 3, repMin: 5, repMax: 8, increment: 2.5, startWeight: 40, rest: 180 },
+          { id: 'e2', name: 'Tractions lestées', sets: 3, repMin: 5, repMax: 8, increment: 2.5, startWeight: 0, rest: 75 }] }] },
+          sessions: [{ id: 's1', dayId: 'd1', dayName: 'Ancienne A', date: t, end: t + 3e6, notes: '', entries: [{ exId: 'e1', name: 'Squat', sets: [{ weight: 80, reps: 8, rir: 2 }] }] }],
+          active: null, settings: { barWeight: 20 } }));
+      });
+      await p.reload();
+      const r = await S(p, () => { const s = window.muscu.state; return { name: s.program.days[0].name, n: s.sessions.length, m: s.program.days[0].exercises[0].muscles, bw: s.program.days[0].exercises[1].bw, eng: s.settings.engine }; });
+      assert.equal(r.name, 'Ancienne A'); assert.equal(r.n, 1); assert.deepEqual(r.m, ['quads', 'glutes']); assert.equal(r.bw, true); assert.equal(r.eng, 'science');
+      assert.match(await p.textContent('#app'), /Ancienne A/);
+      assert.deepEqual(p.errors, []);
+    });
+
+    /* ----- 2. Séance : saisie, propagation, ajustement en direct, superset, fin ----- */
+    await test('séance complète : saisie, suggestion, superset alterné, résumé', async () => {
+      const { p } = await newPage(browser);
+      await S(p, () => {
+        const { store } = window.muscu; const ex = store.newExercise;
+        store.state.program.days = [{ id: 'dA', name: 'Haut', exercises: [
+          ex('Développé couché', 3, 6, 10, 2.5, 60, { rest: 180 }),
+          ex('Tractions lestées', 3, 5, 8, 2.5, 10, { superset: true, rest: 75 }),
+          ex('Pompes', 3, 10, 20, 0, 0, { rest: 75 })] }];
+        store.commit();
+      });
+      await p.click('[data-a=start]');
+      // Charge modifiée → propagée aux séries suivantes ; le champ garde le focus pendant la saisie
+      const w0 = p.locator('[data-set="0:0"][data-f=weight]');
+      await w0.click(); await w0.fill(''); await w0.type('62,5');
+      assert.equal(await w0.inputValue(), '62,5');
+      assert.equal(await p.evaluate(() => document.activeElement?.getAttribute('data-set')), '0:0');
+      assert.equal(await p.inputValue('[data-set="0:1"][data-f=weight]'), '62,5');
+      // RIR 5 sur la série 1 → suggestion de charge plus lourde
+      await p.selectOption('[data-set="0:0"][data-f=rir]', '5');
+      await p.click('[data-a=toggle][data-ei="0"][data-si="0"]');
+      assert.match(await p.textContent('#app'), /Série facile/);
+      await p.click('[data-a=apply-sug]');
+      const ws = await S(p, () => window.muscu.state.active.entries[0].sets.map((s) => s.weight));
+      assert.ok(ws[1] > 62.5 && ws[2] === ws[1]);
+      // Superset alterné : 1:15 puis « Ensuite : Pompes », puis retour aux tractions
+      await p.click('[data-a=toggle][data-ei="1"][data-si="0"]');
+      assert.match(await p.textContent('#timer'), /Ensuite : B2 Pompes · série 1/);
+      await p.click('[data-a=toggle][data-ei="2"][data-si="0"]');
+      assert.match(await p.textContent('#timer'), /Ensuite : B1 Tractions lestées · série 2/);
+      // Tout valider puis terminer
+      for (const t of await p.locator('[data-a=toggle]').all()) {
+        if (!(await t.evaluate((el) => el.closest('.set-row').classList.contains('done')))) await t.click();
+      }
+      await p.click('[data-a=finish]');
+      assert.match(await p.textContent('#app'), /La prochaine fois/);
+      assert.equal(await S(p, () => window.muscu.state.sessions.length), 1);
+      assert.deepEqual(p.errors, []);
+    });
+
+    /* ----- 3. Dernière série à l'échec + calibration du RIR ----- */
+    await test('échec volontaire et calibration du RIR', async () => {
+      const { p } = await newPage(browser);
+      await S(p, () => { const { store, logic } = window.muscu; store.state.settings.failureMode = 'isolation'; store.commit(); logic.startSession(store.state.program.days[0].id); });
+      const curl = await S(p, () => window.muscu.state.active.entries.findIndex((e) => e.name === 'Curl biceps'));
+      assert.ok(await S(p, (i) => window.muscu.state.active.entries[i].sets[2].fail, curl));
+      await p.selectOption(`[data-set="${curl}:2"][data-f=est]`, '1');
+      await p.fill(`[data-set="${curl}:2"][data-f=reps]`, '14');
+      for (const t of await p.locator('[data-a=toggle]').all()) await t.click();
+      await p.click('[data-a=finish]');
+      const set = await S(p, () => window.muscu.state.sessions[0].entries.find((e) => e.name === 'Curl biceps').sets[2]);
+      assert.deepEqual([set.fail, set.est, set.at, set.reps, set.rir], [true, 1, 10, 14, 0]);
+      await S(p, () => { const s = window.muscu.state; const c = JSON.parse(JSON.stringify(s.sessions[0])); c.id = 'x2'; c.date -= 864e5; s.sessions.unshift(c); window.muscu.store.commit(); });
+      const b = await S(p, () => window.muscu.logic.rirBiasInfo());
+      assert.equal(b.n, 2); assert.ok(b.bias > 0);
+      // Sans échec : calibration automatique proposée
+      await S(p, () => { const { store, logic } = window.muscu; store.state.settings.failureMode = 'off'; store.state.settings.rirBiasResetAt = Date.now(); logic.startSession(store.state.program.days[0].id); });
+      assert.equal(await S(p, () => window.muscu.state.active.entries.filter((e) => e.calib).length), 1);
+      assert.deepEqual(p.errors, []);
+    });
+
+    /* ----- 4. Remplacement en séance, douleur, annulation ----- */
+    await test('remplacement en séance, douleur ×2 → programme modifié, annulable', async () => {
+      const { p } = await newPage(browser);
+      const startA = () => S(p, () => { const { store, logic } = window.muscu; logic.cancelSession(true); logic.startSession(store.state.program.days[0].id); });
+      await startA();
+      await p.click('[data-a=sess-swap-open][data-ei="1"]');
+      await p.click('[data-a=sess-swap] >> nth=0');
+      const e = await S(p, () => window.muscu.state.active.entries[1]);
+      assert.equal(e.swappedFrom, 'Développé couché'); assert.notEqual(e.name, 'Développé couché');
+      for (let k = 0; k < 2; k++) {
+        await startA();
+        await p.click('[data-a=sess-swap-open][data-ei="2"]');
+        await p.click('[data-a=sess-swap-reason][data-v=pain]');
+        await p.click('[data-a=sess-swap] >> nth=0');
+      }
+      await S(p, () => window.muscu.logic.cancelSession(true));
+      assert.notEqual(await S(p, () => window.muscu.state.program.days[0].exercises[2].name), 'Rowing barre');
+      assert.ok(await p.isVisible('.coach'));
+      await p.click('[data-a=coach-undo]');
+      assert.equal(await S(p, () => window.muscu.state.program.days[0].exercises[2].name), 'Rowing barre');
+      assert.deepEqual(p.errors, []);
+    });
+
+    /* ----- 5. Plateau automatique et reprise après pause ----- */
+    await test('plateau → nouvelle fourchette ; reprise après 5 semaines → charges allégées', async () => {
+      const { p } = await newPage(browser);
+      const r = await S(p, (DAY) => {
+        const { store, logic } = window.muscu; const st = store.state;
+        const d = st.program.days[0]; const ex = d.exercises[0];
+        const vals = [100, 102, 99, 100, 98, 100, 99];
+        st.sessions = vals.map((w, k) => { const t = Date.now() - (vals.length - k) * 5 * DAY; return { id: `p${k}`, dayId: d.id, dayName: d.name, date: t, end: t + 3e6, notes: '', prs: [], entries: [{ exId: ex.id, name: ex.name, sets: [0, 1, 2].map(() => ({ weight: w, reps: 6, rir: 2 })) }] }; });
+        const n = logic.autoAdjustPlateaus();
+        const t = logic.computeTarget(ex);
+        const ex2 = d.exercises[1];
+        st.sessions.push({ id: 'b1', dayId: d.id, dayName: 'A', date: Date.now() - 40 * DAY, end: Date.now() - 40 * DAY + 3e6, notes: '', entries: [{ exId: ex2.id, name: ex2.name, sets: [0, 1, 2].map(() => ({ weight: 80, reps: 8, rir: 2 })) }] });
+        st.sessions.sort((a, b) => a.date - b.date);
+        st.sessions = st.sessions.filter((s) => s.id === 'b1');
+        const back = logic.computeTarget(ex2);
+        return { n, kind: t.kind, range: [ex.repMin, ex.repMax], back: back.kind, bw: back.weight };
+      }, DAY);
+      assert.equal(r.n, 1); assert.equal(r.kind, 'reset'); assert.deepEqual(r.range, [9, 13]);
+      assert.equal(r.back, 'down'); assert.ok(r.bw < 80);
+      assert.deepEqual(p.errors, []);
+    });
+
+    /* ----- 6. Générateur : génération, remplacement, retrait, activation ----- */
+    await test('générateur : changer / saisir / retirer un exercice puis activer', async () => {
+      const { p } = await newPage(browser);
+      await S(p, () => {
+        const { store } = window.muscu; const d = store.state.program.days[0]; const t = Date.now() - 2 * 864e5;
+        store.state.sessions = [{ id: 'h1', dayId: d.id, dayName: d.name, date: t, end: t + 3e6, notes: '', prs: [], entries: [{ exId: d.exercises[1].id, name: 'Développé couché', sets: [0, 1, 2].map(() => ({ weight: 80, reps: 8, rir: 2 })) }] }];
+        store.commit();
+      });
+      await p.click('#nav [data-v=program]'); await p.click('[data-v=programs]'); await p.click('[data-v=generate]');
+      await p.click('[data-a=gen-run]');
+      const names = () => S(p, () => window.muscu.store.ui.gen.result.program.days.map((d) => d.exercises.map((e) => e.name)));
+      const before = await names();
+      assert.equal(before.length, 3);
+      assert.deepEqual(new Set(before.map((d) => d.slice(0, 3).sort().join())).size, 1); // socle identique
+      await p.click('[data-a=gen-swap-open][data-di="0"][data-xi="1"]');
+      const k = await p.evaluate(() => [...document.querySelectorAll('.alt b')].findIndex((b) => b.textContent === 'Développé incliné haltères'));
+      await p.click(`[data-a=gen-swap] >> nth=${k}`);
+      const after = await names();
+      assert.ok(after.every((d) => d.includes('Développé incliné haltères'))); // propagé aux 3 séances
+      await p.click('[data-a=gen-swap-open][data-di="0"][data-xi="2"]');
+      await p.fill('#swap-custom', 'Développé Larsen'); await p.click('[data-a=gen-swap-custom]');
+      assert.ok((await names())[0].includes('Développé Larsen'));
+      const n0 = (await names())[0].length;
+      await p.click('[data-a=gen-swap-open][data-di="0"][data-xi="3"]'); await p.click('[data-a=gen-remove]');
+      assert.equal((await names())[0].length, n0 - 1);
+      await p.click('[data-a=gen-save][data-use="1"]');
+      const st = await S(p, () => ({ lib: window.muscu.state.program.library.length, generated: !!window.muscu.state.program.meta?.generated }));
+      assert.equal(st.lib, 1); assert.ok(st.generated);
+      assert.match(await p.textContent('#app'), /Prochaine séance/);
+      assert.deepEqual(p.errors, []);
+    });
+
+    /* ----- 7. Éditeur : saisie sans perte de focus, repos, superset ----- */
+    await test('éditeur de programme : saisie fluide, repos, superset', async () => {
+      const { p } = await newPage(browser);
+      await p.click('#nav [data-v=program]');
+      await p.locator('[data-a=ex-open]').nth(0).click();
+      const reps = p.locator('[data-p="0:0:repMax"]');
+      await reps.click(); await reps.fill(''); await reps.type('12');
+      assert.equal(await p.evaluate(() => document.activeElement?.getAttribute('data-p')), '0:0:repMax');
+      assert.equal(await S(p, () => window.muscu.state.program.days[0].exercises[0].repMax), 12);
+      await p.click('[data-a=rest-set][data-v="180"]');
+      assert.equal(await S(p, () => window.muscu.state.program.days[0].exercises[0].rest), 180);
+      await p.check('[data-p="0:0:superset"]');
+      assert.equal(await S(p, () => window.muscu.state.program.days[0].exercises[0].superset), true);
+      assert.deepEqual(p.errors, []);
+    });
+
+    /* ----- 8. Tous les écrans s'affichent sans erreur ni débordement ----- */
+    await test('tous les écrans, sans erreur ni défilement horizontal', async () => {
+      const { p } = await newPage(browser);
+      for (const v of ['today', 'program', 'programs', 'generate', 'history', 'stats', 'more', 'science']) {
+        await S(p, (view) => window.muscu.store.go(view), v);
+        assert.ok((await p.textContent('#app')).length > 50, v);
+        assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), `débordement sur ${v}`);
+      }
+      assert.deepEqual(p.errors, []);
+    });
+
+    /* ----- 8 bis. Hors-ligne : l'app se recharge sans réseau (service worker) ----- */
+    await test('hors-ligne : l\'app se recharge sans réseau', async () => {
+      const ctx = await browser.newContext({ ...devices['iPhone 13'] });
+      await ctx.addInitScript(() => { window.__MUSCU_SUPABASE__ = null; });
+      const p = await ctx.newPage();
+      await p.goto(BASE);
+      await p.waitForFunction(() => navigator.serviceWorker && navigator.serviceWorker.controller, null, { timeout: 15000 }).catch(async () => { await p.reload(); });
+      await p.waitForFunction(() => !!navigator.serviceWorker.controller, null, { timeout: 15000 });
+      await ctx.setOffline(true);
+      await p.reload();
+      assert.match(await p.textContent('#app'), /Prochaine séance/);
+      await ctx.close();
+    });
+
+    /* ----- 9. Synchronisation entre deux appareils (fausse base Supabase) ----- */
+    await test('synchro : compte, 2 appareils, hors-ligne, suppression, déconnexion', async () => {
+      const fake = fakeSupabase();
+      const A = await newPage(browser, { supabase: true });
+      await A.ctx.route('https://fake.supabase.co/**', fake.handler);
+      await A.p.reload();
+      // Séance faite avant de créer un compte
+      await A.p.click('[data-a=start]');
+      for (const t of await A.p.locator('[data-a=toggle]').all()) await t.click();
+      await A.p.click('[data-a=finish]');
+      await A.p.click('#nav [data-v=more]');
+      await A.p.click('[data-a=auth-mode][data-m=signup]');
+      await A.p.fill('input[name=email]', 'test@example.com'); await A.p.fill('input[name=password]', 'secret123');
+      await A.p.click('form button.primary');
+      // Fin de la première synchro complète (séances puis programme)
+      await A.p.waitForFunction(() => window.muscu.sync.getUser() && window.muscu.sync.getLastSync() > 0 && window.muscu.sync.pendingCount() === 0);
+      assert.equal(fake.DB.sessions.length, 1); assert.equal(fake.DB.profiles.length, 1);
+      // Modification du programme sur A
+      await S(A.p, () => { window.muscu.state.program.days[0].name = 'Haut du corps'; window.muscu.logic.programChanged(); });
+      await A.p.waitForFunction(() => window.muscu.sync.pendingCount() === 0, null, { timeout: 8000 });
+      assert.equal(fake.DB.profiles[0].program.days[0].name, 'Haut du corps');
+      // Appareil B : mauvais mot de passe puis connexion
+      const B = await newPage(browser, { supabase: true });
+      await B.ctx.route('https://fake.supabase.co/**', fake.handler);
+      await B.p.reload();
+      await B.p.click('#nav [data-v=more]');
+      await B.p.fill('input[name=email]', 'test@example.com'); await B.p.fill('input[name=password]', 'wrongpass');
+      await B.p.click('form button.primary');
+      await B.p.waitForSelector('#toast');
+      assert.match(await B.p.textContent('#toast'), /incorrect/);
+      await B.p.fill('input[name=email]', 'test@example.com'); await B.p.fill('input[name=password]', 'secret123');
+      await B.p.click('form button.primary');
+      await B.p.waitForFunction(() => window.muscu.state.sessions.length === 1 && window.muscu.state.program.days[0].name === 'Haut du corps');
+      // Séance hors-ligne sur B, envoyée au retour du réseau
+      await B.ctx.setOffline(true);
+      await S(B.p, () => { const { store, logic } = window.muscu; logic.startSession(store.state.program.days[1].id); });
+      for (const t of await B.p.locator('[data-a=toggle]').all()) await t.click();
+      await B.p.click('[data-a=finish]');
+      assert.equal(fake.DB.sessions.length, 1);
+      await B.ctx.setOffline(false);
+      await S(B.p, () => window.dispatchEvent(new Event('online')));
+      await B.p.waitForFunction(() => window.muscu.sync.pendingCount() === 0);
+      assert.equal(fake.DB.sessions.length, 2);
+      // A récupère, B supprime, A perd la séance supprimée
+      await S(A.p, () => window.muscu.sync.syncNow());
+      assert.equal(await S(A.p, () => window.muscu.state.sessions.length), 2);
+      await S(B.p, () => { const id = window.muscu.state.sessions[0].id; window.muscu.state.sessions = window.muscu.state.sessions.filter((s) => s.id !== id); window.muscu.sync.sessionDeleted(id); });
+      await B.p.waitForFunction(() => window.muscu.sync.pendingCount() === 0);
+      await S(A.p, () => window.muscu.sync.syncNow());
+      assert.equal(fake.DB.sessions.length, 1);
+      assert.equal(await S(A.p, () => window.muscu.state.sessions.length), 1);
+      // Déconnexion : données retirées de l'appareil
+      await A.p.click('#nav [data-v=more]'); await A.p.click('[data-a=logout]');
+      await A.p.waitForFunction(() => !window.muscu.sync.getUser());
+      assert.equal(await S(A.p, () => window.muscu.state.sessions.length), 0);
+      assert.deepEqual(A.p.errors, []); assert.deepEqual(B.p.errors, []);
+    });
+  } finally {
+    await browser.close();
+    server.kill();
+  }
+  console.log(failures ? `\n${failures} test(s) en échec` : '\nTous les tests de bout en bout passent ✅');
+  process.exit(failures ? 1 : 0);
+})();

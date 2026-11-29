@@ -1,4 +1,24 @@
-'use strict';
+import { MUSCLES, MAJOR_MUSCLES, VOLUME_TARGETS, estimateMinutes, fitToTime, plannedVolume, inferExercise, inferBodyweight } from './science';
+import { uid, isNum } from './util';
+import type { Exercise, Program, GenParams, Note, MuscleId, Goal, Equipment, ExType, Variation, Level, Day } from './types';
+
+/** Exercice de la base du générateur. */
+export interface ExDef {
+  name: string;
+  muscles: MuscleId[];
+  equip: Equipment;
+  type?: ExType;
+  main?: boolean;
+  trend?: boolean;
+  lvl?: number;
+  inc: number;
+  bw?: number;
+  hiRep?: boolean;
+  note?: string;
+  refs?: string[];
+}
+type Slot = string;
+type GenExercise = Exercise & { trend?: boolean; refs?: string[] };
 
 /* ============================================================
    Générateur de programmes "science-based".
@@ -19,7 +39,7 @@
 // lvl : 0 = accessible débutant, 1 = plutôt intermédiaire/avancé
 // main : mouvement de force de référence (barre)
 // trend : exercice "science-based" récent (position étirée, etc.)
-const EXDB = {
+export const EXDB: Record<Slot, ExDef[]> = {
   squat: [
     { name: 'Squat barre', muscles: ['quads', 'glutes'], equip: 'gym', main: true, inc: 2.5, note: 'Descends au moins à la parallèle, buste gainé.' },
     { name: 'Squat bulgare', muscles: ['quads', 'glutes'], equip: 'db', trend: true, inc: 2, note: 'Pied arrière surélevé, descente profonde : quadriceps et fessier très étirés.', refs: ['wolf2023'] },
@@ -110,10 +130,10 @@ const EXDB = {
   ],
 };
 
-const COMPOUND_SLOTS = new Set(['squat', 'hinge', 'hpush', 'vpush', 'hpull', 'vpull']);
-const PRIORITY_SLOT = { chest: 'chest_iso', back: 'hpull', shoulders: 'side_delt', biceps: 'biceps', triceps: 'triceps', quads: 'quads_iso', hams: 'hams_iso', glutes: 'hinge', calves: 'calves', abs: 'abs' };
+export const COMPOUND_SLOTS = new Set<Slot>(['squat', 'hinge', 'hpush', 'vpush', 'hpull', 'vpull']);
+export const PRIORITY_SLOT: Record<MuscleId, Slot> = { chest: 'chest_iso', back: 'hpull', shoulders: 'side_delt', biceps: 'biceps', triceps: 'triceps', quads: 'quads_iso', hams: 'hams_iso', glutes: 'hinge', calves: 'calves', abs: 'abs' };
 
-const TEMPLATES = {
+export const TEMPLATES: Record<string, { name: string; slots: Slot[] }> = {
   FB_A: { name: 'Full body A', slots: ['squat', 'hpush', 'vpull', 'hams_iso', 'side_delt', 'triceps'] },
   FB_B: { name: 'Full body B', slots: ['hinge', 'vpush', 'hpull', 'quads_iso', 'chest_iso', 'biceps'] },
   FB_C: { name: 'Full body C', slots: ['squat', 'hpush', 'hpull', 'hinge', 'side_delt', 'biceps', 'calves'] },
@@ -125,7 +145,7 @@ const TEMPLATES = {
   PULL: { name: 'Pull', slots: ['vpull', 'hpull', 'rear_delt', 'biceps', 'biceps'] },
   LEGS: { name: 'Jambes', slots: ['squat', 'hinge', 'quads_iso', 'hams_iso', 'calves', 'abs'] },
 };
-const SPLITS = {
+export const SPLITS: Record<number, { name: string; days: [string, number][] }> = {
   2: { name: 'Full body', days: [['FB_A', 0], ['FB_B', 0]] },
   3: { name: 'Full body', days: [['FB_A', 0], ['FB_B', 0], ['FB_C', 1]] },
   4: { name: 'Haut / Bas', days: [['U', 0], ['L', 0], ['U2', 1], ['L2', 1]] },
@@ -133,7 +153,7 @@ const SPLITS = {
   6: { name: 'Push / Pull / Jambes ×2', days: [['PUSH', 0], ['PULL', 0], ['LEGS', 0], ['PUSH', 1], ['PULL', 1], ['LEGS', 1]] },
 };
 
-const VARIATIONS = {
+export const VARIATIONS: Record<Variation, string> = {
   core: 'Mouvements principaux identiques, accessoires variés (recommandé)',
   same: 'Mêmes exercices à chaque séance (fréquence max)',
   varied: 'Exercices différents à chaque séance',
@@ -145,7 +165,7 @@ const VARIATIONS = {
  * Objectifs force : l'ordre du socle alterne → chaque mouvement principal a son jour lourd
  * (et des jours plus légers), à la manière d'une périodisation ondulante.
  */
-function fullBodyDays(nDays, variation, goal) {
+export function fullBodyDays(nDays: number, variation: Variation, goal: Goal): { t: { name: string; slots: Slot[] }; v: number }[] {
   const core = ['squat', 'hpush', 'vpull'];
   if (variation === 'same') {
     const slots = [...core, 'hinge', 'hpull', 'side_delt', 'biceps', 'triceps'];
@@ -161,30 +181,30 @@ function fullBodyDays(nDays, variation, goal) {
   });
 }
 
-const GOALS = {
+export const GOALS: Record<Goal, { label: string; short: string }> = {
   hypertrophy: { label: 'Hypertrophie (muscle)', short: 'Hypertrophie' },
   strength: { label: 'Force', short: 'Force' },
   powerbuilding: { label: 'Force + muscle', short: 'Force + muscle' },
   general: { label: 'Forme générale', short: 'Forme' },
 };
-const EQUIP = { gym: 'Salle complète', db: 'Haltères + banc + barre de traction', bw: 'Poids du corps + barre de traction' };
-const LEVELS = { beginner: 'Débutant (< 1 an)', intermediate: 'Intermédiaire (1–3 ans)', advanced: 'Avancé (3 ans +)' };
+export const EQUIP: Record<Equipment, string> = { gym: 'Salle complète', db: 'Haltères + banc + barre de traction', bw: 'Poids du corps + barre de traction' };
+export const LEVELS: Record<Level, string> = { beginner: 'Débutant (< 1 an)', intermediate: 'Intermédiaire (1–3 ans)', advanced: 'Avancé (3 ans +)' };
 
-function equipOk(exEquip, userEquip) {
+export function equipOk(exEquip: Equipment, userEquip: Equipment): boolean {
   if (userEquip === 'gym') return true;
   if (userEquip === 'db') return exEquip !== 'gym';
   return exEquip === 'bw';
 }
 
 /** Choisit un exercice pour un emplacement, en évitant les doublons dans la journée. */
-function pickExercise(slot, variant, p, usedToday, wantMain) {
+export function pickExercise(slot: Slot, variant: number, p: Pick<GenParams, 'equipment' | 'level' | 'trend' | 'seed' | 'goal'>, usedToday: Set<string>, wantMain: boolean): ExDef | null {
   let cands = (EXDB[slot] || []).filter((e) => equipOk(e.equip, p.equipment) && (p.level !== 'beginner' || !e.lvl));
   if (!cands.length) cands = (EXDB[slot] || []).filter((e) => equipOk(e.equip, p.equipment));
   if (!cands.length) return null;
   const compound = COMPOUND_SLOTS.has(slot);
   // Polyarticulaires en salle : les grands classiques à la barre d'abord (socle stable, facile à suivre).
   // Les exercices "science-based" sont surtout privilégiés sur les accessoires.
-  const score = (e) => (wantMain && e.main ? -10 : 0)
+  const score = (e: ExDef) => (wantMain && e.main ? -10 : 0)
     + (compound && e.main && p.equipment === 'gym' && (slot !== 'hinge' || p.goal === 'strength' || p.goal === 'powerbuilding') ? -3 : 0)
     + (p.trend && e.trend ? (compound ? -1 : -2) : 0);
   cands = cands.map((e, i) => ({ e, i })).sort((a, b) => score(a.e) - score(b.e) || a.i - b.i).map((x) => x.e);
@@ -195,7 +215,7 @@ function pickExercise(slot, variant, p, usedToday, wantMain) {
   return free[(variant + (p.seed || 0)) % free.length];
 }
 
-function scheme(goal, isMain, type, hiRep) {
+export function scheme(goal: Goal | string, isMain: boolean, type: ExType, hiRep?: boolean): { repMin: number; repMax: number; rest: number; rir?: number } {
   if (hiRep) return { repMin: 12, repMax: 20, rest: 75 };
   if (type === 'isolation') {
     if (goal === 'strength') return { repMin: 8, repMax: 12, rest: 90 };
@@ -212,10 +232,10 @@ function scheme(goal, isMain, type, hiRep) {
  * @param p { goal, days, duration, level, equipment, volume, priorities[], trend, seed }
  * @returns { program, notes[] }
  */
-const findDef = (name) => Object.values(EXDB).flat().find((e) => e.name === name);
+export const findDef = (name: string): ExDef | undefined => Object.values(EXDB).flat().find((e) => e.name === name);
 
 /** Note listant les exercices "position étirée" présents dans le programme. */
-function trendNote(program) {
+export function trendNote(program: Pick<Program, 'days'>): Note | null {
   const used = new Map();
   for (const d of program.days) for (const e of d.exercises) {
     const def = findDef(e.name);
@@ -227,23 +247,24 @@ function trendNote(program) {
 }
 
 /** Alternatives à un exercice : même mouvement d'abord, puis autres exercices du même muscle principal. */
-function alternativesFor(ex, p, dayExercises = []) {
+export function alternativesFor(ex: Partial<Exercise> & { name: string }, p: { equipment: Equipment }, dayExercises: { name: string }[] = []): { def: ExDef; slot: Slot; sameMove: boolean }[] {
   const taken = new Set(dayExercises.map((e) => e.name));
   const prim = ex.muscles && ex.muscles[0];
-  const out = [];
-  const seen = new Set();
-  const add = (def, slot, sameMove) => {
+  const out: { def: ExDef; slot: Slot; sameMove: boolean }[] = [];
+  const seen = new Set<string>();
+  const add = (def: ExDef, slot: Slot, sameMove: boolean) => {
     if (seen.has(def.name) || taken.has(def.name) || !equipOk(def.equip, p.equipment)) return;
     seen.add(def.name);
     out.push({ def, slot, sameMove });
   };
-  if (ex.slot && EXDB[ex.slot]) EXDB[ex.slot].forEach((d) => add(d, ex.slot, true));
+  const own = ex.slot;
+  if (own && EXDB[own]) EXDB[own].forEach((d) => add(d, own, true));
   for (const [slot, list] of Object.entries(EXDB)) list.forEach((d) => { if (d.muscles[0] === prim) add(d, slot, slot === ex.slot); });
   return out;
 }
 
 /** Remplace un exercice généré par un autre (de la base ou saisi librement), en gardant séries et superset. */
-function swapExercise(ex, p, def, slot) {
+export function swapExercise(ex: Exercise, p: { goal: Goal | string }, def: ExDef | null | undefined, slot: Slot): Exercise {
   const custom = !def;
   const name = custom ? slot : def.name;
   const inf = custom ? inferExercise(name) : null;
@@ -259,21 +280,21 @@ function swapExercise(ex, p, def, slot) {
     note: custom ? '' : (def.note || ''), bw: bwf > 0, bwFactor: bwf || 1, slot: custom ? ex.slot : slot, autoMuscles: custom };
 }
 
-function generateProgram(p) {
+export function generateProgram(p: GenParams): { program: Program; notes: Note[] } {
   const split = SPLITS[Math.min(6, Math.max(2, p.days))];
   const T = VOLUME_TARGETS[p.volume] || VOLUME_TARGETS.optimal;
   const baseSets = p.volume === 'efficient' ? 2 : p.volume === 'high' ? 4 : 3;
   const settingsLike = { goal: p.goal === 'strength' ? 'strength' : 'hypertrophy', volumeTarget: p.volume };
-  const letterCount = {};
+  const letterCount: Record<string, number> = {};
 
   const variation = p.variation || 'core';
   let dayDefs = split.days.map(([tpl, v]) => ({ t: TEMPLATES[tpl], v }));
   if (p.days <= 3 && variation !== 'varied') dayDefs = fullBodyDays(p.days, variation, p.goal);
   const days = dayDefs.map(({ t, v: variant }) => {
     letterCount[t.name] = (letterCount[t.name] || 0) + 1;
-    const used = new Set();
-    const slotSeen = {};
-    const exercises = [];
+    const used = new Set<string>();
+    const slotSeen: Record<string, number> = {};
+    const exercises: GenExercise[] = [];
     t.slots.forEach((slot, k) => {
       slotSeen[slot] = (slotSeen[slot] || 0) + 1;
       const wantMain = (p.goal === 'strength' || p.goal === 'powerbuilding') && k === 0 && COMPOUND_SLOTS.has(slot);
@@ -341,7 +362,7 @@ function generateProgram(p) {
 
   // Supersets alternés sur les bras (et jambes si séance courte) pour gagner du temps
   for (const d of days) {
-    const pairUp = (a, b, rest) => {
+    const pairUp = (a: Slot, b: Slot, rest: number) => {
       const ia = d.exercises.findIndex((e) => e.slot === a);
       const ib = d.exercises.findIndex((e) => e.slot === b);
       if (ia < 0 || ib < 0) return;

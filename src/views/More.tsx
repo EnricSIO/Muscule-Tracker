@@ -1,0 +1,207 @@
+/* Plus : compte, réglages du moteur, échec & calibration, matériel, sauvegarde. */
+import { VOLUME_TARGETS } from '../engine/science';
+import type { Settings } from '../engine/types';
+import { exportData, importData, platesLabel, programChanged, resetAll, resetCalibration, rirBiasInfo, startDeload, stopDeload } from '../state/logic';
+import { DEFAULT_SETTINGS, go, refresh, science, state, toast, ui } from '../state/store';
+import { fmt, num, refShort } from '../state/format';
+import * as Sync from '../sync/sync';
+import { Chips, Field, numTxt } from '../ui/common';
+
+function setOpt<K extends keyof Settings>(k: K, v: Settings[K]) { state.settings[k] = v; programChanged(); refresh(); }
+
+function NumSetting({ k, label }: { k: 'daysPerWeek' | 'rest' | 'deloadAfter' | 'deloadPct' | 'barWeight' | 'bodyWeight'; label: string }) {
+  const v = state.settings[k];
+  return (
+    <label className="field"><span>{label}</span>
+      <Field inputMode="decimal" data-s={k} value={numTxt(v as number | null, k === 'bodyWeight')}
+        onValue={(raw) => {
+          if (k === 'bodyWeight') state.settings.bodyWeight = raw.trim() === '' ? null : Math.max(0, num(raw, 0)) || null;
+          else state.settings[k] = Math.max(k === 'daysPerWeek' ? 1 : 0, num(raw, DEFAULT_SETTINGS[k] as number));
+          programChanged();
+        }} onDone={() => refresh()} /></label>
+  );
+}
+
+function FailureSettings() {
+  const st = state.settings;
+  const info = rirBiasInfo();
+  const biasTxt = !info.n ? 'Pas encore de mesure.'
+    : info.n < 2 ? '1 mesure : il en faut au moins 2 avant de corriger.'
+      : Math.abs(info.bias) < 0.5 ? `Tes estimations sont justes (${info.n} mesures) : aucune correction.`
+        : `Tu ${info.bias > 0 ? 'sous-estimes' : 'surestimes'} tes reps en réserve d'environ ${fmt(Math.abs(info.bias))} rep (${info.n} mesures) : l'app corrige automatiquement tes RIR.`;
+  const help = {
+    off: 'Toutes les séries s\'arrêtent à ton RIR cible.',
+    isolation: 'Bon compromis : l\'échec apporte un léger plus pour le muscle, et sur l\'isolation il coûte peu en fatigue et en risque.',
+    all: 'Possible, mais sur les gros mouvements lourds (squat, soulevé de terre), l\'échec fatigue beaucoup pour aucun gain de force supplémentaire.',
+  }[st.failureMode || 'off'];
+  return (
+    <>
+      <div className="lbl" style={{ marginTop: 12 }}>Dernière série à l'échec</div>
+      <Chips value={st.failureMode} onPick={(v) => setOpt('failureMode', v)} options={[['off', 'Jamais'], ['isolation', 'Isolation seulement'], ['all', 'Tous les exercices']]} />
+      <p className="muted small">{help} La série à l'échec est comptée comme volontaire : elle ne fait pas baisser tes charges. 📚 {refShort('robinson2024')} · {refShort('refalo2023')}</p>
+      <div className="lbl" style={{ marginTop: 12 }}>Calibration du RIR</div>
+      <p className="small" style={{ margin: 0 }}>{biasTxt}</p>
+      <p className="muted small">Tout le monde se trompe un peu sur son RIR, surtout loin de l'échec. En estimant ton RIR puis en continuant jusqu'à l'échec, l'app mesure ton écart et corrige ses calculs. 📚 {refShort('halperin2022')}</p>
+      <label className="row check-row" style={{ marginTop: 4 }}><input type="checkbox" checked={st.autoCalib} onChange={(e) => setOpt('autoCalib', e.target.checked)} /> Calibration automatique toutes les ~2 semaines (sur un exercice d'isolation)</label>
+      {info.n > 0 && <button className="link small" onClick={resetCalibration}>Réinitialiser la calibration</button>}
+    </>
+  );
+}
+
+const AUTH_ERRORS: Record<string, string> = {
+  'Invalid login credentials': 'Email ou mot de passe incorrect.',
+  'Email not confirmed': 'Confirme d\'abord ton email (regarde dans ta boîte mail).',
+  'User already registered': 'Un compte existe déjà avec cet email.',
+};
+const authMsg = (e: unknown) => { const m = (e as { message?: string })?.message || ''; return AUTH_ERRORS[m] || m || 'Erreur, réessaie.'; };
+
+function Account() {
+  const user = Sync.getUser();
+  if (!Sync.enabled) {
+    return <><h3>Compte</h3><div className="card"><p className="muted small" style={{ margin: 0 }}>Base de données non configurée : les données restent sur cet appareil. (Voir le README pour brancher Supabase.)</p></div></>;
+  }
+  const submit = async (ev: React.FormEvent<HTMLFormElement>) => {
+    ev.preventDefault();
+    const form = ev.currentTarget;
+    const kind = form.dataset.form;
+    const email = (form.elements.namedItem('email') as HTMLInputElement | null)?.value.trim() || '';
+    const password = (form.elements.namedItem('password') as HTMLInputElement | null)?.value || '';
+    if (!navigator.onLine) { toast('Pas de connexion internet'); return; }
+    ui.authBusy = true; refresh();
+    try {
+      if (kind === 'login') { await Sync.signIn(email, password); toast('Connecté ✅'); }
+      else if (kind === 'signup') {
+        const needConfirm = await Sync.signUp(email, password);
+        if (needConfirm) { ui.authMode = 'login'; toast('📧 Clique sur le lien reçu par email, puis connecte-toi.'); } else toast('Compte créé ✅');
+      } else if (kind === 'reset') { await Sync.resetPassword(email); ui.authMode = 'login'; toast('📧 Email envoyé'); }
+      else if (kind === 'newpass') { await Sync.updatePassword(password); ui.recovery = false; toast('Mot de passe modifié ✅'); }
+    } catch (e) { toast(authMsg(e)); }
+    ui.authBusy = false;
+    refresh();
+  };
+  if (ui.recovery && user) {
+    return (
+      <><h3>Nouveau mot de passe</h3>
+        <form className="card auth" data-form="newpass" onSubmit={submit}>
+          <label className="field"><span>Nouveau mot de passe</span><input type="password" name="password" autoComplete="new-password" minLength={6} required /></label>
+          <button className="btn primary big" disabled={ui.authBusy}>Enregistrer</button></form></>
+    );
+  }
+  if (user) {
+    const ls = Sync.getLastSync();
+    const last = ls ? new Date(ls).toLocaleString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : 'jamais';
+    const err = Sync.getLastError();
+    return (
+      <><h3>Compte</h3><div className="card">
+        <div><b>{user.email}</b></div>
+        <div className="small" data-sync-status style={{ marginTop: 4 }}>{Sync.statusLabel()}</div>
+        <div className="muted small">Dernière synchro : {last}</div>
+        {err && <div className="small" style={{ color: 'var(--bad)', marginTop: 4 }}>{err}</div>}
+        <div className="row gap" style={{ marginTop: 10 }}>
+          <button className="btn sm" onClick={() => Sync.syncNow().then(() => { refresh(); const e = Sync.getLastError(); toast(e ? `⚠️ ${e}` : 'Synchronisé ☁️'); })}>🔄 Synchroniser</button>
+          <button className="btn sm ghost danger" data-a="logout" onClick={() => {
+            const n = Sync.pendingCount();
+            const msg = n ? `⚠️ ${n} changement(s) pas encore envoyé(s) seront perdus. Se déconnecter quand même ?`
+              : 'Se déconnecter ? Tes données restent dans la base et seront retirées de cet appareil.';
+            if (confirm(msg)) Sync.signOut().then(() => toast('Déconnecté'));
+          }}>Se déconnecter</button></div></div></>
+    );
+  }
+  const signup = ui.authMode === 'signup';
+  const reset = ui.authMode === 'reset';
+  return (
+    <><h3>Compte</h3>
+      <form className="card auth" data-form={ui.authMode} onSubmit={submit} key={ui.authMode}>
+        <p className="muted small" style={{ marginTop: 0 }}>{reset ? 'On t\'envoie un lien par email pour choisir un nouveau mot de passe.'
+          : 'Connecte-toi pour sauvegarder tes séances dans la base de données et les retrouver sur tous tes appareils.'}</p>
+        <label className="field"><span>Email</span><input type="email" name="email" autoComplete="email" inputMode="email" required /></label>
+        {!reset && <label className="field" style={{ marginTop: 8 }}><span>Mot de passe{signup ? ' (6 caractères min.)' : ''}</span>
+          <input type="password" name="password" autoComplete={signup ? 'new-password' : 'current-password'} minLength={6} required /></label>}
+        <button className="btn primary big" disabled={ui.authBusy}>{ui.authBusy ? '…' : reset ? 'Envoyer le lien' : signup ? 'Créer mon compte' : 'Se connecter'}</button>
+        <div className="row between" style={{ marginTop: 6 }}>
+          <button type="button" className="link" data-a="auth-mode" data-m={signup ? 'login' : 'signup'} onClick={() => { ui.authMode = signup ? 'login' : 'signup'; refresh(); }}>{signup ? 'J\'ai déjà un compte' : 'Créer un compte'}</button>
+          {reset
+            ? <button type="button" className="link" onClick={() => { ui.authMode = 'login'; refresh(); }}>Retour</button>
+            : <button type="button" className="link" onClick={() => { ui.authMode = 'reset'; refresh(); }}>Mot de passe oublié ?</button>}
+        </div>
+      </form></>
+  );
+}
+
+const VOLUME_HELP = {
+  efficient: 'Meilleur rapport gains / temps / fatigue : chaque série compte beaucoup, idéal si tu as peu de temps ou récupères mal.',
+  optimal: 'Plus de croissance au total : les gains continuent d\'augmenter jusqu\'à ~20 séries, de moins en moins vite.',
+  high: 'Pour pratiquants avancés qui récupèrent bien. Surveille la fatigue (l\'app proposera des décharges).',
+};
+
+export function More() {
+  const st = state.settings;
+  const calcW = num(ui.calcWeight, 0);
+  const dl = st.deload;
+  const user = Sync.getUser();
+  return (
+    <>
+      <h1>Plus</h1>
+      <Account />
+      <h3>Recommandations</h3>
+      <div className="card">
+        <div className="lbl">Moteur de progression</div>
+        <Chips value={st.engine} onPick={(v) => setOpt('engine', v)} options={[['science', '🧪 Science-based'], ['classic', 'Classique']]} />
+        <p className="muted small">{science()
+          ? 'Charges calculées à partir de ton RIR et de ton 1RM estimé, ajustement pendant la séance, analyse du volume par muscle, détection de la fatigue et des plateaux.'
+          : 'Double progression simple : +1 rep par séance, puis + incrément fixe, deload après plusieurs échecs.'}
+          {' '}<button className="link small" data-v="science" onClick={() => go('science')}>Comment ça marche ?</button></p>
+        {science() && <>
+          <div className="lbl" style={{ marginTop: 10 }}>Objectif</div>
+          <Chips value={st.goal} onPick={(v) => setOpt('goal', v)} options={[['hypertrophy', '💪 Muscle (hypertrophie)'], ['strength', '🏋️ Force']]} />
+        </>}
+        <div className="ex-grid" style={{ gridTemplateColumns: '1fr 1fr', marginTop: 12 }}>
+          <NumSetting k="daysPerWeek" label="Séances / semaine" />
+          {science() ? <span /> : <NumSetting k="rest" label="Repos par défaut (s)" />}
+          {!science() && <NumSetting k="deloadAfter" label="Deload après N échecs" />}
+          {!science() && <NumSetting k="deloadPct" label="Deload (%)" />}
+        </div>
+        {science() && <>
+          <div className="lbl" style={{ marginTop: 12 }}>Cible de volume (séries dures / muscle / semaine)</div>
+          <Chips value={st.volumeTarget || 'optimal'} onPick={(v) => setOpt('volumeTarget', v)}
+            options={(Object.entries(VOLUME_TARGETS) as [Settings['volumeTarget'], { label: string; range: string }][]).map(([k, v]) => [k, `${v.label} · ${v.range}`])} />
+          <p className="muted small">{VOLUME_HELP[st.volumeTarget || 'optimal']}</p>
+          <FailureSettings />
+        </>}
+        <div className="ex-grid" style={{ gridTemplateColumns: '1fr 1fr', marginTop: 8 }}>
+          <NumSetting k="bodyWeight" label="Poids de corps (kg)" />
+          <span className="muted small" style={{ alignSelf: 'end' }}>Pour les exercices lestés (tractions, dips, pompes).</span></div>
+        <label className="row check-row"><input type="checkbox" checked={st.logRir} onChange={(e) => setOpt('logRir', e.target.checked)} /> Noter le RIR à chaque série{science() ? ' (recommandé)' : ''}</label>
+        {science() && <div style={{ marginTop: 12 }}>{dl && dl.left > 0
+          ? <><span className="small">🧘 Décharge en cours ({dl.left} séance{dl.left > 1 ? 's' : ''})</span> <button className="link small" onClick={stopDeload}>Arrêter</button></>
+          : <button className="btn sm" onClick={startDeload}>🧘 Lancer une décharge maintenant</button>}</div>}
+      </div>
+      <h3>Calculateur de disques</h3>
+      <div className="card">
+        <label className="field"><span>Charge totale (kg)</span>
+          <input id="calc" inputMode="decimal" placeholder="ex : 82,5" value={ui.calcWeight} onChange={(e) => { ui.calcWeight = e.target.value; refresh(); }} /></label>
+        <p id="calc-out" style={{ margin: '10px 0 0', fontWeight: 600 }}>{calcW ? platesLabel(calcW) : <span className="muted">Barre de {fmt(st.barWeight)} kg</span>}</p>
+      </div>
+      <h3>Matériel & minuteur</h3>
+      <div className="card">
+        <div className="ex-grid" style={{ gridTemplateColumns: '1fr 1fr', margin: 0 }}><NumSetting k="barWeight" label="Barre (kg)" /></div>
+        <label className="field" style={{ marginTop: 8 }}><span>Disques disponibles (kg, séparés par des espaces)</span>
+          <Field style={{ textAlign: 'left' }} value={st.plates.map(fmt).join(' ')}
+            onValue={(raw) => { st.plates = raw.split(/[\s;]+/).map((x) => num(x, 0)).filter((x) => x > 0); programChanged(); }} /></label>
+        <label className="row check-row"><input type="checkbox" checked={st.sound} onChange={(e) => setOpt('sound', e.target.checked)} /> Son à la fin du repos</label>
+      </div>
+      <h3>Sauvegarde</h3>
+      <div className="card">
+        <p className="muted small" style={{ marginTop: 0 }}>{user
+          ? 'Tes données sont sauvegardées dans la base en ligne. Tu peux aussi exporter un fichier JSON (copie de sécurité, ou pour les analyser ailleurs).'
+          : 'Sans compte, tes données restent uniquement sur cet appareil (dans le navigateur). Exporte régulièrement un fichier de sauvegarde.'}</p>
+        <div className="row gap">
+          <button className="btn sm" onClick={exportData}>⬇️ Exporter</button>
+          <label className="btn sm" style={{ display: 'inline-block' }}>⬆️ Importer<input type="file" accept="application/json,.json" hidden onChange={(e) => importData(e.target.files?.[0])} /></label>
+          {!user && <button className="btn sm ghost danger" onClick={resetAll}>Tout effacer</button>}
+        </div>
+      </div>
+      <p className="muted small" style={{ textAlign: 'center' }}>Astuce : ajoute l'app à ton écran d'accueil (Partager → « Sur l'écran d'accueil ») pour l'utiliser comme une vraie app, même hors-ligne.</p>
+    </>
+  );
+}

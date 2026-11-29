@@ -1,0 +1,33 @@
+/* Racine de l'interface : choisit l'écran selon ui.view. */
+import { refreshRirBias } from './state/logic';
+import { ui, useStore } from './state/store';
+import { unlockAudio } from './state/timer';
+import { Nav, TimerBar, Toast } from './ui/Shell';
+import { Today } from './views/Today';
+import { Summary } from './views/Summary';
+import { ProgramView } from './views/Program';
+import { Generate, Programs } from './views/Programs';
+import { History } from './views/History';
+import { Stats } from './views/Stats';
+import { More } from './views/More';
+import { Science } from './views/Science';
+
+const VIEWS = {
+  today: Today, summary: Summary, program: ProgramView, programs: Programs, generate: Generate,
+  history: History, stats: Stats, more: More, science: Science,
+} as const;
+
+export function App() {
+  useStore(); // se redessine à chaque changement d'état
+  refreshRirBias();
+  const View = VIEWS[ui.view] || Today;
+  return (
+    // Le premier toucher prépare l'audio (iOS) pour le signal de fin de repos
+    <div onPointerDown={unlockAudio}>
+      <main id="app" className="app"><View /></main>
+      <TimerBar />
+      <Nav />
+      <Toast />
+    </div>
+  );
+}

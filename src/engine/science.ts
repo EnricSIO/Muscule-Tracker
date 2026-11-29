@@ -1,4 +1,5 @@
-'use strict';
+import type { Exercise, Settings, Target, HistItem, SetLog, Program, MuscleId, Note, ExType, Trend, VolumeTarget } from './types';
+import { isNum } from './util';
 
 /* ============================================================
    Moteur de recommandation "science-based".
@@ -17,14 +18,15 @@
    7. Décharge quand la performance baisse — consensus Bell 2023.
    ============================================================ */
 
-const MUSCLES = {
+export const MUSCLES: Record<MuscleId, string> = {
   chest: 'Pectoraux', back: 'Dos', shoulders: 'Épaules', biceps: 'Biceps', triceps: 'Triceps',
   quads: 'Quadriceps', hams: 'Ischios', glutes: 'Fessiers', calves: 'Mollets', abs: 'Abdos',
 };
-const MAJOR_MUSCLES = ['chest', 'back', 'shoulders', 'quads', 'hams', 'glutes', 'biceps', 'triceps'];
+export const zeroMuscles = (): Record<MuscleId, number> => ({ chest: 0, back: 0, shoulders: 0, biceps: 0, triceps: 0, quads: 0, hams: 0, glutes: 0, calves: 0, abs: 0 });
+export const MAJOR_MUSCLES: MuscleId[] = ['chest', 'back', 'shoulders', 'quads', 'hams', 'glutes', 'biceps', 'triceps'];
 
 // [motif, muscle principal, muscles secondaires, type] — l'ordre compte (le plus spécifique d'abord)
-const EXERCISE_LIBRARY = [
+export const EXERCISE_LIBRARY: [RegExp, MuscleId, MuscleId[], ExType][] = [
   [/leg ?curl|curl (allong|assis|ischio)|ischio/i, 'hams', [], 'isolation'],
   [/leg ?ext|extension (des )?(jambes|quadri)/i, 'quads', [], 'isolation'],
   [/roumain|jambes tendues|rdl|good ?morning/i, 'hams', ['glutes', 'back'], 'compound'],
@@ -45,21 +47,21 @@ const EXERCISE_LIBRARY = [
 ];
 
 /** Exercices au poids du corps (lestables) : part du poids du corps déplacée. */
-function inferBodyweight(name) {
+export function inferBodyweight(name: string | undefined): number {
   const n = name || '';
   if (/traction|pull.?up|chin|dips|muscle.?up/i.test(n)) return 1;
   if (/pompe|push.?up/i.test(n)) return 0.65;
   return 0;
 }
 
-function inferExercise(name) {
+export function inferExercise(name: string | undefined): { muscles: MuscleId[]; type: ExType } | null {
   for (const [re, primary, secondary, type] of EXERCISE_LIBRARY) {
     if (re.test(name || '')) return { muscles: [primary, ...secondary], type };
   }
   return null;
 }
 
-const REFS = {
+export const REFS: Record<string, string> = {
   zourdos2016: 'Zourdos et al. (2016). Échelle d\'effort basée sur les répétitions en réserve (RIR). J Strength Cond Res.',
   helms2016: 'Helms et al. (2016). Application de l\'échelle RIR à la programmation de l\'entraînement. Strength Cond J.',
   refalo2023: 'Refalo et al. (2023). Proximité de l\'échec et hypertrophie : revue systématique et méta-analyse. Sports Med.',
@@ -90,31 +92,32 @@ const REFS = {
 
 /* ---------- Petits utilitaires ---------- */
 
-const sci = {
-  round(x, step) { const s = step > 0 ? step : 2.5; return Math.round(x / s) * s; },
-  mean(a) { return a.length ? a.reduce((x, y) => x + y, 0) / a.length : 0; },
-  clamp(x, lo, hi) { return Math.min(hi, Math.max(lo, x)); },
-  fmt(n) { return (Math.round(n * 100) / 100).toLocaleString('fr-FR', { maximumFractionDigits: 2 }); },
-  e1rm(w, reps, rir) { return w > 0 && reps > 0 ? w * (1 + (reps + (rir || 0)) / 30) : 0; },
-  loadFor(e1, reps, rir) { return e1 / (1 + (reps + rir) / 30); },
+export const sci = {
+  round(x: number, step: number) { const s = step > 0 ? step : 2.5; return Math.round(x / s) * s; },
+  mean(a: number[]) { return a.length ? a.reduce((x, y) => x + y, 0) / a.length : 0; },
+  clamp(x: number, lo: number, hi: number) { return Math.min(hi, Math.max(lo, x)); },
+  fmt(n: number) { return (Math.round(n * 100) / 100).toLocaleString('fr-FR', { maximumFractionDigits: 2 }); },
+  e1rm(w: number, reps: number, rir?: number) { return w > 0 && reps > 0 ? w * (1 + (reps + (rir || 0)) / 30) : 0; },
+  loadFor(e1: number, reps: number, rir: number) { return e1 / (1 + (reps + rir) / 30); },
 };
 
-function exerciseType(ex) {
+type ExLike = Partial<Exercise>;
+export function exerciseType(ex: ExLike): ExType {
   return ex.type || inferExercise(ex.name)?.type || 'compound';
 }
-function exerciseMuscles(ex) {
+export function exerciseMuscles(ex: ExLike): MuscleId[] {
   if (Array.isArray(ex.muscles) && ex.muscles.length) return ex.muscles;
   return inferExercise(ex.name)?.muscles || [];
 }
 /** RIR cible : 2 sur les polyarticulaires (3 en objectif force), 1 sur l'isolation. */
-function targetRir(ex, settings) {
-  if (Number.isFinite(ex.rir)) return ex.rir;
+export function targetRir(ex: ExLike, settings: Pick<Settings, 'goal'> | { goal?: string }): number {
+  if (isNum(ex.rir)) return ex.rir;
   const compound = exerciseType(ex) === 'compound';
   if (!compound) return 1;
   return settings.goal === 'strength' ? 3 : 2;
 }
 /** Repos conseillé si non précisé. */
-function defaultRest(ex) {
+export function defaultRest(ex: ExLike): number {
   return exerciseType(ex) === 'compound' ? 150 : 90;
 }
 /**
@@ -122,21 +125,21 @@ function defaultRest(ex) {
  * Dans un superset, c'est le repos avant l'exercice suivant du superset :
  * 0 = enchaîner, sinon superset "alterné" (A → repos → B → repos → A…).
  */
-function restAfter(ex, fallback) {
-  if (Number.isFinite(ex.rest)) return ex.rest;
+export function restAfter(ex: Partial<Exercise>, fallback?: number): number {
+  if (isNum(ex.rest)) return ex.rest;
   if (ex.superset) return 0;
   return fallback ?? defaultRest(ex);
 }
-const SET_SECONDS = 40; // durée moyenne d'une série
+export const SET_SECONDS = 40; // durée moyenne d'une série
 /** Indices des exercices regroupés en supersets : [[0], [1, 2], [3]…] */
-function supersetGroups(exs) {
-  const groups = [];
-  let cur = [];
+export function supersetGroups(exs: Partial<Exercise>[]): number[][] {
+  const groups: number[][] = [];
+  let cur: number[] = [];
   exs.forEach((ex, i) => { cur.push(i); if (!(ex.superset && i < exs.length - 1)) { groups.push(cur); cur = []; } });
   return groups;
 }
 /** Repos effectif entre deux séries du MÊME exercice (en tenant compte des supersets). */
-function effectiveRests(exs, fallback) {
+export function effectiveRests(exs: Partial<Exercise>[], fallback?: number): number[] {
   const out = exs.map(() => 0);
   for (const g of supersetGroups(exs)) {
     const cycle = g.reduce((t, i) => t + restAfter(exs[i], fallback) + SET_SECONDS, 0) - SET_SECONDS;
@@ -145,7 +148,7 @@ function effectiveRests(exs, fallback) {
   return out;
 }
 /** Durée estimée d'une séance en minutes (échauffement compris). setsOf(ex, i) permet de simuler moins de séries. */
-function estimateMinutes(exs, fallback, setsOf = (ex) => ex.sets || 0) {
+export function estimateMinutes(exs: Partial<Exercise>[], fallback?: number, setsOf: (ex: Partial<Exercise>, i: number) => number = (ex) => ex.sets || 0): number {
   let secs = 300; // échauffement général
   for (const g of supersetGroups(exs)) {
     for (const i of g) {
@@ -160,19 +163,19 @@ function estimateMinutes(exs, fallback, setsOf = (ex) => ex.sets || 0) {
  * Biais personnel de RIR (mesuré par calibration) : + = la personne sous-estime ses reps en réserve.
  * Les RIR notés sont corrigés de ce biais. Une série à l'échec vaut toujours 0.
  */
-let RIR_BIAS = 0;
-function setRirBias(b) { RIR_BIAS = Number.isFinite(b) ? b : 0; }
-const setRir = (s, q) => {
+export let RIR_BIAS = 0;
+export function setRirBias(b: number): void { RIR_BIAS = isNum(b) ? b : 0; }
+export const setRir = (s: SetLog, q: number): number => {
   if (s.fail) return 0;
-  return Number.isFinite(s.rir) ? Math.max(0, s.rir + RIR_BIAS) : q;
+  return isNum(s.rir) ? Math.max(0, s.rir + RIR_BIAS) : q;
 };
 
 /**
  * Calibration : sur une série poussée à l'échec, la personne estime son RIR en arrivant à `at` reps.
  * RIR réel = reps totales − at. Biais = réel − estimé (médiane, rétrécie vers 0 tant qu'il y a peu de mesures).
  */
-function computeRirBias(samples) {
-  const vals = samples.filter((x) => Number.isFinite(x.est) && Number.isFinite(x.at) && x.reps >= x.at).map((x) => (x.reps - x.at) - x.est);
+export function computeRirBias(samples: SetLog[]): { bias: number; raw: number; n: number } {
+  const vals = samples.flatMap((x) => (isNum(x.est) && isNum(x.at) && x.reps >= x.at ? [(x.reps - x.at) - x.est] : []));
   if (!vals.length) return { bias: 0, raw: 0, n: 0 };
   vals.sort((a, b) => a - b);
   const mid = Math.floor(vals.length / 2);
@@ -180,16 +183,16 @@ function computeRirBias(samples) {
   const shrunk = med * (vals.length / (vals.length + 2));
   return { bias: vals.length >= 2 ? Math.round(sci.clamp(shrunk, -2, 3) * 2) / 2 : 0, raw: med, n: vals.length };
 }
-const workSets = (entry) => {
+export const workSets = (entry: { sets: SetLog[] }) => {
   const w = Math.max(...entry.sets.map((s) => s.weight));
   return { w, sets: entry.sets.filter((s) => s.weight === w) };
 };
 /** 1RM estimé d'une séance, en tenant compte des reps en réserve. */
-function entryE1(entry, q) {
+export function entryE1(entry: { sets: SetLog[] }, q: number): number {
   return Math.max(0, ...entry.sets.map((s) => sci.e1rm(s.weight, s.reps, setRir(s, q))));
 }
 /** 1RM lissé sur les 3 dernières séances (pondération 60/25/15) pour limiter le bruit d'un jour. */
-function smoothedE1(hist, q) {
+export function smoothedE1(hist: HistItem[], q: number): number {
   const vals = hist.slice(0, 3).map((h) => entryE1(h.entry, q)).filter((v) => v > 0);
   if (!vals.length) return 0;
   const wts = [0.6, 0.25, 0.15];
@@ -207,7 +210,7 @@ function smoothedE1(hist, q) {
  * @returns { weight, reps[], rir, kind, msg, why, refs[] }
  */
 /** Ajoute un poids fixe (poids du corps) à toutes les charges d'un historique. */
-function withOffset(hist, off) {
+export function withOffset(hist: HistItem[], off: number): HistItem[] {
   if (!off) return hist;
   return hist.map((h) => ({ ...h, entry: { ...h.entry, sets: h.entry.sets.map((s) => ({ ...s, weight: s.weight + off })) } }));
 }
@@ -216,19 +219,19 @@ function withOffset(hist, off) {
  * Pour les exercices lestés, `off` = poids du corps × part déplacée : tous les calculs
  * se font sur la charge totale (poids du corps + lest), puis on renvoie le lest.
  */
-function scienceTarget(ex, hist, settings, off = 0) {
+export function scienceTarget(ex: Exercise, hist: HistItem[], settings: Pick<Settings, 'goal'>, off = 0): Target {
   const t = scienceCore(ex, withOffset(hist, off), settings, off);
   return { ...t, weight: Math.max(0, Math.round((t.weight - off) * 100) / 100) };
 }
 
-function scienceCore(ex, hist, settings, off) {
+export function scienceCore(ex: Exercise, hist: HistItem[], settings: Pick<Settings, 'goal'>, off: number): Target {
   const n = Math.max(1, ex.sets | 0);
   const q = targetRir(ex, settings);
   const step = ex.increment > 0 ? ex.increment : 0;
-  const R = (x) => Math.max(off, off + sci.round(x - off, step || 2.5));
-  const kg = (x) => (off ? `${sci.fmt(Math.max(0, x - off))} kg de lest` : `${sci.fmt(x)} kg`);
+  const R = (x: number) => Math.max(off, off + sci.round(x - off, step || 2.5));
+  const kg = (x: number) => (off ? `${sci.fmt(Math.max(0, x - off))} kg de lest` : `${sci.fmt(x)} kg`);
   const rmNote = off ? ', poids du corps compris' : '';
-  const fill = (r) => Array(n).fill(r);
+  const fill = (r: number): number[] => Array(n).fill(r);
   const base = { rir: q };
 
   if (!hist.length) {
@@ -243,7 +246,7 @@ function scienceCore(ex, hist, settings, off) {
   const reps = work.map((s) => s.reps);
   // Une série volontairement poussée à l'échec ne compte pas comme "trop dure" : on l'exclut de la moyenne d'effort
   const effort = work.filter((s) => !s.fail);
-  const reported = effort.some((s) => Number.isFinite(s.rir));
+  const reported = effort.some((s) => isNum(s.rir));
   const avgRir = effort.length ? sci.mean(effort.map((s) => setRir(s, q))) : q;
   const allTop = work.length >= n && work.every((s) => s.reps >= ex.repMax);
   const failed = work.length < n || work.some((s) => s.reps < ex.repMin);
@@ -312,7 +315,7 @@ function scienceCore(ex, hist, settings, off) {
     for (const h of hist) {
       const ws = workSets(h.entry);
       if (ws.w !== w) break;
-      const f = ws.sets.length < n || ws.sets.some((s) => s.reps < ex.repMin) || (ws.sets.some((s) => !s.fail && Number.isFinite(s.rir)) && sci.mean(ws.sets.filter((s) => !s.fail).map((s) => setRir(s, q))) < q - 1);
+      const f = ws.sets.length < n || ws.sets.some((s) => s.reps < ex.repMin) || (ws.sets.some((s) => !s.fail && isNum(s.rir)) && sci.mean(ws.sets.filter((s) => !s.fail).map((s) => setRir(s, q))) < q - 1);
       if (!f) break;
       struggles++;
     }
@@ -343,14 +346,14 @@ function scienceCore(ex, hist, settings, off) {
 }
 
 /** Ajustement en direct après une série : renvoie une suggestion de charge pour les séries suivantes, ou null. */
-function liveAdjust(ex, set, targetReps, settings, off = 0) {
-  if (!ex || set.fail || !Number.isFinite(set.rir) || !(ex.increment > 0)) return null;
+export function liveAdjust(ex: Exercise | null | undefined, set: SetLog & { rir?: number | null }, targetReps: number, settings: Pick<Settings, 'goal'>, off = 0): { weight: number; msg: string } | null {
+  if (!ex || set.fail || !isNum(set.rir) || !(ex.increment > 0)) return null;
   const W = set.weight + off;
   if (!(W > 0)) return null;
   const q = targetRir(ex, settings);
   const step = ex.increment;
-  const R = (x) => Math.max(off, off + sci.round(x - off, step));
-  const kg = (x) => (off ? `${sci.fmt(x - off)} kg de lest` : `${sci.fmt(x)} kg`);
+  const R = (x: number) => Math.max(off, off + sci.round(x - off, step));
+  const kg = (x: number) => (off ? `${sci.fmt(x - off)} kg de lest` : `${sci.fmt(x)} kg`);
   const e1 = sci.e1rm(W, set.reps, setRir(set, q));
   const fit = R(sci.loadFor(e1, targetReps, q));
   if (set.rir >= q + 2 && set.reps >= targetReps) {
@@ -367,26 +370,26 @@ function liveAdjust(ex, set, targetReps, settings, off = 0) {
 /* ---------- Analyse du volume et du programme ---------- */
 
 /** Séries hebdomadaires par muscle (principal = 1, secondaire = 0,5). Séries "dures" seulement (RIR ≤ 4 ou non noté). */
-function volumeByMuscle(entries, exLookup) {
-  const out = Object.fromEntries(Object.keys(MUSCLES).map((k) => [k, 0]));
+export function volumeByMuscle(entries: { name: string; exId?: string; sets: SetLog[] }[], exLookup: (e: { name: string; exId?: string }) => ExLike | null | undefined): Record<MuscleId, number> {
+  const out = zeroMuscles();
   for (const e of entries) {
     const ex = exLookup(e);
     const muscles = ex ? exerciseMuscles(ex) : (inferExercise(e.name)?.muscles || []);
-    const hard = e.sets.filter((s) => !Number.isFinite(s.rir) || s.rir <= 4).length;
+    const hard = e.sets.filter((s) => !isNum(s.rir) || s.rir <= 4).length;
     muscles.forEach((m, i) => { if (m in out) out[m] += hard * (i === 0 ? 1 : 0.5); });
   }
   return out;
 }
 
 /** Volume et fréquence prévus par le programme, ramenés à une semaine. */
-function plannedVolume(program, daysPerWeek) {
+export function plannedVolume(program: Pick<Program, 'days'>, daysPerWeek: number): { vol: Record<MuscleId, number>; freq: Record<MuscleId, number> } {
   const days = program.days.filter((d) => d.exercises.length);
-  const vol = Object.fromEntries(Object.keys(MUSCLES).map((k) => [k, 0]));
-  const freq = Object.fromEntries(Object.keys(MUSCLES).map((k) => [k, 0]));
+  const vol = zeroMuscles();
+  const freq = zeroMuscles();
   if (!days.length) return { vol, freq };
   const scale = daysPerWeek / days.length;
   for (const d of days) {
-    const hit = new Set();
+    const hit = new Set<MuscleId>();
     for (const ex of d.exercises) {
       exerciseMuscles(ex).forEach((m, i) => {
         if (!(m in vol)) return;
@@ -405,14 +408,14 @@ function plannedVolume(program, daysPerWeek) {
  * - optimal   : plus de croissance absolue (Schoenfeld 2017 ; ~+0,37 % par série hebdo ajoutée)
  * - high      : pour pratiquants avancés qui récupèrent bien ; au-delà, gains marginaux
  */
-const VOLUME_TARGETS = {
+export const VOLUME_TARGETS: Record<VolumeTarget, { min: number; max: number; warn: number; label: string; range: string }> = {
   efficient: { min: 5, max: 10, warn: 4, label: 'Efficace', range: '5–10' },
   optimal: { min: 10, max: 20, warn: 8, label: 'Optimale', range: '10–20' },
   high: { min: 15, max: 24, warn: 12, label: 'Élevée', range: '15–24' },
 };
-const volTarget = (settings) => VOLUME_TARGETS[settings?.volumeTarget] || VOLUME_TARGETS.optimal;
+export const volTarget = (settings?: { volumeTarget?: VolumeTarget }) => VOLUME_TARGETS[settings?.volumeTarget || 'optimal'] || VOLUME_TARGETS.optimal;
 
-function volumeZone(v, settings) {
+export function volumeZone(v: number, settings?: { volumeTarget?: VolumeTarget }): 'none' | 'low' | 'min' | 'good' | 'high' {
   const T = volTarget(settings);
   if (v < 0.5) return 'none';
   if (v < T.warn) return 'low';
@@ -422,11 +425,11 @@ function volumeZone(v, settings) {
 }
 
 /** Recommandations sur le programme. */
-function analyzeProgram(program, settings) {
-  const tips = [];
+export function analyzeProgram(program: Pick<Program, 'days'>, settings: { daysPerWeek?: number; goal?: string; volumeTarget?: VolumeTarget }): { tips: Note[]; vol: Record<MuscleId, number>; freq: Record<MuscleId, number> } {
+  const tips: Note[] = [];
   const { vol, freq } = plannedVolume(program, settings.daysPerWeek || 3);
-  const name = (m) => MUSCLES[m];
-  const r1 = (x) => sci.fmt(Math.round(x * 10) / 10);
+  const name = (m: MuscleId) => MUSCLES[m];
+  const r1 = (x: number) => sci.fmt(Math.round(x * 10) / 10);
 
   const T = volTarget(settings);
   const low = MAJOR_MUSCLES.filter((m) => vol[m] < T.min);
@@ -468,7 +471,7 @@ function analyzeProgram(program, settings) {
   return { tips, vol, freq };
 }
 
-const fmtRest = (s) => (s >= 60 ? `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}` : `${s} s`);
+export const fmtRest = (s: number): string => (s >= 60 ? `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}` : `${s} s`);
 
 /* ---------- Temps limité ---------- */
 
@@ -478,12 +481,12 @@ const fmtRest = (s) => (s >= 60 ? `${Math.floor(s / 60)}:${String(Math.round(s %
  * les séries d'isolation, puis on ramène les polyarticulaires à 2 séries.
  * @returns { sets: number[], removed, minutes }
  */
-function fitToTime(exs, budgetMin, fallback, factor = 1) {
-  const sets = exs.map((ex) => Math.max(1, ex.sets | 0));
+export function fitToTime(exs: Partial<Exercise>[], budgetMin: number, fallback?: number, factor = 1): { sets: number[]; removed: number; minutes: number } {
+  const sets = exs.map((ex) => Math.max(1, (ex.sets || 0) | 0));
   const est = () => estimateMinutes(exs, fallback, (_, i) => sets[i]) * factor;
   let removed = 0;
-  const floorOf = (ex) => (exerciseType(ex) === 'compound' ? 2 : 1);
-  const pass = (type) => {
+  const floorOf = (ex: Partial<Exercise>) => (exerciseType(ex) === 'compound' ? 2 : 1);
+  const pass = (type: ExType) => {
     while (est() > budgetMin) {
       let best = -1;
       exs.forEach((ex, i) => {
@@ -502,7 +505,7 @@ function fitToTime(exs, budgetMin, fallback, factor = 1) {
 /* ---------- Objectifs : projection ---------- */
 
 /** Régression linéaire du 1RM estimé sur les 8 dernières semaines → date estimée d'atteinte. */
-function projectGoal(points, target, now = Date.now()) {
+export function projectGoal(points: { t: number; v: number }[], target: number, now = Date.now()): { current: number; reached?: boolean; notEnough?: boolean; stalled?: boolean; eta?: number; days?: number; slopePerWeek?: number } {
   const pts = points.filter((p) => p.t >= now - 56 * 86400000 && p.v > 0);
   const current = points.length ? Math.max(...points.slice(-3).map((p) => p.v)) : 0;
   if (current >= target) return { current, reached: true };
@@ -520,7 +523,7 @@ function projectGoal(points, target, now = Date.now()) {
 /* ---------- Fatigue, plateau, décharge ---------- */
 
 /** Tendance d'un exercice : 'up' | 'flat' | 'down' | null, et semaines de plateau. */
-function exerciseTrend(hist, q) {
+export function exerciseTrend(hist: HistItem[], q: number): Trend | null {
   if (hist.length < 3) return null;
   const vals = hist.map((h) => ({ t: h.session.date, v: entryE1(h.entry, q) })).filter((x) => x.v > 0);
   if (vals.length < 3) return null;
@@ -540,8 +543,8 @@ function exerciseTrend(hist, q) {
  * Faut-il une décharge ? Basé sur la performance (pas un calendrier fixe).
  * @returns null | { reason, refs }
  */
-function deloadAdvice(trends, weeksSinceDeload) {
-  const known = trends.filter(Boolean);
+export function deloadAdvice(trends: (Trend | null)[], weeksSinceDeload: number): { reason: string; refs: string[] } | null {
+  const known = trends.filter((t): t is Trend => !!t);
   if (known.length < 2) return null;
   const down = known.filter((t) => t.trend === 'down').length;
   const plateaus = known.filter((t) => t.plateauWeeks > 0).length;
