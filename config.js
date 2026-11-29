@@ -3,6 +3,6 @@
 // est assurée par les règles Row Level Security de supabase/schema.sql.
 // Laisse vide pour utiliser l'app sans compte (données sur l'appareil uniquement).
 window.MUSCU_CONFIG = {
-  supabaseUrl: '',
-  supabaseAnonKey: '',
+  supabaseUrl: 'https://zqjteutvdozplyrgnlfn.supabase.co',
+  supabaseAnonKey: 'sb_publishable_AY2rp427Mp1UJCYhhhTlKw_73qnPlDT',
 };
