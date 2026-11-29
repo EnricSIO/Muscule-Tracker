@@ -32,6 +32,7 @@ const DEFAULT_SETTINGS = {
   deload: null,             // { left: nb de séances restantes }
   lastDeloadAt: 0,
   deloadSnooze: 0,
+  goals: [],                // [{ id, name, target }] objectifs de 1RM estimé
 };
 
 function newExercise(name, sets, repMin, repMax, increment, startWeight, extra = {}) {
@@ -88,7 +89,7 @@ function migrateProgram(program) {
 let state = load();
 const ui = {
   view: 'today', histTab: 'sessions', exName: null, summaryId: null, calcWeight: '',
-  authMode: 'login', authBusy: false, recovery: false, why: new Set(), openEx: new Set(),
+  authMode: 'login', authBusy: false, recovery: false, why: new Set(), openEx: new Set(), budget: null, goalForm: false,
 };
 
 function load() {
@@ -141,8 +142,26 @@ function roundTo(x, step) {
 }
 function restFor(ex) {
   if (!ex) return state.settings.rest;
-  if (Number.isFinite(ex.rest)) return ex.rest;
-  return science() ? defaultRest(ex) : state.settings.rest;
+  return restAfter(ex, science() ? undefined : state.settings.rest);
+}
+const restFallback = () => (science() ? undefined : state.settings.rest);
+
+/** Facteur de calibration : durée réelle / durée estimée sur les dernières séances de ce jour. */
+function durationFactor(day) {
+  const ratios = [];
+  for (let i = state.sessions.length - 1; i >= 0 && ratios.length < 5; i--) {
+    const s = state.sessions[i];
+    if (s.dayId !== day.id || s.deload || !s.end) continue;
+    const est = estimateMinutes(day.exercises, restFallback(), (ex) => s.entries.find((e) => e.exId === ex.id)?.sets.length || 0);
+    const real = (s.end - s.date) / 60000;
+    if (est >= 10 && real >= 10 && real < 240) ratios.push(real / est);
+  }
+  if (ratios.length < 2) return 1;
+  ratios.sort((a, b) => a - b);
+  return Math.min(1.5, Math.max(0.7, ratios[Math.floor(ratios.length / 2)]));
+}
+function dayMinutes(day) {
+  return Math.round(estimateMinutes(day.exercises, restFallback()) * durationFactor(day));
 }
 
 /* ---------------- Progression ---------------- */
@@ -291,17 +310,20 @@ function warmupSets(weight, step) {
 
 /* ---------------- Séance en cours ---------------- */
 
-function startSession(dayId) {
+function startSession(dayId, budget = null) {
   const day = findDay(dayId);
   if (!day) return;
   if (!day.exercises.length) { toast('Cette séance n\'a aucun exercice'); return; }
   const gids = groupIds(day.exercises);
   const labels = groupLabels(day.exercises);
+  const fit = budget ? fitToTime(day.exercises, budget, restFallback(), durationFactor(day)) : null;
   state.active = {
     id: uid(), dayId, dayName: day.name, start: Date.now(), notes: '',
     deload: !!(state.settings.deload && state.settings.deload.left > 0),
+    budget: fit && fit.removed ? { minutes: budget, removed: fit.removed } : null,
     entries: day.exercises.map((ex, i) => {
-      const t = computeTarget(ex);
+      let t = computeTarget(ex);
+      if (fit && fit.sets[i] < t.reps.length) t = { ...t, reps: t.reps.slice(0, fit.sets[i]) };
       const inGroup = gids.filter((g) => g === gids[i]).length > 1;
       return { exId: ex.id, name: ex.name, note: ex.note || '', label: labels[i], group: inGroup ? `g${gids[i]}` : null,
         rest: restFor(ex), target: t, showWarmup: false, showWhy: false, suggest: null,
@@ -310,8 +332,35 @@ function startSession(dayId) {
   };
   save();
   ui.view = 'today';
+  ui.budget = null;
   render();
   window.scrollTo(0, 0);
+  if (fit && fit.removed) toast(`⏱ Séance ajustée à ~${fit.minutes} min : ${fit.removed} série${fit.removed > 1 ? 's' : ''} d'isolation/accessoires en moins`);
+}
+
+/** Prochaine série à faire après (ei, si), en respectant l'ordre des supersets. */
+function upcoming(a, ei, si) {
+  const E = a.entries;
+  const e = E[ei];
+  const firstUndone = (x) => x.sets.findIndex((s) => !s.done);
+  if (e.group) {
+    const members = E.map((_, i) => i).filter((i) => E[i].group === e.group);
+    const nxt = members.find((i) => i > ei && E[i].sets[si] && !E[i].sets[si].done);
+    if (nxt !== undefined) return { ei: nxt, si };
+    let best = null;
+    for (const i of members) { const k = firstUndone(E[i]); if (k >= 0 && (!best || k < best.si)) best = { ei: i, si: k }; }
+    if (best) return best;
+  } else {
+    const k = firstUndone(e);
+    if (k >= 0) return { ei, si: k };
+  }
+  const order = [...E.keys()].filter((i) => i > ei).concat([...E.keys()].filter((i) => i < ei));
+  for (const i of order) {
+    if (e.group && E[i].group === e.group) continue;
+    const k = firstUndone(E[i]);
+    if (k >= 0) return { ei: i, si: k };
+  }
+  return null;
 }
 
 function bestBefore(name) {
@@ -338,18 +387,13 @@ function toggleSet(ei, si) {
       e.suggest = liveAdjust(findEx(e.exId), s, s.target, state.settings);
     }
 
-    if (!a.entries.every((x) => x.sets.every((y) => y.done))) {
-      if (e.group) {
-        const next = a.entries.findIndex((x, i) => i > ei && x.group === e.group && x.sets[si] && !x.sets[si].done);
-        if (next >= 0) {
-          toast(`🔗 Enchaîne : ${a.entries[next].label} ${a.entries[next].name}`);
-          scrollTo = next;
-        } else {
-          startTimer(Math.max(...a.entries.filter((x) => x.group === e.group).map((x) => x.rest)));
-        }
-      } else {
-        startTimer(e.rest);
-      }
+    const up = upcoming(a, ei, si);
+    if (up) {
+      const nx = a.entries[up.ei];
+      const label = `${nx.label} ${nx.name} · série ${up.si + 1}`;
+      if (e.rest > 0) startTimer(e.rest, label);
+      else { stopTimer(); toast(`🔗 Enchaîne : ${label}`); }
+      if (up.ei !== ei && (e.group || e.sets.every((x) => x.done))) scrollTo = up.ei;
     }
   }
   save();
@@ -432,8 +476,8 @@ let timerFired = false;
 let audioCtx = null;
 
 function persistTimer() { try { timer ? localStorage.setItem(TIMER_KEY, JSON.stringify(timer)) : localStorage.removeItem(TIMER_KEY); } catch { /* ignore */ } }
-function startTimer(sec) {
-  timer = { end: Date.now() + sec * 1000, total: sec * 1000 };
+function startTimer(sec, next = '') {
+  timer = { end: Date.now() + sec * 1000, total: sec * 1000, next };
   timerFired = false;
   persistTimer();
   tick();
@@ -474,6 +518,8 @@ function tick() {
   const el = $('#timer');
   if (!timer) { el.classList.add('hidden'); }
   else {
+    const nx = $('#timer-next');
+    if (nx) { nx.textContent = timer.next ? `Ensuite : ${timer.next}` : ''; nx.classList.toggle('hidden', !timer.next); }
     const left = timer.end - Date.now();
     el.classList.remove('hidden');
     if (left <= 0) {
@@ -572,7 +618,8 @@ function viewToday() {
       <ul class="preview">
         ${nd.exercises.map((ex, i) => targetRow(ex, computeTarget(ex), labels[i], `p-${ex.id}`)).join('') || '<li class="muted">Aucun exercice</li>'}
       </ul>
-      <button class="btn primary big" data-a="start" data-id="${nd.id}">Démarrer la séance</button>
+      ${timeBox(nd)}
+      <button class="btn primary big" data-a="start" data-id="${nd.id}">Démarrer la séance${ui.budget ? ` (${ui.budget} min)` : ''}</button>
     </section>
     ${others.length ? `<h3>Ou faire une autre séance</h3>
       <div class="chips">${others.map((d) => `<button class="chip" data-a="start" data-id="${d.id}">${esc(d.name)}</button>`).join('')}</div>` : ''}
@@ -580,6 +627,20 @@ function viewToday() {
       <button class="list-btn" data-a="open-summary" data-id="${last.id}"><span>${esc(last.dayName)}</span><span class="muted">${dateLabel(last.date)}${daysAgo(last.date)}</span></button>` : ''}
   `;
 }
+function timeBox(day) {
+  const est = dayMinutes(day);
+  const fit = ui.budget ? fitToTime(day.exercises, ui.budget, restFallback(), durationFactor(day)) : null;
+  const opts = [30, 45, 60, 75].filter((m) => m < est);
+  return `<div class="timebox">
+    <div class="small">⏱ Durée estimée : <b>~${est} min</b>${durationFactor(day) !== 1 ? ' <span class="muted">(calibrée sur tes séances)</span>' : ''}</div>
+    ${opts.length ? `<div class="row" style="gap:6px;margin-top:6px"><span class="muted small">Pressé ?</span>
+      ${opts.map((m) => `<button class="chip sm ${ui.budget === m ? 'on' : ''}" data-a="budget" data-v="${m}">${m} min</button>`).join('')}</div>` : ''}
+    ${fit ? `<div class="muted small" style="margin-top:6px">${fit.removed
+      ? `On garde l'intensité et les polyarticulaires, et on retire ${fit.removed} série${fit.removed > 1 ? 's' : ''} (isolation d'abord) → ~${fit.minutes} min. Réduire le volume en gardant la charge préserve les acquis à court terme. 📚 ${esc(refShort('bickel2011'))}`
+      : 'Ça tient déjà dans ce temps.'}</div>` : ''}
+  </div>`;
+}
+
 function daysAgo(ts) {
   const d = Math.round((startOfDay(Date.now()) - startOfDay(ts)) / DAY);
   return d === 0 ? " · aujourd'hui" : d === 1 ? ' · hier' : ` · il y a ${d} j`;
@@ -599,12 +660,14 @@ function viewActive() {
     let j = i;
     let cards = '';
     while (j < a.entries.length && a.entries[j].group === g) { cards += entryCard(a.entries[j], j); j++; }
-    const rest = Math.max(...a.entries.slice(i, j).map((x) => x.rest));
-    html += `<div class="superset"><div class="superset-h">🔗 Superset ${a.entries.slice(i, j).map((x) => x.label).join(' + ')} · enchaîne sans pause, ${mmssRest(rest)} de repos après chaque tour</div>${cards}</div>`;
+    const mem = a.entries.slice(i, j);
+    const flow = mem.map((x) => `${x.label} ${x.rest > 0 ? `→ ${mmssRest(x.rest)}` : '→ enchaîne'}`).join(' ');
+    const cycle = mem.reduce((t, x) => t + x.rest + SET_SECONDS, 0) - SET_SECONDS;
+    html += `<div class="superset"><div class="superset-h">🔗 Superset : ${esc(flow)}<br><span class="muted">≈ ${mmssRest(cycle)} entre deux séries du même exercice</span></div>${cards}</div>`;
     i = j;
   }
   return `
-    <div class="session-head"><div><div class="muted small">Séance en cours${a.deload ? ' · 🧘 décharge' : ''}</div><h1>${esc(a.dayName)}</h1></div>
+    <div class="session-head"><div><div class="muted small">Séance en cours${a.deload ? ' · 🧘 décharge' : ''}${a.budget ? ` · ⏱ ${a.budget.minutes} min (−${a.budget.removed} séries)` : ''}</div><h1>${esc(a.dayName)}</h1></div>
       <div class="elapsed" id="elapsed">${mmss(Date.now() - a.start)}</div></div>
     ${html}
     <div class="card"><label class="lbl" for="notes">Notes de séance</label>
@@ -730,7 +793,9 @@ function exEditor(ex, di, xi, label, list) {
   const linkedPrev = xi > 0 && list[xi - 1].superset;
   const q = targetRir(ex, state.settings);
   const rest = restFor(ex);
-  const summary = `${ex.sets}×${ex.repMin}–${ex.repMax}${science() ? ` · ${q} RIR` : ''} · ${mmssRest(rest)}${muscles.length ? ` · ${MUSCLES[muscles[0]] || ''}` : ''}`;
+  const inGroup = ex.superset || linkedPrev;
+  const eff = effectiveRests(list, restFallback())[xi];
+  const summary = `${ex.sets}×${ex.repMin}–${ex.repMax}${science() ? ` · ${q} RIR` : ''} · ${inGroup ? `repos après : ${rest ? mmssRest(rest) : 'enchaîne'}` : mmssRest(rest)}${muscles.length ? ` · ${MUSCLES[muscles[0]] || ''}` : ''}`;
   const mOpts = (sel) => `<option value="">—</option>${Object.entries(MUSCLES).map(([k, v]) => `<option value="${k}" ${sel === k ? 'selected' : ''}>${v}</option>`).join('')}`;
   return `
   <div class="ex-edit ${ex.superset ? 'linked' : ''} ${linkedPrev ? 'linked-prev' : ''}">
@@ -756,13 +821,15 @@ function exEditor(ex, di, xi, label, list) {
         ${field(di, xi, 'startWeight', 'Départ kg', ex.startWeight, 'decimal')}
         ${science() ? field(di, xi, 'rir', 'RIR cible', ex.rir ?? '', 'numeric', String(targetRir({ ...ex, rir: null }, state.settings))) : '<span></span>'}
       </div>
-      <div class="field" style="margin-top:8px"><span>Repos entre séries (s)</span>
-        <div class="row" style="flex-wrap:nowrap;gap:6px">
-          <input inputmode="numeric" data-p="${di}:${xi}:rest" value="${ex.rest ?? ''}" placeholder="${science() ? defaultRest(ex) : state.settings.rest} (auto)" style="max-width:110px">
-          ${[60, 90, 120, 180].map((v) => `<button class="chip sm ${ex.rest === v ? 'on' : ''}" data-a="rest-set" data-di="${di}" data-xi="${xi}" data-v="${v}">${mmssRest(v)}</button>`).join('')}
-        </div></div>
+      <div class="field" style="margin-top:8px"><span>${inGroup ? 'Repos après cet exercice (avant le suivant du superset), en s' : 'Repos entre séries (s)'}</span>
+        <div class="row" style="gap:6px">
+          <input inputmode="numeric" data-p="${di}:${xi}:rest" value="${ex.rest ?? ''}" placeholder="${restAfter({ ...ex, rest: null }, restFallback())} (auto)" style="max-width:96px">
+          ${(inGroup ? [0, 60, 75, 90, 120] : [60, 90, 120, 150, 180]).map((v) => `<button class="chip sm ${ex.rest === v ? 'on' : ''}" data-a="rest-set" data-di="${di}" data-xi="${xi}" data-v="${v}">${v === 0 ? 'Enchaîner' : mmssRest(v)}</button>`).join('')}
+        </div>
+        ${inGroup ? `<div class="muted small" style="margin-top:4px">Repos effectif entre deux séries de cet exercice : ≈ ${mmssRest(eff)} (superset compris).</div>` : ''}</div>
       <label class="field name" style="margin-top:8px"><span>Consigne / note</span><input value="${esc(ex.note || '')}" data-p="${di}:${xi}:note" placeholder="ex : prise serrée, tempo 3-1-1"></label>
-      ${xi < list.length - 1 ? `<label class="row check-row"><input type="checkbox" data-p="${di}:${xi}:superset" ${ex.superset ? 'checked' : ''}> 🔗 Superset avec « ${esc(list[xi + 1].name || 'exercice suivant')} »</label>` : ''}
+      ${xi < list.length - 1 ? `<label class="row check-row"><input type="checkbox" data-p="${di}:${xi}:superset" ${ex.superset ? 'checked' : ''}> 🔗 Superset avec « ${esc(list[xi + 1].name || 'exercice suivant')} »</label>
+        ${ex.superset ? '<div class="muted small">Alterné (A → repos → B → repos) : mets un repos sur chaque exercice. Enchaîné (A → B → repos) : « Enchaîner » sur le premier.</div>' : ''}` : ''}
       <div class="row" style="justify-content:flex-end;margin-top:8px">
         <button class="icon-btn" data-a="ex-move" data-di="${di}" data-xi="${xi}" data-dir="-1" aria-label="Monter">↑</button>
         <button class="icon-btn" data-a="ex-move" data-di="${di}" data-xi="${xi}" data-dir="1" aria-label="Descendre">↓</button>
@@ -861,6 +928,110 @@ function lineChart(data) {
 
 /* ----- Stats ----- */
 
+const r1 = (x) => fmt(Math.round(x * 10) / 10);
+
+/** Bilan automatique des 7 derniers jours. */
+function weeklyReport() {
+  const now = Date.now();
+  const st = state.settings;
+  if (!state.sessions.length) return [];
+  const week = state.sessions.filter((s) => s.date >= now - WEEK && !s.deload);
+  const items = [];
+  const target = st.daysPerWeek || 3;
+  items.push({ level: week.length >= target ? 'good' : week.length ? 'info' : 'warn',
+    text: `${week.length} séance${week.length > 1 ? 's' : ''} sur ${target} prévue${target > 1 ? 's' : ''} ces 7 derniers jours.${week.length >= target ? ' Régularité au top 💪' : ''}` });
+
+  if (science() && week.length) {
+    const vol = volumeByMuscle(week.flatMap((s) => s.entries), (e) => findEx(e.exId));
+    const planned = plannedVolume(state.program, target).vol;
+    const relevant = MAJOR_MUSCLES.filter((m) => planned[m] > 0);
+    const low = relevant.filter((m) => vol[m] < 10);
+    const high = relevant.filter((m) => vol[m] > 22);
+    if (relevant.length) {
+      items.push({ level: low.length ? 'warn' : 'good', refs: ['schoenfeld2017vol', 'pelland2024'],
+        text: low.length ? `Sous 10 séries dures cette semaine : ${low.map((m) => `${MUSCLES[m]} ${r1(vol[m])}`).join(' · ')}.`
+          : `Tous les muscles de ton programme ont reçu au moins 10 séries dures. 👌${high.length ? ` (${high.map((m) => MUSCLES[m]).join(', ')} au-delà de 20 : gains marginaux.)` : ''}` });
+    }
+
+    let total = 0; let logged = 0; const diffs = [];
+    for (const s of week) for (const e of s.entries) {
+      const ex = findEx(e.exId);
+      for (const set of e.sets) {
+        total++;
+        if (Number.isFinite(set.rir)) { logged++; if (ex) diffs.push(set.rir - targetRir(ex, st)); }
+      }
+    }
+    if (total && logged / total < 0.5) {
+      items.push({ level: 'info', refs: ['zourdos2016'], text: `RIR noté sur ${Math.round((logged / total) * 100)} % des séries seulement. Plus tu le notes, plus les charges proposées sont justes.` });
+    } else if (diffs.length) {
+      const d = diffs.reduce((a, b) => a + b, 0) / diffs.length;
+      if (d < -0.75) items.push({ level: 'warn', refs: ['robinson2024'], text: `Tu finis en moyenne ${r1(-d)} rep plus près de l'échec que la cible. Ça augmente la fatigue sans gain de force supplémentaire : garde un peu de marge.` });
+      else if (d > 1) items.push({ level: 'warn', refs: ['refalo2023'], text: `Tu gardes en moyenne ${r1(d)} rep de marge de plus que la cible. Rapproche-toi de l'échec : c'est là que se fait le stimulus.` });
+      else items.push({ level: 'good', refs: ['refalo2023'], text: `Effort bien calibré : en moyenne ${d >= 0 ? '+' : ''}${r1(d)} rep par rapport au RIR cible.` });
+    }
+  }
+
+  // Progression sur 4 semaines (1RM estimé, meilleure séance de chaque période)
+  const changes = [];
+  for (const d of state.program.days) for (const ex of d.exercises) {
+    const h = exHistory(ex.id, { includeDeload: false });
+    const best = (a, b) => Math.max(0, ...h.filter((x) => x.session.date >= a && x.session.date < b).map((x) => entryBest(x.entry)));
+    const cur = best(now - 4 * WEEK, now + 1);
+    const prev = best(now - 8 * WEEK, now - 4 * WEEK);
+    if (cur > 0 && prev > 0) changes.push({ name: ex.name, pct: (cur / prev - 1) * 100 });
+  }
+  if (changes.length) {
+    changes.sort((a, b) => b.pct - a.pct);
+    const ups = changes.filter((c) => c.pct >= 1).slice(0, 3);
+    const downs = changes.filter((c) => c.pct <= -3);
+    if (ups.length) items.push({ level: 'good', text: `📈 Sur 4 semaines : ${ups.map((c) => `${c.name} +${r1(c.pct)} %`).join(' · ')} (1RM estimé).` });
+    if (downs.length) items.push({ level: 'warn', text: `📉 En baisse sur 4 semaines : ${downs.map((c) => `${c.name} ${r1(c.pct)} %`).join(' · ')}. Sommeil, récupération, ou décharge à prévoir ?`, refs: ['bell2023'] });
+    if (!ups.length && !downs.length) items.push({ level: 'info', text: 'Performances stables sur 4 semaines.' });
+  }
+  const prs = week.reduce((n, s) => n + (s.prs || []).length, 0);
+  if (prs) items.push({ level: 'good', text: `🏆 ${prs} record${prs > 1 ? 's' : ''} battu${prs > 1 ? 's' : ''} cette semaine.` });
+  return items;
+}
+
+function tipsList(items) {
+  return `<ul class="tips">${items.map((t) => `<li class="${t.level}">${esc(t.text)}${t.refs && t.refs.length ? `<div class="muted small">📚 ${t.refs.map((k) => esc(refShort(k))).join(' · ')}</div>` : ''}</li>`).join('')}</ul>`;
+}
+
+function goalPoints(name) {
+  const pts = [];
+  for (const s of state.sessions) for (const e of s.entries) if (norm(e.name) === norm(name) && !s.deload) {
+    const v = entryBest(e); if (v > 0) pts.push({ t: s.date, v });
+  }
+  return pts;
+}
+function goalsCard() {
+  const goals = state.settings.goals || [];
+  const names = [...new Set(state.program.days.flatMap((d) => d.exercises).filter((ex) => ex.increment > 0 && ex.name).map((ex) => ex.name))];
+  const rows = goals.map((g) => {
+    const pr = projectGoal(goalPoints(g.name), g.target);
+    const pct = Math.min(100, (pr.current / g.target) * 100 || 0);
+    let txt;
+    if (pr.reached) txt = '✅ Objectif atteint ! Fixe-toi le suivant.';
+    else if (pr.notEnough) txt = 'Projection disponible après 3 séances sur au moins 10 jours.';
+    else if (pr.stalled) txt = 'Pas de progression sur les 8 dernières semaines : change de variante ou de fourchette de reps pour relancer.';
+    else txt = pr.days > 365 ? `Plus d'un an au rythme actuel (+${r1(pr.slopePerWeek)} kg/sem.).`
+      : `≈ ${dateLabel(pr.eta, { day: 'numeric', month: 'long', year: pr.days > 300 ? 'numeric' : undefined })} (dans ${Math.max(1, Math.round(pr.days / 7))} sem.) · +${r1(pr.slopePerWeek)} kg/sem.`;
+    return `<div class="goal"><div class="row between"><b>${esc(g.name)} → ${fmt(g.target)} kg</b>
+        <button class="icon-btn danger" data-a="goal-del" data-id="${g.id}" aria-label="Supprimer l'objectif">✕</button></div>
+      <div class="mbar" style="margin:6px 0"><div class="mbar-fill good" style="width:${pct}%"></div></div>
+      <div class="small"><span class="num">${pr.current ? `${r1(pr.current)} kg` : '—'}</span> / ${fmt(g.target)} kg (1RM estimé)</div>
+      <div class="muted small">${esc(txt)}</div></div>`;
+  }).join('');
+  const form = ui.goalForm ? `<div class="goal-form"><div class="ex-grid" style="grid-template-columns:2fr 1fr">
+      <label class="field"><span>Exercice</span><select id="goal-ex">${names.map((n) => `<option>${esc(n)}</option>`).join('')}</select></label>
+      <label class="field"><span>1RM visé (kg)</span><input id="goal-target" inputmode="decimal" placeholder="ex : 100"></label></div>
+      <div class="row gap" style="margin-top:8px"><button class="btn sm primary" data-a="goal-add">Ajouter</button><button class="link" data-a="goal-form">Annuler</button></div></div>`
+    : `<button class="link" data-a="goal-form">+ Ajouter un objectif</button>`;
+  return `<h3>🎯 Objectifs</h3><div class="card">${rows || '<p class="muted small" style="margin-top:0">Fixe un objectif de force (ex. développé couché à 100 kg de 1RM estimé) : l\'app projette la date d\'atteinte d\'après ta progression réelle.</p>'}
+    ${names.length ? form : ''}
+    ${goals.length ? '<p class="muted small" style="margin-bottom:0">Projection linéaire sur tes 8 dernières semaines. Elle est souvent optimiste à long terme, car la progression ralentit avec l\'expérience.</p>' : ''}</div>`;
+}
+
 function viewStats() {
   const ss = state.sessions;
   const now = Date.now();
@@ -902,7 +1073,11 @@ function viewStats() {
       <text class="axis" x="${i * bw + bw / 2}" y="${H - 5}" text-anchor="middle">${dateLabel(b.t, { day: 'numeric', month: 'numeric' })}</text>`; }).join('')}
   </svg>`;
 
+  const report = weeklyReport();
   return `<h1>Stats</h1>
+    ${report.length ? `<h3>🧠 Bilan de la semaine</h3><div class="card">${tipsList(report)}</div>` : ''}
+    ${goalsCard()}
+    <h3>Chiffres clés</h3>
     <div class="kpis">
       <div class="kpi"><div class="v">${thisWeek}</div><div class="k">Séances cette semaine</div></div>
       <div class="kpi"><div class="v">${streak} 🔥</div><div class="k">Semaines d'affilée</div></div>
@@ -989,9 +1164,11 @@ function viewScience() {
     ${sec('5. Ajustement pendant la séance', 'Si ta première série est beaucoup plus facile (RIR ≥ cible + 2) ou beaucoup plus dure que prévu, l\'app te propose immédiatement une nouvelle charge pour les séries suivantes. C\'est l\'autorégulation : tenir compte de ta forme du jour.', ['helms2016', 'zourdos2016'])}
     ${sec('6. Volume par muscle', 'Le gain musculaire augmente avec le nombre de séries dures par semaine : au moins 10 séries par muscle donnent de meilleurs résultats, avec des rendements décroissants au-delà d\'environ 20. L\'app compte 1 série pour le muscle principal et ½ pour les secondaires (ex. triceps au développé couché).', ['schoenfeld2017vol', 'pelland2024'])}
     ${sec('7. Fréquence', 'À volume égal, travailler un muscle au moins 2 fois par semaine permet de répartir les séries et de garder des séries de meilleure qualité. L\'analyse du programme te le signale.', ['schoenfeld2016freq', 'pelland2024'])}
-    ${sec('8. Repos entre séries', '2 à 3 minutes sur les polyarticulaires préservent la performance des séries suivantes, et donc le volume total. Par défaut : 2:30 sur les polyarticulaires, 1:30 sur l\'isolation. Les supersets permettent de gagner du temps sur les exercices d\'isolation.', ['schoenfeld2016rest', 'singer2024', 'weakley2017'])}
+    ${sec('8. Repos entre séries et supersets', '2 à 3 minutes sur les polyarticulaires préservent la performance des séries suivantes, et donc le volume total. Par défaut : 2:30 sur les polyarticulaires, 1:30 sur l\'isolation. En superset, chaque exercice a son « repos après » : alterné (A → 1:15 → B → 1:15 → A) ou enchaîné (A → B → repos). L\'app calcule le repos effectif entre deux séries du même exercice, qui est celui qui compte pour la performance, et gagne du temps sans réduire le volume.', ['schoenfeld2016rest', 'singer2024', 'weakley2017'])}
     ${sec('9. Charges lourdes ou légères ?', 'Pour la masse musculaire, de ~6 à 30 reps fonctionnent si l\'on finit proche de l\'échec. Pour la force maximale, les charges lourdes (≤ 6–8 reps) sont supérieures. Ton objectif (Muscle / Force) ajuste les cibles et l\'analyse.', ['schoenfeld2017load'])}
     ${sec('10. Fatigue, plateaux et décharge', 'Quand ta performance baisse sur plusieurs exercices, ou après 6 semaines ou plus avec beaucoup de stagnation, l\'app propose une décharge : moitié des séries, −10 % de charge, RIR plus élevé. Un exercice sans record depuis 3 semaines est signalé « Plateau ».', ['bell2023'])}
+    ${sec('11. Séance en temps limité', 'Pressé ? Choisis 30, 45, 60 ou 75 min. L\'app garde l\'intensité (les charges) et retire des séries en commençant par l\'isolation, sans descendre sous 2 séries sur les polyarticulaires. Réduire temporairement le volume en gardant la charge suffit à conserver ses acquis. La durée estimée se calibre sur la durée réelle de tes séances.', ['bickel2011'])}
+    ${sec('12. Bilan et objectifs', 'Chaque semaine, l\'app analyse ta régularité, ton volume par muscle, la justesse de ton effort (RIR réel comparé à la cible) et ta progression sur 4 semaines. Pour un objectif de force, elle projette une date d\'atteinte à partir de la tendance de ton 1RM estimé sur 8 semaines.', ['schoenfeld2017vol', 'refalo2023'])}
     <section class="card"><h2>Références</h2><ol class="ref-list">${Object.values(REFS).map((r) => `<li>${esc(r)}</li>`).join('')}</ol>
       <p class="muted small">Ces règles sont des moyennes issues d'études ; écoute aussi tes sensations, et en cas de douleur, consulte un professionnel.</p></section>`;
 }
@@ -1093,7 +1270,8 @@ document.addEventListener('click', (ev) => {
     case 'nav': ui.view = d.v; if (d.v === 'history') ui.exName = null; render(); window.scrollTo(0, 0); break;
     case 'start':
       if (state.active) { toast('Une séance est déjà en cours'); ui.view = 'today'; render(); break; }
-      startSession(d.id); break;
+      startSession(d.id, ui.budget); break;
+    case 'budget': ui.budget = ui.budget === +d.v ? null : +d.v; render(); break;
     case 'why': {
       if (ev.target.closest('.full button')) break;
       ui.why.has(d.k) ? ui.why.delete(d.k) : ui.why.add(d.k);
@@ -1170,6 +1348,15 @@ document.addEventListener('click', (ev) => {
       }
       break;
 
+    case 'goal-form': ui.goalForm = !ui.goalForm; render(); break;
+    case 'goal-add': {
+      const name = $('#goal-ex')?.value;
+      const target = num($('#goal-target')?.value, 0);
+      if (!name || !(target > 0)) { toast('Choisis un exercice et une charge'); break; }
+      state.settings.goals = [...(state.settings.goals || []), { id: uid(), name, target }];
+      ui.goalForm = false; programChanged(); render(); break;
+    }
+    case 'goal-del': state.settings.goals = (state.settings.goals || []).filter((g) => g.id !== d.id); programChanged(); render(); break;
     case 'export': exportData(); break;
     case 'nudge-off': try { localStorage.setItem('muscu.nudge', '1'); } catch { /* ignore */ } render(); break;
     case 'auth-mode': ui.authMode = d.m; render(); break;

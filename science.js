@@ -64,6 +64,7 @@ const REFS = {
   singer2024: 'Singer et al. (2024). Durée du repos entre séries et hypertrophie : méta-analyse bayésienne. Front Sports Act Living.',
   bell2023: 'Bell et al. (2023). Intégrer la décharge (deload) dans l\'entraînement : consensus Delphi international. Sports Med Open.',
   weakley2017: 'Weakley et al. (2017). Supersets vs séries classiques : volume similaire en moins de temps. Eur J Appl Physiol.',
+  bickel2011: 'Bickel, Cross & Bamman (2011). Un volume réduit (≈ 1/3) suffit à conserver les acquis si l\'intensité est maintenue. Med Sci Sports Exerc.',
   epley1985: 'Epley (1985). Formule d\'estimation du 1RM : charge × (1 + reps / 30).',
 };
 
@@ -95,6 +96,44 @@ function targetRir(ex, settings) {
 /** Repos conseillé si non précisé. */
 function defaultRest(ex) {
   return exerciseType(ex) === 'compound' ? 150 : 90;
+}
+/**
+ * Repos APRÈS une série de cet exercice.
+ * Dans un superset, c'est le repos avant l'exercice suivant du superset :
+ * 0 = enchaîner, sinon superset "alterné" (A → repos → B → repos → A…).
+ */
+function restAfter(ex, fallback) {
+  if (Number.isFinite(ex.rest)) return ex.rest;
+  if (ex.superset) return 0;
+  return fallback ?? defaultRest(ex);
+}
+const SET_SECONDS = 40; // durée moyenne d'une série
+/** Indices des exercices regroupés en supersets : [[0], [1, 2], [3]…] */
+function supersetGroups(exs) {
+  const groups = [];
+  let cur = [];
+  exs.forEach((ex, i) => { cur.push(i); if (!(ex.superset && i < exs.length - 1)) { groups.push(cur); cur = []; } });
+  return groups;
+}
+/** Repos effectif entre deux séries du MÊME exercice (en tenant compte des supersets). */
+function effectiveRests(exs, fallback) {
+  const out = exs.map(() => 0);
+  for (const g of supersetGroups(exs)) {
+    const cycle = g.reduce((t, i) => t + restAfter(exs[i], fallback) + SET_SECONDS, 0) - SET_SECONDS;
+    g.forEach((i) => { out[i] = cycle; });
+  }
+  return out;
+}
+/** Durée estimée d'une séance en minutes (échauffement compris). setsOf(ex, i) permet de simuler moins de séries. */
+function estimateMinutes(exs, fallback, setsOf = (ex) => ex.sets || 0) {
+  let secs = 300; // échauffement général
+  for (const g of supersetGroups(exs)) {
+    for (const i of g) {
+      const n = setsOf(exs[i], i);
+      secs += n * (SET_SECONDS + restAfter(exs[i], fallback));
+    }
+  }
+  return Math.round(secs / 60);
 }
 
 const setRir = (s, q) => (Number.isFinite(s.rir) ? s.rir : q);
@@ -307,12 +346,12 @@ function analyzeProgram(program, settings) {
   }
 
   for (const d of program.days) {
-    let secs = 0;
-    for (const ex of d.exercises) {
-      const rest = ex.rest ?? defaultRest(ex);
-      secs += (ex.sets || 0) * (rest + 45);
+    const eff = effectiveRests(d.exercises);
+    d.exercises.forEach((ex, xi) => {
+      const rest = eff[xi];
+      const inSuperset = ex.superset || (xi > 0 && d.exercises[xi - 1].superset);
       if (exerciseType(ex) === 'compound' && rest < 120) {
-        tips.push({ level: 'warn', text: `${ex.name || 'Exercice'} (${d.name}) : ${rest} s de repos. Sur un polyarticulaire, 2–3 min préservent la performance des séries suivantes.`, refs: ['schoenfeld2016rest', 'singer2024'] });
+        tips.push({ level: 'warn', text: `${ex.name || 'Exercice'} (${d.name}) : ${inSuperset ? `~${fmtRest(rest)} entre deux séries en comptant le superset` : `${fmtRest(rest)} de repos`}. Sur un polyarticulaire, 2–3 min préservent la performance des séries suivantes.`, refs: ['schoenfeld2016rest', 'singer2024'] });
       }
       if (settings.goal === 'strength' && exerciseType(ex) === 'compound' && ex.repMax > 8) {
         tips.push({ level: 'info', text: `${ex.name} : objectif force, mais fourchette ${ex.repMin}–${ex.repMax}. Les charges lourdes (≤ 6–8 reps) développent davantage la force maximale.`, refs: ['schoenfeld2017load'] });
@@ -320,8 +359,8 @@ function analyzeProgram(program, settings) {
       if (ex.repMin < 3 || ex.repMax > 30) {
         tips.push({ level: 'info', text: `${ex.name} : fourchette ${ex.repMin}–${ex.repMax}. Pour l'hypertrophie, de ~6 à 30 reps fonctionnent si on finit proche de l'échec.`, refs: ['schoenfeld2017load', 'refalo2023'] });
       }
-    }
-    const min = Math.round(secs / 60);
+    });
+    const min = estimateMinutes(d.exercises);
     if (min > 85) {
       const hasSuperset = d.exercises.some((e) => e.superset);
       tips.push({ level: 'info', text: `${d.name} : environ ${min} min estimées.${hasSuperset ? '' : ' Associer des exercices d\'isolation en superset (ex. biceps/triceps) fait gagner du temps sans réduire le volume.'}`, refs: hasSuperset ? [] : ['weakley2017'] });
@@ -329,6 +368,55 @@ function analyzeProgram(program, settings) {
   }
   if (!tips.length) tips.push({ level: 'good', text: 'Programme équilibré : volume, fréquence et repos dans les fourchettes recommandées. 👌', refs: ['schoenfeld2017vol', 'schoenfeld2016rest'] });
   return { tips, vol, freq };
+}
+
+const fmtRest = (s) => (s >= 60 ? `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}` : `${s} s`);
+
+/* ---------- Temps limité ---------- */
+
+/**
+ * Réduit le nombre de séries pour tenir dans un budget de temps.
+ * Priorité : on garde l'intensité et les polyarticulaires ; on retire d'abord
+ * les séries d'isolation, puis on ramène les polyarticulaires à 2 séries.
+ * @returns { sets: number[], removed, minutes }
+ */
+function fitToTime(exs, budgetMin, fallback, factor = 1) {
+  const sets = exs.map((ex) => Math.max(1, ex.sets | 0));
+  const est = () => estimateMinutes(exs, fallback, (_, i) => sets[i]) * factor;
+  let removed = 0;
+  const floorOf = (ex) => (exerciseType(ex) === 'compound' ? 2 : 1);
+  const pass = (type) => {
+    while (est() > budgetMin) {
+      let best = -1;
+      exs.forEach((ex, i) => {
+        if (exerciseType(ex) !== type || sets[i] <= floorOf(ex)) return;
+        if (best < 0 || sets[i] > sets[best] || (sets[i] === sets[best] && i > best)) best = i;
+      });
+      if (best < 0) return;
+      sets[best]--; removed++;
+    }
+  };
+  pass('isolation');
+  pass('compound');
+  return { sets, removed, minutes: Math.round(est()) };
+}
+
+/* ---------- Objectifs : projection ---------- */
+
+/** Régression linéaire du 1RM estimé sur les 8 dernières semaines → date estimée d'atteinte. */
+function projectGoal(points, target, now = Date.now()) {
+  const pts = points.filter((p) => p.t >= now - 56 * 86400000 && p.v > 0);
+  const current = points.length ? Math.max(...points.slice(-3).map((p) => p.v)) : 0;
+  if (current >= target) return { current, reached: true };
+  if (pts.length < 3 || pts[pts.length - 1].t - pts[0].t < 10 * 86400000) return { current, notEnough: true };
+  const mx = sci.mean(pts.map((p) => p.t));
+  const my = sci.mean(pts.map((p) => p.v));
+  const num = pts.reduce((a, p) => a + (p.t - mx) * (p.v - my), 0);
+  const den = pts.reduce((a, p) => a + (p.t - mx) ** 2, 0);
+  const slopePerDay = den ? (num / den) * 86400000 : 0;
+  if (slopePerDay <= 0.005) return { current, stalled: true, slopePerWeek: slopePerDay * 7 };
+  const days = (target - current) / slopePerDay;
+  return { current, eta: now + days * 86400000, days, slopePerWeek: slopePerDay * 7 };
 }
 
 /* ---------- Fatigue, plateau, décharge ---------- */
