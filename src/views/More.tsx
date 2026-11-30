@@ -38,10 +38,10 @@ function FailureSettings() {
     <>
       <div className="lbl" style={{ marginTop: 12 }}>Dernière série à l'échec</div>
       <Chips value={st.failureMode} onPick={(v) => setOpt('failureMode', v)} options={[['off', 'Jamais'], ['isolation', 'Isolation seulement'], ['all', 'Tous les exercices']]} />
-      <p className="muted small">{help} La série à l'échec est comptée comme volontaire : elle ne fait pas baisser tes charges. 📚 {refShort('robinson2024')} · {refShort('refalo2023')}</p>
+      <p className="muted small">{help} La série à l'échec est comptée comme volontaire : elle ne fait pas baisser tes charges. {refShort('robinson2024')} · {refShort('refalo2023')}</p>
       <div className="lbl" style={{ marginTop: 12 }}>Calibration du RIR</div>
       <p className="small" style={{ margin: 0 }}>{biasTxt}</p>
-      <p className="muted small">Tout le monde se trompe un peu sur son RIR, surtout loin de l'échec. En estimant ton RIR puis en continuant jusqu'à l'échec, l'app mesure ton écart et corrige ses calculs. 📚 {refShort('halperin2022')}</p>
+      <p className="muted small">Tout le monde se trompe un peu sur son RIR, surtout loin de l'échec. En estimant ton RIR puis en continuant jusqu'à l'échec, l'app mesure ton écart et corrige ses calculs. {refShort('halperin2022')}</p>
       <label className="row check-row" style={{ marginTop: 4 }}><input type="checkbox" checked={st.autoCalib} onChange={(e) => setOpt('autoCalib', e.target.checked)} /> Calibration automatique toutes les ~2 semaines (sur un exercice d'isolation)</label>
       {info.n > 0 && <button className="link small" onClick={resetCalibration}>Réinitialiser la calibration</button>}
     </>
@@ -69,12 +69,12 @@ function Account() {
     if (!navigator.onLine) { toast('Pas de connexion internet'); return; }
     ui.authBusy = true; refresh();
     try {
-      if (kind === 'login') { await Sync.signIn(email, password); toast('Connecté ✅'); }
+      if (kind === 'login') { await Sync.signIn(email, password); toast('Connecté'); }
       else if (kind === 'signup') {
         const needConfirm = await Sync.signUp(email, password);
-        if (needConfirm) { ui.authMode = 'login'; toast('📧 Clique sur le lien reçu par email, puis connecte-toi.'); } else toast('Compte créé ✅');
-      } else if (kind === 'reset') { await Sync.resetPassword(email); ui.authMode = 'login'; toast('📧 Email envoyé'); }
-      else if (kind === 'newpass') { await Sync.updatePassword(password); ui.recovery = false; toast('Mot de passe modifié ✅'); }
+        if (needConfirm) { ui.authMode = 'login'; toast('Clique sur le lien reçu par email, puis connecte-toi.'); } else toast('Compte créé');
+      } else if (kind === 'reset') { await Sync.resetPassword(email); ui.authMode = 'login'; toast('Email envoyé'); }
+      else if (kind === 'newpass') { await Sync.updatePassword(password); ui.recovery = false; toast('Mot de passe modifié'); }
     } catch (e) { toast(authMsg(e)); }
     ui.authBusy = false;
     refresh();
@@ -98,10 +98,10 @@ function Account() {
         <div className="muted small">Dernière synchro : {last}</div>
         {err && <div className="small" style={{ color: 'var(--bad)', marginTop: 4 }}>{err}</div>}
         <div className="row gap" style={{ marginTop: 10 }}>
-          <button className="btn sm" onClick={() => Sync.syncNow().then(() => { refresh(); const e = Sync.getLastError(); toast(e ? `⚠️ ${e}` : 'Synchronisé ☁️'); })}>🔄 Synchroniser</button>
+          <button className="btn sm" onClick={() => Sync.syncNow().then(() => { refresh(); const e = Sync.getLastError(); toast(e ? `${e}` : 'Synchronisé'); })}>Synchroniser</button>
           <button className="btn sm ghost danger" data-a="logout" onClick={() => {
             const n = Sync.pendingCount();
-            const msg = n ? `⚠️ ${n} changement(s) pas encore envoyé(s) seront perdus. Se déconnecter quand même ?`
+            const msg = n ? `${n} changement(s) pas encore envoyé(s) seront perdus. Se déconnecter quand même ?`
               : 'Se déconnecter ? Tes données restent dans la base et seront retirées de cet appareil.';
             if (confirm(msg)) Sync.signOut().then(() => toast('Déconnecté'));
           }}>Se déconnecter</button></div></div></>
@@ -141,19 +141,19 @@ export function More() {
   const user = Sync.getUser();
   return (
     <>
-      <h1>Plus</h1>
+      <h1>Profil</h1>
       <Account />
       <h3>Recommandations</h3>
       <div className="card">
         <div className="lbl">Moteur de progression</div>
-        <Chips value={st.engine} onPick={(v) => setOpt('engine', v)} options={[['science', '🧪 Science-based'], ['classic', 'Classique']]} />
+        <Chips value={st.engine} onPick={(v) => setOpt('engine', v)} options={[['science', 'Science-based'], ['classic', 'Classique']]} />
         <p className="muted small">{science()
           ? 'Charges calculées à partir de ton RIR et de ton 1RM estimé, ajustement pendant la séance, analyse du volume par muscle, détection de la fatigue et des plateaux.'
           : 'Double progression simple : +1 rep par séance, puis + incrément fixe, deload après plusieurs échecs.'}
           {' '}<button className="link small" data-v="science" onClick={() => go('science')}>Comment ça marche ?</button></p>
         {science() && <>
           <div className="lbl" style={{ marginTop: 10 }}>Objectif</div>
-          <Chips value={st.goal} onPick={(v) => setOpt('goal', v)} options={[['hypertrophy', '💪 Muscle (hypertrophie)'], ['strength', '🏋️ Force']]} />
+          <Chips value={st.goal} onPick={(v) => setOpt('goal', v)} options={[['hypertrophy', 'Muscle (hypertrophie)'], ['strength', 'Force']]} />
         </>}
         <div className="ex-grid" style={{ gridTemplateColumns: '1fr 1fr', marginTop: 12 }}>
           <NumSetting k="daysPerWeek" label="Séances / semaine" />
@@ -173,8 +173,8 @@ export function More() {
           <span className="muted small" style={{ alignSelf: 'end' }}>Pour les exercices lestés (tractions, dips, pompes).</span></div>
         <label className="row check-row"><input type="checkbox" checked={st.logRir} onChange={(e) => setOpt('logRir', e.target.checked)} /> Noter le RIR à chaque série{science() ? ' (recommandé)' : ''}</label>
         {science() && <div style={{ marginTop: 12 }}>{dl && dl.left > 0
-          ? <><span className="small">🧘 Décharge en cours ({dl.left} séance{dl.left > 1 ? 's' : ''})</span> <button className="link small" onClick={stopDeload}>Arrêter</button></>
-          : <button className="btn sm" onClick={startDeload}>🧘 Lancer une décharge maintenant</button>}</div>}
+          ? <><span className="small">Décharge en cours ({dl.left} séance{dl.left > 1 ? 's' : ''})</span> <button className="link small" onClick={stopDeload}>Arrêter</button></>
+          : <button className="btn sm" onClick={startDeload}>Lancer une décharge maintenant</button>}</div>}
       </div>
       <h3>Calculateur de disques</h3>
       <div className="card">
@@ -196,8 +196,8 @@ export function More() {
           ? 'Tes données sont sauvegardées dans la base en ligne. Tu peux aussi exporter un fichier JSON (copie de sécurité, ou pour les analyser ailleurs).'
           : 'Sans compte, tes données restent uniquement sur cet appareil (dans le navigateur). Exporte régulièrement un fichier de sauvegarde.'}</p>
         <div className="row gap">
-          <button className="btn sm" onClick={exportData}>⬇️ Exporter</button>
-          <label className="btn sm" style={{ display: 'inline-block' }}>⬆️ Importer<input type="file" accept="application/json,.json" hidden onChange={(e) => importData(e.target.files?.[0])} /></label>
+          <button className="btn sm" onClick={exportData}>Exporter</button>
+          <label className="btn sm" style={{ display: 'inline-block' }}>Importer<input type="file" accept="application/json,.json" hidden onChange={(e) => importData(e.target.files?.[0])} /></label>
           {!user && <button className="btn sm ghost danger" onClick={resetAll}>Tout effacer</button>}
         </div>
       </div>

@@ -7,14 +7,13 @@ import { Today } from './views/Today';
 import { Summary } from './views/Summary';
 import { ProgramView } from './views/Program';
 import { Generate, Programs } from './views/Programs';
-import { History } from './views/History';
-import { Stats } from './views/Stats';
+import { Progress } from './views/Progress';
 import { More } from './views/More';
 import { Science } from './views/Science';
 
 const VIEWS = {
   today: Today, summary: Summary, program: ProgramView, programs: Programs, generate: Generate,
-  history: History, stats: Stats, more: More, science: Science,
+  progress: Progress, history: Progress, stats: Progress, more: More, science: Science,
 } as const;
 
 export function App() {

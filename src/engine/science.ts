@@ -467,7 +467,7 @@ export function analyzeProgram(program: Pick<Program, 'days'>, settings: { daysP
       tips.push({ level: 'info', text: `${d.name} : environ ${min} min estimées.${hasSuperset ? '' : ' Associer des exercices d\'isolation en superset (ex. biceps/triceps) fait gagner du temps sans réduire le volume.'}`, refs: hasSuperset ? [] : ['weakley2017'] });
     }
   }
-  if (!tips.length) tips.push({ level: 'good', text: 'Programme équilibré : volume, fréquence et repos dans les fourchettes recommandées. 👌', refs: ['schoenfeld2017vol', 'schoenfeld2016rest'] });
+  if (!tips.length) tips.push({ level: 'good', text: 'Programme équilibré : volume, fréquence et repos dans les fourchettes recommandées.', refs: ['schoenfeld2017vol', 'schoenfeld2016rest'] });
   return { tips, vol, freq };
 }
 

@@ -120,10 +120,10 @@ export function Science() {
   return (
     <>
       <button className="link" onClick={() => go('more')}>← Retour</button>
-      <h1>🧪 Le mode science-based</h1>
+      <h1>Le mode science-based</h1>
       <p className="muted">Chaque recommandation de l'app suit une règle tirée de la recherche en sciences du sport. Touche « Pourquoi ? » sur un exercice pour voir le raisonnement.</p>
       {SECTIONS.map(([title, body, refs]) => (
-        <section className="card" key={title}><h2>{title}</h2><p>{body}</p><div className="muted small">📚 {refsLine(refs)}</div></section>
+        <section className="card" key={title}><h2>{title}</h2><p>{body}</p><div className="muted small">{refsLine(refs)}</div></section>
       ))}
       <section className="card"><h2>Références</h2>
         <ol className="ref-list">{Object.values(REFS).map((r) => <li key={r}>{r}</li>)}</ol>

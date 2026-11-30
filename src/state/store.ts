@@ -124,11 +124,11 @@ export function replaceState(next: AppState): void { state = next; }
 
 /* ----- État d'écran (non persisté) ----- */
 
-export type View = 'today' | 'program' | 'programs' | 'generate' | 'history' | 'stats' | 'more' | 'summary' | 'science';
+export type View = 'today' | 'program' | 'programs' | 'generate' | 'progress' | 'history' | 'stats' | 'more' | 'summary' | 'science';
 
 export interface UIState {
   view: View;
-  histTab: 'sessions' | 'exercises';
+  histTab: 'overview' | 'sessions' | 'exercises';
   exName: string | null;
   summaryId: string | null;
   calcWeight: string;
@@ -145,12 +145,14 @@ export interface UIState {
   swapEntry: number | null;
   swapReason: 'busy' | 'pain' | 'other';
   toast: string | null;
+  /** Séance en cours : exercice affiché en grand (null = automatique). */
+  focusEi: number | null;
 }
 
 export const ui: UIState = {
-  view: 'today', histTab: 'sessions', exName: null, summaryId: null, calcWeight: '',
+  view: 'today', histTab: 'overview', exName: null, summaryId: null, calcWeight: '',
   authMode: 'login', authBusy: false, recovery: false, why: new Set(), openEx: new Set(),
-  budget: null, goalForm: false, analysisOpen: true, gen: null, genSwap: null, swapEntry: null, swapReason: 'busy', toast: null,
+  budget: null, goalForm: false, analysisOpen: true, gen: null, genSwap: null, swapEntry: null, swapReason: 'busy', toast: null, focusEi: null,
 };
 
 /* ----- Abonnement (React) ----- */
@@ -165,7 +167,7 @@ export function refresh(): void { version++; listeners.forEach((l) => l()); }
 let saveFailed = false;
 export function save(): void {
   try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); saveFailed = false; }
-  catch { if (!saveFailed) { saveFailed = true; toast('⚠️ Impossible de sauvegarder sur cet appareil'); } }
+  catch { if (!saveFailed) { saveFailed = true; toast('Impossible de sauvegarder sur cet appareil'); } }
 }
 /** Sauvegarde puis redessine. */
 export function commit(): void { save(); refresh(); }

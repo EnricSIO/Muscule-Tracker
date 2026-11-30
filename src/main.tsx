@@ -6,6 +6,14 @@ import { App } from './App';
 import * as logic from './state/logic';
 import * as store from './state/store';
 import * as Sync from './sync/sync';
+import '@fontsource/inter/400.css';
+import '@fontsource/inter/500.css';
+import '@fontsource/inter/600.css';
+import '@fontsource/inter/700.css';
+import '@fontsource/barlow-condensed/500.css';
+import '@fontsource/barlow-condensed/600.css';
+import '@fontsource/barlow-condensed/700.css';
+import '@fontsource/barlow-condensed/800.css';
 import './styles.css';
 
 if (store.state.active) store.ui.view = 'today';

@@ -17,7 +17,7 @@ export function weeklyReport(): Note[] {
   const items: Note[] = [];
   const target = st.daysPerWeek || 3;
   items.push({ level: week.length >= target ? 'good' : week.length ? 'info' : 'warn', refs: [],
-    text: `${week.length} séance${week.length > 1 ? 's' : ''} sur ${target} prévue${target > 1 ? 's' : ''} ces 7 derniers jours.${week.length >= target ? ' Régularité au top 💪' : ''}` });
+    text: `${week.length} séance${week.length > 1 ? 's' : ''} sur ${target} prévue${target > 1 ? 's' : ''} ces 7 derniers jours.${week.length >= target ? ' Régularité au top' : ''}` });
 
   if (science() && week.length) {
     const vol = volumeByMuscle(week.flatMap((s) => s.entries), (e) => findEx(e.exId));
@@ -29,7 +29,7 @@ export function weeklyReport(): Note[] {
     if (relevant.length) {
       items.push({ level: low.length ? 'warn' : 'good', refs: st.volumeTarget === 'efficient' ? ['iversen2021', 'pelland2024'] : ['schoenfeld2017vol', 'pelland2024'],
         text: low.length ? `Sous ta cible (${T.range} séries dures) cette semaine : ${low.map((m) => `${MUSCLES[m]} ${r1(vol[m])}`).join(' · ')}.`
-          : `Tous les muscles de ton programme sont dans ta cible de ${T.range} séries dures. 👌${high.length ? ` (${high.map((m) => MUSCLES[m]).join(', ')} au-dessus : gains marginaux.)` : ''}` });
+          : `Tous les muscles de ton programme sont dans ta cible de ${T.range} séries dures.${high.length ? ` (${high.map((m) => MUSCLES[m]).join(', ')} au-dessus : gains marginaux.)` : ''}` });
     }
     let total = 0; let logged = 0; const diffs: number[] = [];
     for (const s of week) for (const e of s.entries) {
@@ -63,12 +63,12 @@ export function weeklyReport(): Note[] {
     changes.sort((a, b) => b.pct - a.pct);
     const ups = changes.filter((c) => c.pct >= 1).slice(0, 3);
     const downs = changes.filter((c) => c.pct <= -3);
-    if (ups.length) items.push({ level: 'good', refs: [], text: `📈 Sur 4 semaines : ${ups.map((c) => `${c.name} +${r1(c.pct)} %`).join(' · ')} (1RM estimé).` });
-    if (downs.length) items.push({ level: 'warn', text: `📉 En baisse sur 4 semaines : ${downs.map((c) => `${c.name} ${r1(c.pct)} %`).join(' · ')}. Sommeil, récupération, ou décharge à prévoir ?`, refs: ['bell2023'] });
+    if (ups.length) items.push({ level: 'good', refs: [], text: `Sur 4 semaines : ${ups.map((c) => `${c.name} +${r1(c.pct)} %`).join(' · ')} (1RM estimé).` });
+    if (downs.length) items.push({ level: 'warn', text: `En baisse sur 4 semaines : ${downs.map((c) => `${c.name} ${r1(c.pct)} %`).join(' · ')}. Sommeil, récupération, ou décharge à prévoir ?`, refs: ['bell2023'] });
     if (!ups.length && !downs.length) items.push({ level: 'info', refs: [], text: 'Performances stables sur 4 semaines.' });
   }
   const prs = week.reduce((n, s) => n + (s.prs || []).length, 0);
-  if (prs) items.push({ level: 'good', refs: [], text: `🏆 ${prs} record${prs > 1 ? 's' : ''} battu${prs > 1 ? 's' : ''} cette semaine.` });
+  if (prs) items.push({ level: 'good', refs: [], text: `${prs} record${prs > 1 ? 's' : ''} battu${prs > 1 ? 's' : ''} cette semaine.` });
   return items;
 }
 
@@ -87,14 +87,14 @@ function Goals() {
   const [target, setTarget] = useState('');
   return (
     <>
-      <h3>🎯 Objectifs</h3>
+      <h3>Objectifs</h3>
       <div className="card">
         {!goals.length && <p className="muted small" style={{ marginTop: 0 }}>Fixe un objectif de force (ex. développé couché à 100 kg de 1RM estimé) : l'app projette la date d'atteinte d'après ta progression réelle.</p>}
         {goals.map((g) => {
           const pr = projectGoal(goalPoints(g.name), g.target);
           const pct = Math.min(100, (pr.current / g.target) * 100 || 0);
           let txt: string;
-          if (pr.reached) txt = '✅ Objectif atteint ! Fixe-toi le suivant.';
+          if (pr.reached) txt = 'Objectif atteint ! Fixe-toi le suivant.';
           else if (pr.notEnough) txt = 'Projection disponible après 3 séances sur au moins 10 jours.';
           else if (pr.stalled) txt = 'Pas de progression sur les 8 dernières semaines : change de variante ou de fourchette de reps pour relancer.';
           else txt = (pr.days || 0) > 365 ? `Plus d'un an au rythme actuel (+${r1(pr.slopePerWeek || 0)} kg/sem.).`
@@ -126,7 +126,7 @@ function Goals() {
   );
 }
 
-export function Stats() {
+export function StatsBody() {
   const ss = state.sessions;
   const now = Date.now();
   const wk = startOfWeek(now);
@@ -151,20 +151,19 @@ export function Stats() {
   const report = weeklyReport();
   return (
     <>
-      <h1>Stats</h1>
-      {report.length > 0 && <><h3>🧠 Bilan de la semaine</h3><div className="card"><TipsList items={report} /></div></>}
+      {report.length > 0 && <><h3>Bilan de la semaine</h3><div className="card"><TipsList items={report} /></div></>}
       <Goals />
       <h3>Chiffres clés</h3>
-      <div className="kpis">
+      <div className="kpis two">
         <div className="kpi"><div className="v">{thisWeek}</div><div className="k">Séances cette semaine</div></div>
-        <div className="kpi"><div className="v">{streak} 🔥</div><div className="k">Semaines d'affilée</div></div>
+        <div className="kpi"><div className="v">{streak}</div><div className="k">Semaines d'affilée</div></div>
         <div className="kpi"><div className="v">{ss.length}</div><div className="k">Séances au total</div></div>
         <div className="kpi"><div className="v">{prCount}</div><div className="k">Records battus</div></div>
       </div>
       <h3>Séries par muscle · 7 derniers jours</h3>
       <div className="card"><MuscleBars vol={vol7} />
-        <p className="muted small" style={{ marginBottom: 0 }}>Chaque série en plus rapporte un peu moins que la précédente : ~5 séries par muscle donnent déjà une bonne partie des gains (meilleur rapport efficacité/temps), 10 à 20 donnent plus de croissance au total. Change ta cible dans Plus.
-          📚 {refShort('schoenfeld2017vol')} · {refShort('pelland2024')} · {refShort('iversen2021')}</p></div>
+        <p className="muted small" style={{ marginBottom: 0 }}>Chaque série en plus rapporte un peu moins que la précédente : ~5 séries par muscle donnent déjà une bonne partie des gains (meilleur rapport efficacité/temps), 10 à 20 donnent plus de croissance au total. Change ta cible dans Profil.
+          <br />{refShort('schoenfeld2017vol')} · {refShort('pelland2024')} · {refShort('iversen2021')}</p></div>
       <h3>Assiduité (12 semaines)</h3>
       <div className="card"><div className="heat">
         {Array.from({ length: 12 }, (_, c) => (

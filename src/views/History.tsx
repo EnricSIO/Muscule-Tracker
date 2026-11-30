@@ -34,7 +34,7 @@ function ExerciseDetail({ name }: { name: string }) {
   let ex: Exercise | null = null;
   for (const d of state.program.days) for (const x of d.exercises) if (norm(x.name) === norm(name)) ex = ex || x;
   const tr = ex ? exerciseTrend(withOffset(exHistory(ex, { includeDeload: false }), bwOffset(ex)), targetRir(ex, state.settings)) : null;
-  const trTxt = tr ? (tr.plateauWeeks ? `⚠️ Plateau depuis ${tr.plateauWeeks} semaines` : tr.trend === 'up' ? '📈 En progression' : tr.trend === 'down' ? '📉 En baisse (fatigue ?)' : '➡️ Stable') : '';
+  const trTxt = tr ? (tr.plateauWeeks ? `Plateau depuis ${tr.plateauWeeks} semaines` : tr.trend === 'up' ? 'En progression' : tr.trend === 'down' ? 'En baisse (fatigue ?)' : 'Stable') : '';
   return (
     <>
       <button className="link" onClick={() => { ui.exName = null; refresh(); }}>← Tous les exercices</button>
@@ -46,7 +46,7 @@ function ExerciseDetail({ name }: { name: string }) {
       </div>
       {pts.length >= 2
         ? <div className="card"><LineChart data={pts.map((p) => ({ x: p.t, y1: p.rm, y2: p.top }))} />
-          <div className="legend"><span><i style={{ background: 'var(--accent)' }} />1RM estimé</span><span><i style={{ background: 'var(--good)' }} />Charge de travail</span></div></div>
+          <div className="legend"><span><i style={{ background: 'var(--accent)' }} />1RM estimé</span><span><i style={{ background: 'var(--info)' }} />Charge de travail</span></div></div>
         : <p className="muted small">Le graphique apparaît à partir de 2 séances.</p>}
       <div className="card"><ul className="hist-sets" style={{ margin: 0 }}>
         {[...pts].reverse().map((p, i) => <li key={i} style={{ border: 0, padding: '4px 0' }}><span className="muted small">{dateLabel(p.t)}{p.deload ? ' (décharge)' : ''}</span> — <span className="num">{setsLabel(p.sets)}</span></li>)}
@@ -55,26 +55,20 @@ function ExerciseDetail({ name }: { name: string }) {
   );
 }
 
-export function History() {
-  const tabs = (
-    <div className="chips" style={{ marginBottom: 12 }}>
-      <button className={`chip ${ui.histTab === 'sessions' ? 'on' : ''}`} onClick={() => { ui.histTab = 'sessions'; ui.exName = null; refresh(); }}>Séances</button>
-      <button className={`chip ${ui.histTab === 'exercises' ? 'on' : ''}`} onClick={() => { ui.histTab = 'exercises'; ui.exName = null; refresh(); }}>Exercices</button>
-    </div>
-  );
-  if (ui.histTab === 'exercises') return <><h1>Historique</h1>{tabs}{ui.exName ? <ExerciseDetail name={ui.exName} /> : <ExerciseList />}</>;
-  if (!state.sessions.length) return <><h1>Historique</h1>{tabs}<div className="empty">Pas encore de séance enregistrée.</div></>;
+/** Séances ou exercices (selon ui.histTab), sans titre : affiché dans l'onglet Progrès. */
+export function HistoryBody() {
+  if (ui.histTab === 'exercises') return ui.exName ? <ExerciseDetail name={ui.exName} /> : <ExerciseList />;
+  if (!state.sessions.length) return <div className="empty">Pas encore de séance enregistrée.</div>;
   const list = [...state.sessions].reverse();
   return (
     <>
-      <h1>Historique</h1>{tabs}
       {list.map((s) => (
         <details className="card hist-item" key={s.id}>
           <summary><span><b>{s.dayName}</b>{s.deload && <> <span className="badge deload">décharge</span></>}<br />
             <span className="muted small">{dateLabel(s.date, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</span></span>
-            <span className="muted small num" style={{ textAlign: 'right' }}>{duration(s.end - s.date)}<br />{fmt(Math.round(volume(s.entries)))} kg{(s.prs || []).length ? ' · 🏆' : ''}</span></summary>
+            <span className="muted small" style={{ textAlign: 'right' }}><span className="num" style={{ fontSize: 18, color: 'var(--text)' }}>{duration(s.end - s.date)}</span><br />{fmt(Math.round(volume(s.entries)))} kg{(s.prs || []).length ? ' · record' : ''}</span></summary>
           <ul className="hist-sets">{s.entries.map((e, i) => <li key={i}><b>{e.name}</b><span className="muted num">{setsLabel(e.sets)}</span></li>)}</ul>
-          {s.notes && <p className="muted small">📝 {s.notes}</p>}
+          {s.notes && <p className="muted small">{s.notes}</p>}
           <button className="link danger" onClick={() => deleteSession(s.id)}>Supprimer cette séance</button>
         </details>
       ))}

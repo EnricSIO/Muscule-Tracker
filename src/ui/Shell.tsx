@@ -3,23 +3,25 @@ import { useEffect, useState, useSyncExternalStore } from 'react';
 import { addTimer, checkTimer, getTimer, onTimerChange, stopTimer } from '../state/timer';
 import { go, ui, type View } from '../state/store';
 import { mmss } from '../state/format';
+import { Icon, type IconName } from './Icon';
 
-const NAV: [View, string, string][] = [
-  ['today', '🏋️', 'Séance'],
-  ['program', '📋', 'Programme'],
-  ['history', '🗓️', 'Historique'],
-  ['stats', '📈', 'Stats'],
-  ['more', '⚙️', 'Plus'],
+const NAV: [View, IconName, string][] = [
+  ['today', 'dumbbell', 'Séance'],
+  ['program', 'list', 'Programme'],
+  ['progress', 'chart', 'Progrès'],
+  ['more', 'user', 'Profil'],
 ];
-const NAV_OF: Partial<Record<View, View>> = { summary: 'today', science: 'more', programs: 'program', generate: 'program' };
+const NAV_OF: Partial<Record<View, View>> = {
+  summary: 'today', science: 'more', programs: 'program', generate: 'program', history: 'progress', stats: 'progress',
+};
 
 export function Nav() {
   const current = NAV_OF[ui.view] || ui.view;
   return (
     <nav className="nav" id="nav">
       {NAV.map(([v, ico, label]) => (
-        <button key={v} data-v={v} className={current === v ? 'on' : ''} onClick={() => { if (v === 'history') ui.exName = null; go(v); }}>
-          <span className="ico">{ico}</span>{label}
+        <button key={v} data-v={v} className={current === v ? 'on' : ''} onClick={() => { if (v === 'progress') ui.exName = null; go(v); }}>
+          <Icon name={ico} />{label}
         </button>
       ))}
     </nav>
@@ -50,7 +52,7 @@ export function TimerBar() {
         <span id="timer-t" className="timer-t">{over ? `C'est reparti ! +${mmss(-left)}` : mmss(left)}</span>
         <button className="tbtn" onClick={() => addTimer(-15)}>−15</button>
         <button className="tbtn" onClick={() => addTimer(30)}>+30</button>
-        <button className="tbtn" onClick={stopTimer} aria-label="Arrêter le minuteur">✕</button>
+        <button className="tbtn" onClick={stopTimer} aria-label="Arrêter le minuteur"><Icon name="close" size="sm" /></button>
       </div>
       {timer.next && <div id="timer-next" className="timer-next">Ensuite : {timer.next}</div>}
     </div>

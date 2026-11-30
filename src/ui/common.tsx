@@ -32,7 +32,7 @@ export const numTxt = (v: number | null | undefined, emptyZero = true): string =
 export function Refs({ refs, more = false }: { refs?: string[]; more?: boolean }) {
   if (!refs || !refs.length) return null;
   return (
-    <div className="refs">📚 {refsLine(refs)}
+    <div className="refs">{refsLine(refs)}
       {more && <> <button className="link small" onClick={() => go('science')}>En savoir plus</button></>}
     </div>
   );
@@ -47,7 +47,7 @@ export function TipsList({ items }: { items: Note[] }) {
     <ul className="tips">
       {items.map((t, i) => (
         <li key={i} className={t.level || 'info'}>{t.text}
-          {t.refs && t.refs.length > 0 && <div className="muted small">📚 {refsLine(t.refs)}</div>}
+          {t.refs && t.refs.length > 0 && <div className="muted small">{refsLine(t.refs)}</div>}
         </li>
       ))}
     </ul>

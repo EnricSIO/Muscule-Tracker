@@ -1,73 +1,101 @@
-/* Écran d'accueil : prochaine séance, cartes du coach, durée estimée. */
+/* Accueil : prochaine séance, indicateurs, messages du coach, durée estimée. */
+import { useState } from 'react';
 import { fitToTime } from '../engine/science';
 import { isNum } from '../engine/util';
 import type { Day, Exercise, Target } from '../engine/types';
 import {
-  KIND_LABEL, coachSeen, computeTarget, dayMinutes, deloadStatus, durationFactor, groupLabels, nextDay, restFallback,
+  KIND_LABEL, coachSeen, computeTarget, dayMinutes, deloadStatus, durationFactor, entryBest, exHistory, groupLabels, nextDay, restFallback,
   snoozeDeload, startDeload, startSession, stopDeload, undoCoach,
 } from '../state/logic';
 import { go, refresh, science, state, toast, ui } from '../state/store';
-import { DAY, dateLabel, daysAgo, refShort, refsLine, repsLabel, startOfWeek, weightLabel } from '../state/format';
+import { DAY, WEEK, dateLabel, daysAgo, fmt, r1, refShort, refsLine, repsLabel, startOfWeek, weightLabel } from '../state/format';
 import * as Sync from '../sync/sync';
 import { Why } from '../ui/common';
+import { Icon, Spark } from '../ui/Icon';
 import { Session } from './Session';
 
-export function TargetRow({ ex, t, label, k }: { ex: Exercise; t: Target; label?: string; k: string }) {
+/** Valeurs de 1RM estimé des dernières séances d'un exercice (pour la mini-courbe). */
+function sparkValues(ex: Exercise): number[] {
+  return exHistory(ex, { includeDeload: false }).slice(0, 8).map((h) => entryBest(h.entry)).filter((v) => v > 0).reverse();
+}
+
+/** Ligne d'exercice : nom, mini-courbe, objectif, badge ; un toucher affiche le « pourquoi ». */
+export function ExRow({ ex, t, label, k }: { ex: Exercise; t: Target; label?: string; k: string }) {
   const open = ui.why.has(k);
   const toggle = () => { open ? ui.why.delete(k) : ui.why.add(k); refresh(); };
+  // Lesté : « +15 kg » (le poids du corps est sous-entendu) ; sinon « 80 kg » ; poids du corps seul : « PDC »
+  const [w, unit] = ex.bw ? (t.weight > 0 ? [`+${fmt(t.weight)}`, 'kg'] : ['PDC', ''])
+    : t.weight > 0 ? [fmt(t.weight), 'kg'] : [weightLabel(t.weight, ex), ''];
   return (
-    <li className="tap" onClick={toggle} data-k={k}>
-      <span>{label && <span className="lbl-badge">{label}</span>}{ex.name}</span>
-      <span className="tgt">{weightLabel(t.weight, ex)} · {repsLabel(t.reps)}
-        {science() && isNum(t.rir) && <> <span className="muted small">@{t.rir} RIR</span></>}</span>
-      <span className="row" style={{ gap: 6 }}>
-        <span className={`badge ${t.kind}`}>{KIND_LABEL[t.kind]}</span>
-        {t.plateau ? <span className="badge retry">Plateau</span> : null}
-        <span className="muted small">{open ? '▲' : 'Pourquoi ?'}</span>
-      </span>
-      {open && <div className="full" onClick={(e) => e.stopPropagation()}><div className="small">{t.msg}</div><Why t={t} /></div>}
-    </li>
+    <>
+      <div className="exrow" onClick={toggle} data-k={k}>
+        <div className="name">{label && label.length > 1 && <span className="lbl-badge">{label}</span>}{ex.name}</div>
+        <Spark values={sparkValues(ex)} />
+        <div className="val"><b>{w}{unit && <span style={{ fontSize: 15 }}> {unit}</span>}</b>
+          <span>{repsLabel(t.reps)}{science() && isNum(t.rir) ? ` · ${t.rir} RIR` : ''}</span></div>
+        <span className={`badge ${t.kind}`}>{t.kind === 'up' && <Icon name="up" size="xs" />}{t.kind === 'down' && <Icon name="down" size="xs" />}{KIND_LABEL[t.kind].replace(/^[↑↓↻] ?/u, '')}</span>
+      </div>
+      {open && <div className="exrow-why"><div className="small">{t.msg}</div><Why t={t} />{t.plateau ? <div className="small" style={{ color: 'var(--warn)', marginTop: 6 }}>Plateau depuis {t.plateau} semaines</div> : null}</div>}
+    </>
   );
 }
 
-function CoachCard() {
+function CoachNotice() {
+  const [open, setOpen] = useState(false);
   const log = (state.settings.coachLog || []).filter((x) => !x.seen);
   if (!log.length) return null;
   return (
-    <div className="card coach" style={{ marginTop: 10 }}><b>🤖 J'ai ajusté ton programme</b>
-      {log.map((x) => (
-        <div className="coach-item" key={x.id}>
+    <div className="card coach" style={{ marginTop: 10, padding: 14 }}>
+      <div className="row" style={{ flexWrap: 'nowrap', cursor: 'pointer' }} onClick={() => setOpen(!open)}>
+        <Icon name="spark" size="sm" /><span className="grow small"><b>J'ai ajusté ton programme</b> · {log.length} changement{log.length > 1 ? 's' : ''}</span>
+        <Icon name="chevron" size="sm" className="muted" />
+      </div>
+      {open && log.map((x) => (
+        <div key={x.id} style={{ borderTop: '1px solid var(--line)', marginTop: 10, paddingTop: 10 }}>
           <div className="small"><b>{x.text}</b> <span className="muted">({x.day || ''})</span></div>
-          <div className="muted small">{x.why}{x.refs && x.refs.length ? ` 📚 ${refsLine(x.refs)}` : ''}</div>
+          <div className="muted small">{x.why}{x.refs && x.refs.length ? ` · ${refsLine(x.refs)}` : ''}</div>
           {x.prev && <button className="link small" data-a="coach-undo" onClick={() => {
             if (undoCoach(x.id)) { toast('Changement annulé'); refresh(); } else toast('Impossible d\'annuler (exercice déjà modifié)');
           }}>Annuler ce changement</button>}
         </div>
       ))}
-      <button className="btn sm" style={{ marginTop: 6 }} onClick={coachSeen}>OK, compris</button>
+      {open && <button className="btn sm" style={{ marginTop: 8 }} onClick={coachSeen}>OK, compris</button>}
     </div>
   );
 }
 
-function TimeBox({ day }: { day: Day }) {
+function TimeLine({ day }: { day: Day }) {
   const est = dayMinutes(day);
   const factor = durationFactor(day);
   const fit = ui.budget ? fitToTime(day.exercises, ui.budget, restFallback(), factor) : null;
   const opts = [30, 45, 60, 75].filter((m) => m < est);
   return (
-    <div className="timebox">
-      <div className="small">⏱ Durée estimée : <b>~{est} min</b>{factor !== 1 && <> <span className="muted">(calibrée sur tes séances)</span></>}</div>
+    <>
       {opts.length > 0 && (
-        <div className="row" style={{ gap: 6, marginTop: 6 }}><span className="muted small">Pressé ?</span>
+        <div className="timebox"><Icon name="clock" size="sm" /><span>Pressé ?</span>
           {opts.map((m) => <button key={m} className={`chip sm ${ui.budget === m ? 'on' : ''}`} data-a="budget" data-v={m}
             onClick={() => { ui.budget = ui.budget === m ? null : m; refresh(); }}>{m} min</button>)}
         </div>
       )}
-      {fit && <div className="muted small" style={{ marginTop: 6 }}>{fit.removed
-        ? `On garde l'intensité et les polyarticulaires, et on retire ${fit.removed} série${fit.removed > 1 ? 's' : ''} (isolation d'abord) → ~${fit.minutes} min. Réduire le volume en gardant la charge préserve les acquis à court terme. 📚 ${refShort('bickel2011')}`
+      {fit && <div className="muted small" style={{ marginTop: 8 }}>{fit.removed
+        ? `On garde les charges et les polyarticulaires, et on retire ${fit.removed} série${fit.removed > 1 ? 's' : ''} (isolation d'abord) → ~${fit.minutes} min. ${refShort('bickel2011')}`
         : 'Ça tient déjà dans ce temps.'}</div>}
-    </div>
+    </>
   );
+}
+
+/** Variation moyenne du 1RM estimé sur 4 semaines (exercices du programme). */
+function strengthTrend(): number | null {
+  const now = Date.now();
+  const pcts: number[] = [];
+  for (const d of state.program.days) for (const ex of d.exercises) {
+    const h = exHistory(ex, { includeDeload: false });
+    const best = (a: number, b: number) => Math.max(0, ...h.filter((x) => x.session.date >= a && x.session.date < b).map((x) => entryBest(x.entry)));
+    const cur = best(now - 4 * WEEK, now + 1);
+    const prev = best(now - 8 * WEEK, now - 4 * WEEK);
+    if (cur > 0 && prev > 0) pcts.push((cur / prev - 1) * 100);
+  }
+  return pcts.length ? pcts.reduce((a, b) => a + b, 0) / pcts.length : null;
 }
 
 export function Today() {
@@ -76,66 +104,85 @@ export function Today() {
   if (!nd) {
     return <div className="empty">Aucune séance dans ton programme.<br /><br /><button className="btn primary" onClick={() => go('program')}>Créer mon programme</button></div>;
   }
-  const weekCount = state.sessions.filter((s) => s.date >= startOfWeek(Date.now())).length;
-  const last = state.sessions[state.sessions.length - 1];
+  const ss = state.sessions;
+  const weekCount = ss.filter((s) => s.date >= startOfWeek(Date.now())).length;
+  const last = ss[ss.length - 1];
   const others = state.program.days.filter((d) => d.id !== nd.id);
   const labels = groupLabels(nd.exercises);
   const dl = state.settings.deload;
   const advice = deloadStatus();
   const user = Sync.getUser();
   const gap = last ? Math.floor((Date.now() - last.date) / DAY) : 0;
+  const weeks = new Set(ss.map((s) => startOfWeek(s.date)));
+  let streak = 0; let w = startOfWeek(Date.now());
+  if (!weeks.has(w)) w -= WEEK;
+  while (weeks.has(w)) { streak++; w = startOfWeek(w - 3 * DAY); }
+  const trend = strengthTrend();
+  const prs = ss.filter((s) => s.date >= Date.now() - 30 * DAY).reduce((n, s) => n + (s.prs || []).length, 0);
   let nudge = false;
   try { nudge = Sync.enabled && !user && !localStorage.getItem('muscu.nudge'); } catch { /* ignore */ }
   return (
     <>
-      <div className="row between"><span className="muted small">{dateLabel(Date.now(), { weekday: 'long', day: 'numeric', month: 'long' })}</span>
-        <span className="muted small">{weekCount} séance{weekCount > 1 ? 's' : ''} cette semaine</span></div>
-      {user && <div className="muted small" data-sync-status>{Sync.statusLabel()}</div>}
-      {nudge && (
-        <div className="card nudge" style={{ marginTop: 10 }}>
-          <b>☁️ Sauvegarde tes séances en ligne</b>
-          <p className="muted small" style={{ margin: '4px 0 8px' }}>Crée un compte pour ne jamais perdre ton historique et le retrouver sur tous tes appareils.</p>
-          <div className="row gap"><button className="btn sm primary" onClick={() => go('more')}>Créer un compte</button>
-            <button className="link" onClick={() => { try { localStorage.setItem('muscu.nudge', '1'); } catch { /* ignore */ } refresh(); }}>Plus tard</button></div>
+      <div className="topline">
+        <span>{dateLabel(Date.now(), { weekday: 'long', day: 'numeric', month: 'long' })}</span>
+        <span>{user ? <span data-sync-status>{Sync.statusLabel()}</span> : streak ? `${streak} sem. d'affilée` : ''}</span>
+      </div>
+      <div className="hero">
+        <div className="eyebrow">Prochaine séance</div>
+        <h1>{nd.name}</h1>
+        <div className="meta">{nd.exercises.length} exercice{nd.exercises.length > 1 ? 's' : ''} · ~{dayMinutes(nd)} min{science() ? '' : ' · mode classique'}</div>
+      </div>
+      {ss.length > 0 && (
+        <div className="kpis">
+          <div className="kpi"><div className="v">{weekCount}<span className="muted" style={{ fontSize: 16 }}>/{state.settings.daysPerWeek}</span></div><div className="k">séances cette sem.</div></div>
+          <div className="kpi"><div className="v">{trend === null ? '—' : `${trend >= 0 ? '+' : ''}${r1(trend)} %`}</div><div className="k">force sur 4 sem.</div></div>
+          <div className="kpi"><div className="v">{prs}</div><div className="k">records ce mois</div></div>
         </div>
       )}
-      {dl && dl.left > 0 && (
-        <div className="card alert deload" style={{ marginTop: 10 }}><b>🧘 Décharge en cours</b>
-          <p className="small" style={{ margin: '4px 0' }}>Encore {dl.left} séance{dl.left > 1 ? 's' : ''} allégée{dl.left > 1 ? 's' : ''} : moitié des séries, −10 % de charge.</p>
-          <button className="link small" onClick={stopDeload}>Arrêter la décharge</button></div>
+      {nudge && (
+        <div className="notice"><Icon name="cloud" size="sm" /><span className="grow">Crée un compte pour sauvegarder tes séances en ligne.</span>
+          <button className="link small" onClick={() => go('more')}>Créer</button>
+          <button className="icon-btn" style={{ width: 30, height: 30 }} aria-label="Plus tard" onClick={() => { try { localStorage.setItem('muscu.nudge', '1'); } catch { /* ignore */ } refresh(); }}><Icon name="close" size="xs" /></button></div>
       )}
-      <CoachCard />
+      {dl && dl.left > 0 && (
+        <div className="notice bad"><Icon name="pause" size="sm" /><span className="grow"><b>Décharge en cours</b> · encore {dl.left} séance{dl.left > 1 ? 's' : ''} allégée{dl.left > 1 ? 's' : ''}</span>
+          <button className="link small" onClick={stopDeload}>Arrêter</button></div>
+      )}
+      <CoachNotice />
       {gap >= 14 && (
-        <div className="card alert" style={{ marginTop: 10, borderColor: 'var(--accent)' }}><b>👋 Bon retour !</b>
-          <p className="small" style={{ margin: '4px 0 0' }}>{gap} jours depuis ta dernière séance. J'ai allégé les charges pour reprendre en douceur ; elles remonteront vite selon ton RIR.</p>
-          <div className="muted small">📚 {refShort('bosquet2013')}</div></div>
+        <div className="notice"><Icon name="info" size="sm" /><span className="grow"><b>Bon retour !</b> {gap} jours sans séance : charges allégées pour reprendre en douceur. <span className="muted">{refShort('bosquet2013')}</span></span></div>
       )}
       {advice && (
-        <div className="card alert retry" style={{ marginTop: 10 }}><b>🧪 Décharge conseillée</b>
-          <p className="small" style={{ margin: '4px 0' }}>{advice.reason} Une semaine allégée (moitié des séries, −10 % de charge) permet de récupérer puis de repartir plus fort.</p>
-          <div className="muted small">📚 {refsLine(advice.refs)}</div>
-          <div className="row gap" style={{ marginTop: 8 }}><button className="btn sm primary" onClick={startDeload}>Lancer la décharge</button>
-            <button className="link" onClick={snoozeDeload}>Plus tard</button></div></div>
+        <div className="notice warn" style={{ flexWrap: 'wrap' }}><Icon name="pause" size="sm" />
+          <span className="grow"><b>Décharge conseillée.</b> {advice.reason} <span className="muted">{refsLine(advice.refs)}</span></span>
+          <div className="row" style={{ width: '100%', gap: 12 }}><button className="btn sm primary" onClick={startDeload}>Lancer la décharge</button>
+            <button className="link small" onClick={snoozeDeload}>Plus tard</button></div></div>
       )}
-      <section className="card" style={{ marginTop: 10 }}>
-        <div className="muted small">Prochaine séance{science() ? ' · 🧪 recommandations science-based' : ''}</div>
-        <h1>{nd.name}</h1>
-        <ul className="preview">
-          {nd.exercises.length
-            ? nd.exercises.map((ex, i) => <TargetRow key={ex.id} ex={ex} t={computeTarget(ex)} label={labels[i]} k={`p-${ex.id}`} />)
-            : <li className="muted">Aucun exercice</li>}
-        </ul>
-        <TimeBox day={nd} />
-        <button className="btn primary big" data-a="start" onClick={() => startSession(nd.id, ui.budget)}>Démarrer la séance{ui.budget ? ` (${ui.budget} min)` : ''}</button>
-      </section>
-      {others.length > 0 && <>
-        <h3>Ou faire une autre séance</h3>
-        <div className="chips">{others.map((d) => <button key={d.id} className="chip" onClick={() => startSession(d.id, ui.budget)}>{d.name}</button>)}</div>
-      </>}
-      {last && <>
-        <h3>Dernière séance</h3>
-        <button className="list-btn" onClick={() => { ui.summaryId = last.id; go('summary'); }}><span>{last.dayName}</span><span className="muted">{dateLabel(last.date)}{daysAgo(last.date)}</span></button>
-      </>}
+      <div className="exlist">
+        {nd.exercises.length
+          ? nd.exercises.map((ex, i) => <ExRow key={ex.id} ex={ex} t={computeTarget(ex)} label={labels[i]} k={`p-${ex.id}`} />)
+          : <div className="muted">Aucun exercice</div>}
+      </div>
+      <TimeLine day={nd} />
+      <button className="btn primary big" data-a="start" onClick={() => startSession(nd.id, ui.budget)}>Commencer la séance{ui.budget ? ` · ${ui.budget} min` : ''}</button>
+      {(others.length > 0 || last) && (
+        <div className="others">
+          {others.length > 0 && <>
+            <h3>Autre séance</h3>
+            <div className="chips">{others.map((d) => <button key={d.id} className="chip" onClick={() => startSession(d.id, ui.budget)}>{d.name}</button>)}</div>
+          </>}
+          {last && <>
+            <h3>Dernière séance</h3>
+            <button className="list-btn" onClick={() => { ui.summaryId = last.id; go('summary'); }}>
+              <span><b>{last.dayName}</b><br /><span className="muted small">{dateLabel(last.date)}{daysAgo(last.date)}</span></span>
+              <span className="num" style={{ fontSize: 18 }}>{fmt(Math.round(last.entries.reduce((a, e) => a + e.sets.length, 0)))} séries</span>
+            </button>
+          </>}
+        </div>
+      )}
     </>
   );
 }
+
+/** Compat : ancienne ligne d'objectif (résumé de séance). */
+export const TargetRow = ExRow;

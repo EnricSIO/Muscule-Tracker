@@ -35,7 +35,7 @@ function ExEditor({ ex, di, xi, label, list }: { ex: Exercise; di: number; xi: n
         <span className="grow"><b>{ex.name || <span className="muted">Nouvel exercice</span>}</b><br /><span className="muted small">{summary}</span></span>
         <span className="muted">{open ? '▲' : '▼'}</span>
       </button>
-      {ex.superset && <div className="link-chip">🔗 superset avec le suivant</div>}
+      {ex.superset && <div className="link-chip">superset avec le suivant</div>}
       {open && (
         <div className="ex-body">
           <label className="field name"><span>Nom</span>
@@ -67,12 +67,12 @@ function ExEditor({ ex, di, xi, label, list }: { ex: Exercise; di: number; xi: n
           </div>
           <label className="row check-row"><input type="checkbox" checked={!!ex.bw}
             onChange={(e) => editProgram((p) => { const x = p.days[di].exercises[xi]; x.bw = e.target.checked; x.bwFactor = inferBodyweight(x.name) || 1; })} /> Poids du corps (lestable) : la charge saisie est le lest</label>
-          {ex.bw && !state.settings.bodyWeight && <div className="muted small">⚠️ Renseigne ton poids de corps dans l'onglet Plus pour des calculs justes.</div>}
+          {ex.bw && !state.settings.bodyWeight && <div className="muted small">Renseigne ton poids de corps dans Profil pour des calculs justes.</div>}
           <label className="field name" style={{ marginTop: 8 }}><span>Consigne / note</span>
             <Field value={ex.note || ''} placeholder="ex : prise serrée, tempo 3-1-1" onValue={(v) => setExerciseField(di, xi, 'note', v)} /></label>
           {xi < list.length - 1 && <>
             <label className="row check-row"><input type="checkbox" data-p={`${di}:${xi}:superset`} checked={ex.superset}
-              onChange={(e) => editProgram((p) => { p.days[di].exercises[xi].superset = e.target.checked; })} /> 🔗 Superset avec « {list[xi + 1].name || 'exercice suivant'} »</label>
+              onChange={(e) => editProgram((p) => { p.days[di].exercises[xi].superset = e.target.checked; })} /> Superset avec « {list[xi + 1].name || 'exercice suivant'} »</label>
             {ex.superset && <div className="muted small">Alterné (A → repos → B → repos) : mets un repos sur chaque exercice. Enchaîné (A → B → repos) : « Enchaîner » sur le premier.</div>}
           </>}
           <div className="row" style={{ justifyContent: 'flex-end', marginTop: 8 }}>
@@ -96,13 +96,13 @@ export function ProgramView() {
     <>
       <div className="row between" style={{ flexWrap: 'nowrap', alignItems: 'flex-start' }}>
         <div><div className="muted small">Programme actif</div><h1 style={{ marginBottom: 4 }}>{state.program.name}</h1></div>
-        <button className="btn sm" style={{ flex: 'none' }} data-v="programs" onClick={() => go('programs')}>📚 Mes programmes</button>
+        <button className="btn sm" style={{ flex: 'none' }} data-v="programs" onClick={() => go('programs')}>Mes programmes</button>
       </div>
       <p className="muted small" style={{ marginTop: 0 }}>Les séances tournent dans l'ordre. Touche un exercice pour le régler (repos, RIR, muscles, superset…).</p>
       {an && (
         <details className="card analysis" open={ui.analysisOpen}>
           <summary onClick={(e) => { e.preventDefault(); ui.analysisOpen = !ui.analysisOpen; refresh(); }}>
-            <b>🧪 Analyse du programme</b><span className="muted small">{warn ? `${warn} point(s) à revoir` : 'OK'}</span></summary>
+            <b>Analyse du programme</b><span className="muted small">{warn ? `${warn} point(s) à revoir` : 'OK'}</span></summary>
           <div className="muted small" style={{ margin: '8px 0 4px' }}>Volume prévu par muscle (séries/semaine, {state.settings.daysPerWeek} séances/sem.)</div>
           <MuscleBars vol={an.vol} planned />
           <TipsList items={an.tips} />

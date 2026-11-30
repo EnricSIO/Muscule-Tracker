@@ -127,7 +127,7 @@ function classicTarget(ex: Exercise, h: HistItem[]): Target {
   if (work.length >= n && work.every((s) => s.reps >= ex.repMax)) {
     if (!(ex.increment > 0)) {
       return { weight: w, reps: fill(ex.repMax), kind: 'max', why, refs,
-        msg: 'Haut de fourchette atteint 💪 Ajoute du lest ou monte la fourchette de reps.' };
+        msg: 'Haut de fourchette atteint Ajoute du lest ou monte la fourchette de reps.' };
     }
     return { weight: w + ex.increment, reps: fill(ex.repMin), kind: 'up', why, refs,
       msg: `${ex.repMax} reps sur toutes les séries → +${fmt(ex.increment)} kg` };
@@ -166,7 +166,7 @@ export function computeTarget(ex: Exercise): Target {
     const tr = exerciseTrend(withOffset(h, off), targetRir(ex, state.settings));
     if (tr && tr.plateauWeeks) {
       t = { ...t, plateau: tr.plateauWeeks,
-        why: `${t.why} ⚠️ Pas de record depuis ${tr.plateauWeeks} semaines : si ça continue, change de variante ou de fourchette de reps pour relancer la progression.` };
+        why: `${t.why} Pas de record depuis ${tr.plateauWeeks} semaines : si ça continue, change de variante ou de fourchette de reps pour relancer la progression.` };
     }
   }
   // Reprise après une pause sur cet exercice : la force se maintient ~3 semaines, puis baisse progressivement
@@ -196,7 +196,7 @@ export function computeTarget(ex: Exercise): Target {
 }
 
 export const KIND_LABEL: Record<Target['kind'], string> = {
-  reset: '↻ Relance', start: 'Nouveau', up: '↑ Charge', reps: '+ reps', retry: 'Consolide', down: '↓ Charge', deload: '🧘 Décharge', max: 'Top',
+  reset: '↻ Relance', start: 'Nouveau', up: '↑ Charge', reps: '+ reps', retry: 'Consolide', down: '↓ Charge', deload: 'Décharge', max: 'Top',
 };
 
 /* ---------------- Échec & calibration du RIR ---------------- */
@@ -400,6 +400,7 @@ export function startSession(dayId: string, budget: number | null = null): void 
     }),
   };
   state.active = a;
+  ui.focusEi = null;
   // Dernière série à l'échec (réglage), ou calibration du RIR toutes les ~2 semaines
   if (!a.deload) {
     const fm = state.settings.failureMode;
@@ -465,7 +466,7 @@ export function toggleSet(ei: number, si: number): number | null {
     const off = bwOffset(exOfEntry(e));
     const v = e1rm(s.weight + off, s.reps);
     const sessionBest = Math.max(0, ...e.sets.filter((x, i) => x.done && i !== si).map((x) => e1rm(x.weight + off, x.reps)));
-    if (best > 0 && v > best && v > sessionBest) toast(`🏆 Nouveau record sur ${e.name} ! (1RM est. ${fmt(Math.round(v * 10) / 10)} kg)`);
+    if (best > 0 && v > best && v > sessionBest) toast(`Nouveau record sur ${e.name} ! (1RM est. ${fmt(Math.round(v * 10) / 10)} kg)`);
 
     // Ajustement en direct (mode science, RIR noté, séries restantes)
     if (science() && !a.deload && e.sets.some((x, i) => i > si && !x.done)) {
@@ -473,11 +474,12 @@ export function toggleSet(ei: number, si: number): number | null {
     }
 
     const up = upcoming(a, ei, si);
+    ui.focusEi = up ? up.ei : null; // l'écran passe à l'exercice suivant
     if (up) {
       const nx = a.entries[up.ei];
       const label = `${nx.label} ${nx.name} · série ${up.si + 1}`;
       if (e.rest > 0) startTimer(e.rest, label);
-      else { stopTimer(); toast(`🔗 Enchaîne : ${label}`); }
+      else { stopTimer(); toast(`Enchaîne : ${label}`); }
       if (up.ei !== ei && (e.group || e.sets.every((x) => x.done))) scrollTo = up.ei;
     }
   }
@@ -569,7 +571,7 @@ export function finishSession(): void {
     if (state.settings.deload.left <= 0) {
       state.settings.deload = null;
       state.settings.lastDeloadAt = Date.now();
-      toast('Décharge terminée : la progression reprend 💪');
+      toast('Décharge terminée : la progression reprend');
     }
     Sync.profileChanged();
   }
@@ -837,7 +839,7 @@ export function saveGenerated(use: boolean): void {
   state.program.library = [...(state.program.library || []), prog];
   if (use) {
     if (!activateProgram(prog.id)) { programChanged(); refresh(); return; }
-    toast('Programme activé ✅');
+    toast('Programme activé');
     ui.gen = null;
     go('today');
   } else {
@@ -890,7 +892,7 @@ export function importData(file: File | undefined): void {
       const keepSync = state.sync;
       replaceState(migrate(rest));
       state.sync = keepSync;
-      save(); Sync.allChanged(); refresh(); toast('Données importées ✅');
+      save(); Sync.allChanged(); refresh(); toast('Données importées');
     } catch { toast('Fichier invalide'); }
   };
   r.readAsText(file);

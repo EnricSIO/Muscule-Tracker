@@ -204,11 +204,11 @@ export function statusLabel(): string {
   if (!user) return '';
   const n = pendingCount();
   switch (status) {
-    case 'syncing': return '⏳ Synchronisation…';
-    case 'offline': return `📴 Hors-ligne${n ? ` · ${n} en attente` : ''}`;
-    case 'error': return `⚠️ Synchro en échec${n ? ` · ${n} en attente` : ''}`;
-    case 'ok': return '☁️ Synchronisé';
-    default: return n ? `⏳ ${n} en attente` : '☁️ Connecté';
+    case 'syncing': return 'Synchronisation…';
+    case 'offline': return `Hors-ligne${n ? ` · ${n} en attente` : ''}`;
+    case 'error': return `Synchro en échec${n ? ` · ${n} en attente` : ''}`;
+    case 'ok': return 'Synchronisé';
+    default: return n ? `${n} en attente` : 'Connecté';
   }
 }
 

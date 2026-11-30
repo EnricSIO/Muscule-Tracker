@@ -73,6 +73,8 @@ async function newPage(browser, { supabase = null } = {}) {
   return { ctx, p };
 }
 const S = (p, fn, arg) => p.evaluate(fn, arg); // raccourci evaluate
+/** Valide toutes les séries restantes de la séance en cours (via la logique de l'app). */
+const doAll = (p) => S(p, () => { const { logic, state } = window.muscu; state.active.entries.forEach((e, i) => e.sets.forEach((x, k) => { if (!x.done) logic.toggleSet(i, k); })); });
 async function test(name, fn) {
   if (process.env.ONLY && !name.includes(process.env.ONLY)) return;
   try { await fn(); console.log(`✔ ${name}`); } catch (e) { failures++; const at = (e.stack || '').split('\n').find((l) => l.includes('run.cjs')) || ''; console.log(`✘ ${name}\n   ${e.message.split('\n').slice(0, 6).join('\n   ')}\n   ${at.trim()}`); }
@@ -118,24 +120,23 @@ async function test(name, fn) {
       await w0.click(); await w0.fill(''); await w0.type('62,5');
       assert.equal(await w0.inputValue(), '62,5');
       assert.equal(await p.evaluate(() => document.activeElement?.getAttribute('data-set')), '0:0');
-      assert.equal(await p.inputValue('[data-set="0:1"][data-f=weight]'), '62,5');
+      assert.equal(await S(p, () => window.muscu.state.active.entries[0].sets[1].weight), 62.5);
       // RIR 5 sur la série 1 → suggestion de charge plus lourde
-      await p.selectOption('[data-set="0:0"][data-f=rir]', '5');
+      await p.click('[data-set="0:0"][data-f=rir] [data-rir="5"]');
       await p.click('[data-a=toggle][data-ei="0"][data-si="0"]');
       assert.match(await p.textContent('#app'), /Série facile/);
       await p.click('[data-a=apply-sug]');
       const ws = await S(p, () => window.muscu.state.active.entries[0].sets.map((s) => s.weight));
       assert.ok(ws[1] > 62.5 && ws[2] === ws[1]);
       // Superset alterné : 1:15 puis « Ensuite : Pompes », puis retour aux tractions
+      await p.click('.mini[data-ei="1"]'); // passe aux tractions
       await p.click('[data-a=toggle][data-ei="1"][data-si="0"]');
       assert.match(await p.textContent('#timer'), /Ensuite : B2 Pompes · série 1/);
-      await p.click('[data-a=toggle][data-ei="2"][data-si="0"]');
+      await p.click('[data-a=toggle][data-ei="2"][data-si="0"]'); // l'écran est passé tout seul aux pompes
       assert.match(await p.textContent('#timer'), /Ensuite : B1 Tractions lestées · série 2/);
       // Tout valider puis terminer
-      for (const t of await p.locator('[data-a=toggle]').all()) {
-        if (!(await t.evaluate((el) => el.closest('.set-row').classList.contains('done')))) await t.click();
-      }
-      await p.click('[data-a=finish]');
+      await doAll(p);
+      await p.click('[data-a=finish] >> nth=0');
       assert.match(await p.textContent('#app'), /La prochaine fois/);
       assert.equal(await S(p, () => window.muscu.state.sessions.length), 1);
       assert.deepEqual(p.errors, []);
@@ -147,10 +148,12 @@ async function test(name, fn) {
       await S(p, () => { const { store, logic } = window.muscu; store.state.settings.failureMode = 'isolation'; store.commit(); logic.startSession(store.state.program.days[0].id); });
       const curl = await S(p, () => window.muscu.state.active.entries.findIndex((e) => e.name === 'Curl biceps'));
       assert.ok(await S(p, (i) => window.muscu.state.active.entries[i].sets[2].fail, curl));
-      await p.selectOption(`[data-set="${curl}:2"][data-f=est]`, '1');
+      // Va jusqu'à la dernière série du curl, puis saisie à l'écran : RIR estimé 1 à 10 reps, 14 au total
+      await S(p, (c) => { const { logic, state } = window.muscu; state.active.entries.forEach((e, i) => e.sets.forEach((x, k) => { if (!x.done && !(i === c && k === 2)) logic.toggleSet(i, k); })); }, curl);
+      await p.click(`[data-set="${curl}:2"][data-f=est] [data-rir="1"]`);
       await p.fill(`[data-set="${curl}:2"][data-f=reps]`, '14');
-      for (const t of await p.locator('[data-a=toggle]').all()) await t.click();
-      await p.click('[data-a=finish]');
+      await p.click(`[data-a=toggle][data-ei="${curl}"][data-si="2"]`);
+      await p.click('[data-a=finish] >> nth=0');
       const set = await S(p, () => window.muscu.state.sessions[0].entries.find((e) => e.name === 'Curl biceps').sets[2]);
       assert.deepEqual([set.fail, set.est, set.at, set.reps, set.rir], [true, 1, 10, 14, 0]);
       await S(p, () => { const s = window.muscu.state; const c = JSON.parse(JSON.stringify(s.sessions[0])); c.id = 'x2'; c.date -= 864e5; s.sessions.unshift(c); window.muscu.store.commit(); });
@@ -167,12 +170,14 @@ async function test(name, fn) {
       const { p } = await newPage(browser);
       const startA = () => S(p, () => { const { store, logic } = window.muscu; logic.cancelSession(true); logic.startSession(store.state.program.days[0].id); });
       await startA();
+      await p.click('.mini[data-ei="1"]');
       await p.click('[data-a=sess-swap-open][data-ei="1"]');
       await p.click('[data-a=sess-swap] >> nth=0');
       const e = await S(p, () => window.muscu.state.active.entries[1]);
       assert.equal(e.swappedFrom, 'Développé couché'); assert.notEqual(e.name, 'Développé couché');
       for (let k = 0; k < 2; k++) {
         await startA();
+        await p.click('.mini[data-ei="2"]');
         await p.click('[data-a=sess-swap-open][data-ei="2"]');
         await p.click('[data-a=sess-swap-reason][data-v=pain]');
         await p.click('[data-a=sess-swap] >> nth=0');
@@ -180,6 +185,7 @@ async function test(name, fn) {
       await S(p, () => window.muscu.logic.cancelSession(true));
       assert.notEqual(await S(p, () => window.muscu.state.program.days[0].exercises[2].name), 'Rowing barre');
       assert.ok(await p.isVisible('.coach'));
+      await p.click('.coach .row'); // déplie le message du coach
       await p.click('[data-a=coach-undo]');
       assert.equal(await S(p, () => window.muscu.state.program.days[0].exercises[2].name), 'Rowing barre');
       assert.deepEqual(p.errors, []);
@@ -288,8 +294,8 @@ async function test(name, fn) {
       await A.p.reload();
       // Séance faite avant de créer un compte
       await A.p.click('[data-a=start]');
-      for (const t of await A.p.locator('[data-a=toggle]').all()) await t.click();
-      await A.p.click('[data-a=finish]');
+      await doAll(A.p);
+      await A.p.click('[data-a=finish] >> nth=0');
       await A.p.click('#nav [data-v=more]');
       await A.p.click('[data-a=auth-mode][data-m=signup]');
       await A.p.fill('input[name=email]', 'test@example.com'); await A.p.fill('input[name=password]', 'secret123');
@@ -316,8 +322,8 @@ async function test(name, fn) {
       // Séance hors-ligne sur B, envoyée au retour du réseau
       await B.ctx.setOffline(true);
       await S(B.p, () => { const { store, logic } = window.muscu; logic.startSession(store.state.program.days[1].id); });
-      for (const t of await B.p.locator('[data-a=toggle]').all()) await t.click();
-      await B.p.click('[data-a=finish]');
+      await doAll(B.p);
+      await B.p.click('[data-a=finish] >> nth=0');
       assert.equal(fake.DB.sessions.length, 1);
       await B.ctx.setOffline(false);
       await S(B.p, () => window.dispatchEvent(new Event('online')));

@@ -12,7 +12,7 @@ import { Chips, MuscleBars, TipsList } from '../ui/common';
 
 function programSummary(p: Program): string {
   const n = p.days.reduce((a, d) => a + d.exercises.length, 0);
-  const m = p.meta && p.meta.generated ? ` · 🧪 ${GOALS[p.meta.goal]?.short || ''} · ~${p.meta.duration} min` : '';
+  const m = p.meta && p.meta.generated ? ` · ${GOALS[p.meta.goal]?.short || ''} · ~${p.meta.duration} min` : '';
   return `${p.days.length} séance${p.days.length > 1 ? 's' : ''} · ${n} exercices${m}`;
 }
 
@@ -36,7 +36,7 @@ export function Programs() {
       <button className="link" onClick={() => go('program')}>← Programme actif</button>
       <h1>Mes programmes</h1>
       <div className="row gap" style={{ marginBottom: 12 }}>
-        <button className="btn primary grow" data-v="generate" onClick={() => go('generate')}>🧪 Générer un programme</button>
+        <button className="btn primary grow" data-v="generate" onClick={() => go('generate')}>Générer un programme</button>
         <button className="btn" onClick={newEmptyProgram}>+ Vide</button>
       </div>
       <section className="card prog active-prog"><div className="row between"><b>{cur.name}</b><span className="badge up">Actif</span></div>
@@ -49,7 +49,7 @@ export function Programs() {
           <div className="muted small">{programSummary(p)}</div>
           <div className="muted small" style={{ marginTop: 4 }}>{p.days.map((d) => d.name).join(' · ')}</div>
           <div className="row" style={{ gap: 14, marginTop: 6 }}>
-            <button className="btn sm primary" data-a="prog-use" onClick={() => { if (activateProgram(p.id)) { toast('Programme activé ✅'); go('program'); } }}>Utiliser</button>
+            <button className="btn sm primary" data-a="prog-use" onClick={() => { if (activateProgram(p.id)) { toast('Programme activé'); go('program'); } }}>Utiliser</button>
             <button className="link" onClick={() => rename(p.id)}>Renommer</button><button className="link" onClick={() => duplicate(p.id)}>Dupliquer</button>
             <button className="link danger" onClick={() => {
               if (confirm(`Supprimer le programme « ${p.name} » ? L'historique des séances est conservé.`)) {
@@ -70,7 +70,7 @@ function GenSwapPanel({ e, d }: { e: Exercise; d: Day }) {
   const other = indexed.filter((a) => !a.sameMove);
   const item = (a: (typeof indexed)[number]) => (
     <button key={a.def.name} className="alt" data-a="gen-swap" data-k={a.k} onClick={() => genSwap('alt', a.k)}>
-      <b>{a.def.name}</b>{a.def.trend && <> <span className="badge up">🧪 science-based</span></>}
+      <b>{a.def.name}</b>{a.def.trend && <> <span className="badge up">science-based</span></>}
       <span className="muted small">{a.def.muscles.map((m) => MUSCLES[m]).join(', ')}{a.def.equip === 'bw' ? ' · poids du corps' : a.def.equip === 'db' ? ' · haltères' : ''}</span>
       {a.def.note && <span className="muted small">{a.def.note}</span>}
     </button>
@@ -123,7 +123,7 @@ export function Generate() {
                 const def = findDef(e.name);
                 return (
                   <li key={e.id} className={open ? 'open' : ''}><span className="lbl-badge">{labels[i]}</span>
-                    <span className="grow"><b>{e.name}</b>{def && def.trend && <> <span className="badge up">🧪</span></>}
+                    <span className="grow"><b>{e.name}</b>{def && def.trend && <> <span className="badge up"></span></>}
                       <span className="muted small"> {e.sets}×{e.repMin}–{e.repMax} · {e.superset ? `repos ${mmssRest(e.rest || 0)} puis ${d.exercises[i + 1]?.name || ''}` : mmssRest(e.rest || 0)}</span>
                       <br /><span className="muted small">{e.note}</span>
                       {open && <GenSwapPanel e={e} d={d} />}</span>
@@ -136,16 +136,16 @@ export function Generate() {
         <div className="card"><div className="muted small" style={{ marginBottom: 6 }}>Volume prévu par muscle (séries/semaine)</div><MuscleBars vol={an.vol} planned volumeTarget={p.volume} /></div>
         <h3>Pourquoi ce programme</h3>
         <div className="card"><TipsList items={notes.map((n) => ({ level: n.level || 'info', text: n.text, refs: n.refs }))} /></div>
-        <div className="row gap" style={{ marginBottom: 8 }}><button className="btn primary grow" data-a="gen-save" data-use="1" onClick={() => saveGenerated(true)}>✅ Utiliser ce programme</button></div>
+        <div className="row gap" style={{ marginBottom: 8 }}><button className="btn primary grow" data-a="gen-save" data-use="1" onClick={() => saveGenerated(true)}>Utiliser ce programme</button></div>
         <div className="row gap"><button className="btn grow" onClick={() => saveGenerated(false)}>Enregistrer sans l'activer</button>
-          <button className="btn grow" data-a="gen-again" onClick={() => runGenerator(true)}>🔄 Autre variante</button></div>
+          <button className="btn grow" data-a="gen-again" onClick={() => runGenerator(true)}>Autre variante</button></div>
       </>
     );
   }
   return (
     <>
       <button className="link" onClick={() => go('programs')}>← Mes programmes</button>
-      <h1>🧪 Générateur</h1>
+      <h1>Générateur</h1>
       <p className="muted small" style={{ marginTop: -6 }}>Choisis tes critères : le programme est construit à partir des recommandations de la recherche (fréquence, volume, fourchettes de reps, exercices), puis reste entièrement modifiable.</p>
       <div className="card gen">
         <div className="lbl">Objectif</div><Chips small value={p.goal} onPick={set('goal')} options={(Object.entries(GOALS) as [GenParams['goal'], { label: string }][]).map(([k, v]) => [k, v.label])} />
@@ -163,7 +163,7 @@ export function Generate() {
           <button key={k} className={`chip sm ${p.priorities.includes(k) ? 'on' : ''}`} data-a="gen-prio" data-v={k} onClick={() => togglePrio(k)}>{v}</button>
         ))}</div>
         <label className="row check-row"><input type="checkbox" id="gen-trend" checked={p.trend} onChange={(e) => { p.trend = e.target.checked; refresh(); }} /> Privilégier les exercices science-based récents (position étirée…)</label>
-        <button className="btn primary big" data-a="gen-run" onClick={() => runGenerator(false)}>🧪 Générer</button>
+        <button className="btn primary big" data-a="gen-run" onClick={() => runGenerator(false)}>Générer</button>
       </div>
       {preview}
     </>
