@@ -9,12 +9,13 @@ import {
 } from '../engine/science';
 import { alternativesFor, findDef, generateProgram, swapExercise, trendNote, type ExDef } from '../engine/generator';
 import { isNum, uid } from '../engine/util';
+import { DUP_ORDER, cyclePosition, exercisePlan, intensityLabel, type CycleMode, type CyclePos, type ExPlan } from '../engine/cycle';
 import type {
   Active, ActiveEntry, ActiveSet, CoachEntry, Day, Entry, Exercise, GenParams, HistItem, MuscleId, Program, Session, SetLog, Target,
 } from '../engine/types';
 import * as Sync from '../sync/sync';
 import { commit, go, migrate, newExercise, refresh, save, science, state, toast, ui, replaceState, freshState, STORAGE_KEY } from './store';
-import { DAY, WEEK, fmt, norm, num } from './format';
+import { DAY, WEEK, fmt, norm, num, startOfWeek } from './format';
 import { startTimer, stopTimer } from './timer';
 
 /** Le programme ou les réglages ont changé : sauvegarde + synchro. */
@@ -33,6 +34,11 @@ export function findExByName(name: string): Exercise | null {
 /** Exercice d'une entrée de séance : celui du programme, ou celui choisi en remplacement pendant la séance. */
 export function exOfEntry(e: Pick<ActiveEntry, 'exId' | 'name'> & { exDef?: Exercise }): Exercise | null {
   return findEx(e.exId) || e.exDef || findExByName(e.name);
+}
+/** Exercice d'une entrée de séance, avec les paramètres du cycle (fourchette, RIR) de ce jour-là. */
+export function entryEx(e: Pick<ActiveEntry, 'exId' | 'name' | 'plan'> & { exDef?: Exercise }): Exercise | null {
+  const ex = exOfEntry(e);
+  return ex && e.plan ? { ...ex, ...e.plan, rir: e.plan.rir ?? ex.rir, rangeChangedAt: undefined } : ex;
 }
 export function findDay(dayId: string | null): Day | null { return state.program.days.find((d) => d.id === dayId) || null; }
 
@@ -154,10 +160,46 @@ function classicTarget(ex: Exercise, h: HistItem[]): Target {
     kind: 'reps', msg: 'Même charge, +1 rep par série.' };
 }
 
-export function computeTarget(ex: Exercise): Target {
-  const h = exHistory(ex, { includeDeload: false });
+/* ---------------- Cycles (périodisation) ---------------- */
+
+/** Position dans le cycle en cours (null : pas de périodisation, ou mode classique). */
+export function cyclePos(now = Date.now()): CyclePos | null {
+  const c = state.settings.cycle;
+  if (!c || !science()) return null;
+  return cyclePosition(c, state.settings.goal, now, startOfWeek);
+}
+export const cycleDeloadWeek = (): boolean => cyclePos()?.def.phase === 'deload';
+
+/** Paramètres de la semaine pour un exercice (null sans cycle). */
+export function planFor(ex: Exercise): ExPlan | null {
+  const pos = cyclePos();
+  if (!pos) return null;
+  // Ondulatoire : l'intensité tourne à chaque fois que l'exercice est fait dans le cycle
+  const k = pos.def.phase === 'dup'
+    ? exHistory(ex, { includeDeload: false }).filter((h) => h.session.date >= pos.cycleStart && h.entry.ph && DUP_ORDER.includes(h.entry.ph)).length : 0;
+  return exercisePlan(pos, { type: exerciseType(ex), repMin: ex.repMin, repMax: ex.repMax, sets: ex.sets }, targetRir(ex, state.settings), k);
+}
+
+/** Choisit le mode de cycle (null = aucun) ; un nouveau cycle commence cette semaine. */
+export function setCycle(mode: CycleMode | null): void {
+  state.settings.cycle = mode ? { mode, start: startOfWeek(Date.now()) } : null;
+  programChanged(); refresh();
+}
+
+export function computeTarget(ex0: Exercise, plan: ExPlan | null = planFor(ex0)): Target {
+  const cyc = plan && !plan.deload ? plan : null;
+  const ex: Exercise = cyc ? { ...ex0, repMin: cyc.repMin, repMax: cyc.repMax, rir: cyc.rir ?? ex0.rir, sets: cyc.sets, rangeChangedAt: undefined } : ex0;
+  const all = exHistory(ex0, { includeDeload: false });
+  // Avec un cycle, la progression se fait entre séances de la même phase (ou de la même intensité en ondulatoire)
+  let h = all;
+  if (cyc) {
+    const pos = cyclePos()!;
+    const since = pos.def.phase === 'dup' ? Date.now() - 6 * WEEK : pos.phaseStart;
+    h = all.filter((x) => x.entry.ph === cyc.key && x.session.date >= since);
+  }
   const off = bwOffset(ex);
   let t = science() ? scienceTarget(ex, h, state.settings, off) : classicTarget(ex, h);
+  if (cyc && !h.length && all.length) t = phaseStart(ex, all, cyc, off);
   if (t.kind === 'start' && ex.autoFrom) {
     t = { ...t, msg: `Nouvelle variante (remplace ${ex.autoFrom}) : charge de départ estimée prudemment, ajuste si besoin.`,
       why: `L'app a remplacé ${ex.autoFrom} après un plateau. La charge de départ correspond à ~80 % de ton niveau sur l'ancien exercice ; le RIR que tu noteras la recalibrera dès la séance suivante.` };
@@ -170,8 +212,8 @@ export function computeTarget(ex: Exercise): Target {
     }
   }
   // Reprise après une pause sur cet exercice : la force se maintient ~3 semaines, puis baisse progressivement
-  if (h.length && t.weight + off > 0 && t.kind !== 'start') {
-    const gapDays = (Date.now() - h[0].session.date) / DAY;
+  if (all.length && t.weight + off > 0 && t.kind !== 'start') {
+    const gapDays = (Date.now() - all[0].session.date) / DAY;
     const f = gapDays >= 56 ? 0.85 : gapDays >= 28 ? 0.9 : gapDays >= 14 ? 0.95 : 1;
     if (f < 1) {
       const w = Math.max(0, roundTo((t.weight + off) * f - off, ex.increment || 2.5));
@@ -183,20 +225,39 @@ export function computeTarget(ex: Exercise): Target {
     }
   }
   const dl = state.settings.deload;
-  if (dl && dl.left > 0) {
+  if ((dl && dl.left > 0) || plan?.deload) {
     const n = Math.max(1, Math.ceil(t.reps.length / 2));
     const w = t.weight > 0 ? Math.max(0, roundTo((t.weight + off) * 0.9 - off, ex.increment || 2.5)) : t.weight;
     const rir = (isNum(t.rir) ? t.rir : 2) + 2;
     t = { ...t, weight: w, reps: t.reps.slice(0, n), rir, kind: 'deload',
-      msg: `Décharge : ${n} série${n > 1 ? 's' : ''}, −10 % de charge, garde ~${rir} reps en réserve.`,
+      msg: `${plan?.deload && !(dl && dl.left > 0) ? 'Semaine de décharge du cycle' : 'Décharge'} : ${n} série${n > 1 ? 's' : ''}, −10 % de charge, garde ~${rir} reps en réserve.`,
       why: 'Baisser temporairement le volume (environ la moitié des séries) et l\'intensité dissipe la fatigue accumulée. La progression reprend ensuite là où elle s\'était arrêtée ; les séances de décharge ne sont pas prises en compte dans les calculs.',
       refs: ['bell2023'] };
   }
   return t;
 }
 
+/** Début de phase : charge recalculée depuis le 1RM estimé pour la nouvelle fourchette et le nouveau RIR. */
+function phaseStart(ex: Exercise, all: HistItem[], plan: ExPlan, off: number): Target {
+  const q = targetRir(ex, state.settings);
+  const n = Math.max(1, ex.sets | 0);
+  const lastW = Math.max(0, ...all[0].entry.sets.map((x) => x.weight));
+  const base = { rir: q, reps: Array(n).fill(ex.repMin), kind: 'phase' as const, refs: ['zourdos2016', 'helms2018', 'moesgaard2022'] };
+  const e1 = smoothedE1(withOffset(all, off), q);
+  if (!(ex.increment > 0) || !(e1 > 0) || !(lastW + off > 0)) {
+    return { ...base, weight: lastW,
+      msg: `${plan.label} : ${ex.repMin}–${ex.repMax} reps, garde ~${q} rep${q > 1 ? 's' : ''} en réserve.`,
+      why: `Nouvelle phase du cycle : on change de fourchette de reps. Ajuste la difficulté pour finir à ~${q} reps de l'échec ; le RIR que tu noteras guidera la suite.` };
+  }
+  const w = Math.max(0, roundTo(sci.loadFor(e1, ex.repMin, q) - off, ex.increment));
+  const pct = intensityLabel(ex.repMin, ex.repMin, q);
+  return { ...base, weight: w,
+    msg: `${plan.label} : ${ex.repMin}–${ex.repMax} reps à ~${q} RIR → ${fmt(w)} kg${off ? ' de lest' : ''} (${pct} de ton 1RM).`,
+    why: `Nouvelle phase du cycle. La charge est calculée depuis ton 1RM estimé (${fmt(Math.round(e1))} kg${off ? ', poids du corps compris' : ''}) pour ${ex.repMin} reps à ~${q} reps de l'échec, soit ${pct} du 1RM. Ce n'est pas un pourcentage figé : le RIR que tu notes ajuste la charge dès les séries suivantes, ce qui suit ta forme du jour mieux qu'un % fixe.` };
+}
+
 export const KIND_LABEL: Record<Target['kind'], string> = {
-  reset: '↻ Relance', start: 'Nouveau', up: '↑ Charge', reps: '+ reps', retry: 'Consolide', down: '↓ Charge', deload: 'Décharge', max: 'Top',
+  phase: 'Phase', reset: '↻ Relance', start: 'Nouveau', up: '↑ Charge', reps: '+ reps', retry: 'Consolide', down: '↓ Charge', deload: 'Décharge', max: 'Top',
 };
 
 /* ---------------- Échec & calibration du RIR ---------------- */
@@ -288,7 +349,9 @@ export function autoAdjustPlateaus(): number {
       if (!tr || tr.plateauWeeks < 3) continue;
       const prev: Exercise = JSON.parse(JSON.stringify(ex));
       const stage = ex.autoStage || 0;
-      const change = (stage % 2 === 1 && swapForPlateau(d, i, h, off, q)) || rangeForPlateau(ex);
+      // Avec un cycle, les fourchettes de reps tournent déjà : on passe directement à une variante
+      const change = state.settings.cycle ? swapForPlateau(d, i, h, off, q) : (stage % 2 === 1 && swapForPlateau(d, i, h, off, q)) || rangeForPlateau(ex);
+      if (!change) continue;
       const cur = d.exercises[i];
       cur.autoAt = now;
       cur.autoStage = stage + 1;
@@ -388,13 +451,15 @@ export function startSession(dayId: string, budget: number | null = null): void 
   const fit = budget ? fitToTime(day.exercises, budget, restFallback(), durationFactor(day)) : null;
   const a: Active = {
     id: uid(), dayId, dayName: day.name, start: Date.now(), notes: '',
-    deload: !!(state.settings.deload && state.settings.deload.left > 0),
+    deload: !!(state.settings.deload && state.settings.deload.left > 0) || cycleDeloadWeek(),
     budget: fit && fit.removed && budget ? { minutes: budget, removed: fit.removed } : null,
     entries: day.exercises.map((ex, i) => {
-      let t = computeTarget(ex);
+      const plan = planFor(ex);
+      let t = computeTarget(ex, plan);
       if (fit && fit.sets[i] < t.reps.length) t = { ...t, reps: t.reps.slice(0, fit.sets[i]) };
       const inGroup = gids.filter((g) => g === gids[i]).length > 1;
-      return { exId: ex.id, name: ex.name, note: ex.note || '', label: labels[i], group: inGroup ? `g${gids[i]}` : null,
+      const cyc = plan && !plan.deload ? { ph: plan.key, plan: { repMin: plan.repMin, repMax: plan.repMax, rir: plan.rir, sets: plan.sets } } : {};
+      return { ...cyc, exId: ex.id, name: ex.name, note: ex.note || '', label: labels[i], group: inGroup ? `g${gids[i]}` : null,
         rest: restFor(ex), target: t, showWarmup: false, showWhy: false, suggest: null,
         sets: t.reps.map((r) => newSet(t.weight, r)) };
     }),
@@ -470,7 +535,7 @@ export function toggleSet(ei: number, si: number): number | null {
 
     // Ajustement en direct (mode science, RIR noté, séries restantes)
     if (science() && !a.deload && e.sets.some((x, i) => i > si && !x.done)) {
-      e.suggest = liveAdjust(exOfEntry(e), asLog(s), s.target, state.settings, off);
+      e.suggest = liveAdjust(entryEx(e), asLog(s), s.target, state.settings, off);
     }
 
     const up = upcoming(a, ei, si);
@@ -498,7 +563,7 @@ export function setValue(ei: number, si: number, f: 'weight' | 'reps' | 'rir' | 
     s.rir = raw === '' ? null : +raw;
     // Si la série est déjà validée, le RIR peut déclencher un ajustement
     if (s.done && science() && !a.deload && e.sets.some((x, i) => i > si && !x.done)) {
-      const ex = exOfEntry(e);
+      const ex = entryEx(e);
       e.suggest = liveAdjust(ex, asLog(s), s.target, state.settings, bwOffset(ex));
       commit();
       return;
@@ -542,12 +607,16 @@ export function finishSession(): void {
   const a = state.active;
   if (!a) return;
   const entries: Entry[] = a.entries
-    .map((e) => ({ exId: e.exId, name: e.name,
-      sets: e.sets.filter((s) => s.done).map(({ weight, reps, rir, fail, est, at }) => {
-        const o: SetLog = isNum(rir) ? { weight, reps, rir } : { weight, reps };
-        if (fail) { o.fail = true; o.rir = 0; if (isNum(est)) { o.est = est; o.at = at; } }
-        return o;
-      }) }))
+    .map((e) => {
+      const out: Entry = { exId: e.exId, name: e.name,
+        sets: e.sets.filter((s) => s.done).map(({ weight, reps, rir, fail, est, at }) => {
+          const o: SetLog = isNum(rir) ? { weight, reps, rir } : { weight, reps };
+          if (fail) { o.fail = true; o.rir = 0; if (isNum(est)) { o.est = est; o.at = at; } }
+          return o;
+        }) };
+      if (e.ph && !a.deload) { out.ph = e.ph; const ex = entryEx(e); if (ex) out.q = targetRir(ex, state.settings); }
+      return out;
+    })
     .filter((e) => e.sets.length);
   if (!entries.length) {
     if (confirm('Aucune série validée. Abandonner la séance ?')) cancelSession(true);
@@ -574,7 +643,7 @@ export function finishSession(): void {
       toast('Décharge terminée : la progression reprend');
     }
     Sync.profileChanged();
-  }
+  } else if (a.deload) { state.settings.lastDeloadAt = Date.now(); Sync.profileChanged(); }
   stopTimer();
   save();
   Sync.sessionChanged(session.id);
@@ -613,10 +682,11 @@ export function swapInSession(ei: number, def: ExDef | null, slot: string | null
   let nx = swapExercise(base, { goal: state.settings.goal }, def, def ? (slot || '') : (customName || ''));
   const inProgram = findExByName(nx.name);
   if (inProgram) nx = inProgram; // déjà dans le programme : on garde son historique et ses réglages
-  const t = computeTarget(nx);
+  const plan = planFor(nx);
+  const t = computeTarget(nx, plan);
   const done = e.sets.filter((x) => x.done);
   const remaining = Math.max(1, e.sets.length - done.length);
-  const entry: ActiveEntry = { exId: nx.id, exDef: inProgram ? undefined : nx, name: nx.name, note: nx.note || '', label: e.label, group: e.group,
+  const entry: ActiveEntry = { ...(plan && !plan.deload && !a.deload ? { ph: plan.key, plan: { repMin: plan.repMin, repMax: plan.repMax, rir: plan.rir, sets: plan.sets } } : {}), exId: nx.id, exDef: inProgram ? undefined : nx, name: nx.name, note: nx.note || '', label: e.label, group: e.group,
     rest: e.group ? e.rest : restFor(nx), target: t, showWarmup: false, showWhy: false, suggest: null, swappedFrom: e.name,
     sets: Array.from({ length: remaining }, (_, k) => newSet(t.weight, t.reps[Math.min(k, t.reps.length - 1)] ?? nx.repMin)) };
   if (done.length) { e.sets = done; a.entries.splice(ei + 1, 0, entry); } else a.entries[ei] = entry;
@@ -654,6 +724,7 @@ export function swapInSession(ei: number, def: ExDef | null, slot: string | null
 export function deloadStatus(): { reason: string; refs: string[] } | null {
   const st = state.settings;
   if (!science() || (st.deload && st.deload.left > 0) || Date.now() < (st.deloadSnooze || 0)) return null;
+  if (st.cycle) return null; // les décharges sont planifiées par le cycle
   const trends = [];
   for (const d of state.program.days) for (const ex of d.exercises) {
     trends.push(exerciseTrend(withOffset(exHistory(ex, { includeDeload: false }), bwOffset(ex)), targetRir(ex, st)));

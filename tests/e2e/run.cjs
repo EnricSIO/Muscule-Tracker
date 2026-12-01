@@ -215,6 +215,73 @@ async function test(name, fn) {
       assert.deepEqual(p.errors, []);
     });
 
+    /* ----- 4 bis. Cycles d'entraînement ----- */
+    await test('cycles : blocs (phase, recalcul, décharge planifiée), ondulatoire, puis aucun', async () => {
+      const { ctx, p } = await newPage(browser);
+      const W = 7 * 864e5;
+      // Historique : 3 séances sur le premier exercice (polyarticulaire) du programme
+      await S(p, () => {
+        const { store } = window.muscu; const st = store.state; const d = st.program.days[0];
+        st.sessions = [3, 2, 1].map((k) => ({ id: 'h' + k, dayId: d.id, dayName: d.name, date: Date.now() - k * 3 * 864e5, end: Date.now() - k * 3 * 864e5 + 3e6, notes: '',
+          entries: d.exercises.map((e) => ({ exId: e.id, name: e.name, sets: [0, 1, 2].map(() => ({ weight: e.bw ? 0 : 60, reps: 8, rir: 2 })) })) }));
+        store.commit();
+      });
+      // Choix « Par blocs » dans Programme
+      await p.click('#nav [data-v=program]');
+      await p.click('[data-a=section][data-id=cycle]');
+      await p.click('[data-a=cycle-mode][data-v=block]');
+      let st = await S(p, () => window.muscu.state.settings.cycle);
+      assert.equal(st.mode, 'block');
+      await p.click('#nav [data-v=today]');
+      assert.ok((await p.textContent('.cycle-strip')).includes('Semaine 1/8'));
+      // Semaine 5 = début de la phase Force : fourchette 4–6, charge recalculée depuis le 1RM
+      await S(p, (W) => { const { store } = window.muscu; store.state.settings.cycle.start -= 4 * W; store.commit(); }, W);
+      const r = await S(p, () => {
+        const { logic, state } = window.muscu; const ex = state.program.days[0].exercises.find((e) => e.type !== 'isolation' && !e.bw && e.increment > 0);
+        const plan = logic.planFor(ex); const t = logic.computeTarget(ex, plan);
+        return { id: ex.id, key: plan.key, min: plan.repMin, max: plan.repMax, kind: t.kind, reps: t.reps[0], w: t.weight };
+      });
+      assert.deepEqual([r.key, r.min, r.max, r.kind, r.reps], ['force', 4, 6, 'phase', 4]);
+      assert.ok(r.w > 60, `charge plus lourde à 4 reps qu'à 8 (${r.w} kg)`);
+      // Séance : l'entrée est étiquetée « force » ; la séance suivante progresse dans la phase (plus de recalcul)
+      await S(p, () => { const { logic, state } = window.muscu; logic.startSession(state.program.days[0].id); });
+      await p.waitForSelector('.focus');
+      assert.ok((await p.textContent('.focus .eyebrow')).includes('Force 4–6'));
+      await doAll(p);
+      await p.click('[data-a=finish] >> nth=0');
+      const after = await S(p, (id) => {
+        const { logic, state } = window.muscu; const s = state.sessions[state.sessions.length - 1];
+        const e = s.entries.find((x) => x.exId === id); const ex = state.program.days.flatMap((d) => d.exercises).find((x) => x.id === id);
+        return { ph: e.ph, q: e.q, kind: logic.computeTarget(ex).kind };
+      }, r.id);
+      assert.equal(after.ph, 'force'); assert.equal(after.q, 2); assert.notEqual(after.kind, 'phase');
+      // Semaine 8 : décharge planifiée par le cycle
+      await S(p, (W) => { const { store } = window.muscu; store.state.settings.cycle.start -= 3 * W; store.commit(); }, W);
+      await p.click('#nav [data-v=today]');
+      assert.ok((await p.textContent('.cycle-strip')).includes('Décharge'));
+      await p.click('[data-a=start]');
+      assert.equal(await S(p, () => window.muscu.state.active.deload), true);
+      await doAll(p); await p.click('[data-a=finish] >> nth=0');
+      assert.equal(await S(p, () => window.muscu.state.sessions.at(-1).deload), true);
+      // Ondulatoire : l'intensité tourne d'une séance à l'autre
+      await p.click('#nav [data-v=program]');
+      await p.click('[data-a=cycle-mode][data-v=dup]');
+      const k1 = await S(p, (id) => { const { logic, state } = window.muscu; return logic.planFor(state.program.days.flatMap((d) => d.exercises).find((x) => x.id === id)).key; }, r.id);
+      assert.equal(k1, 'heavy');
+      await S(p, () => { const { logic, state } = window.muscu; logic.startSession(state.program.days[0].id); });
+      await doAll(p); await p.click('[data-a=finish] >> nth=0');
+      const k2 = await S(p, (id) => { const { logic, state } = window.muscu; return logic.planFor(state.program.days.flatMap((d) => d.exercises).find((x) => x.id === id)).key; }, r.id);
+      assert.equal(k2, 'medium');
+      // Aucun : plus de cycle
+      await p.click('#nav [data-v=program]');
+      await p.click('[data-a=cycle-mode][data-v=none]');
+      assert.equal(await S(p, () => window.muscu.state.settings.cycle), null);
+      await p.click('#nav [data-v=today]');
+      assert.equal(await p.locator('.cycle-strip').count(), 0);
+      assert.deepEqual(p.errors, []);
+      await ctx.close();
+    });
+
     /* ----- 5. Plateau automatique et reprise après pause ----- */
     await test('plateau → nouvelle fourchette ; reprise après 5 semaines → charges allégées', async () => {
       const { p } = await newPage(browser);

@@ -37,7 +37,7 @@ export function weeklyReport(): Note[] {
       for (const set of e.sets) {
         if (set.fail) continue; // échec volontaire : pas une erreur de calibrage
         total++;
-        if (isNum(set.rir)) { logged++; if (ex) diffs.push(setRir(set, 0) - targetRir(ex, st)); }
+        if (isNum(set.rir)) { logged++; if (ex) diffs.push(setRir(set, 0) - (isNum(e.q) ? e.q : targetRir(ex, st))); }
       }
     }
     if (total && logged / total < 0.5) {

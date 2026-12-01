@@ -100,7 +100,7 @@ h3 { font: 600 12px/1.2 var(--body); text-transform: uppercase; letter-spacing: 
   font-size: 11px; font-weight: 700; padding: 4px 9px; border-radius: 999px; white-space: nowrap;
   background: var(--surface-2); color: var(--muted);
 }
-.badge.up, .badge.max, .badge.reset { background: var(--accent-soft); color: var(--accent); }
+.badge.up, .badge.max, .badge.reset, .badge.phase { background: var(--accent-soft); color: var(--accent); }
 .badge.retry, .badge.down { background: var(--warn-bg); color: var(--warn); }
 .badge.deload { background: var(--bad-bg); color: var(--bad); }
 
@@ -366,3 +366,21 @@ input[type='checkbox'] { width: 20px; height: 20px; accent-color: var(--accent);
 .topline { align-items: center; }
 .help-btn { appearance: none; border: 0; background: none; color: var(--muted); padding: 2px; cursor: pointer; display: grid; place-items: center; }
 .ex-chev { transition: transform 0.15s; } .ex-chev.open { transform: rotate(90deg); }
+
+/* ----- Cycles ----- */
+.accent { color: var(--accent); }
+.cycle-strip { margin-top: 14px; padding: 12px 14px; background: var(--surface); border-radius: 14px; display: grid; gap: 8px; }
+.cycle-bar { display: grid; gap: 4px; }
+.cycle-weeks { display: flex; gap: 3px; }
+.cycle-weeks i { flex: 1; height: 8px; border-radius: 3px; background: var(--surface-2); position: relative; }
+.cycle-weeks i.ph-vol { background: rgba(198, 244, 50, 0.45); }
+.cycle-weeks i.ph-force { background: var(--accent); }
+.cycle-weeks i.ph-peak { background: var(--warn); }
+.cycle-weeks i.ph-dup { background: var(--info); }
+.cycle-weeks i.ph-deload { background: #3a3a40; }
+.cycle-weeks i.past { opacity: 0.35; }
+.cycle-weeks i.now { outline: 2px solid var(--text); outline-offset: 2px; }
+.cycle-labels { display: flex; gap: 3px; font-size: 11px; color: var(--muted); }
+.cycle-labels span { text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cycle-week { background: var(--surface-2); border-radius: 12px; padding: 12px; margin-top: 12px; display: grid; gap: 4px; }
+.ph-tag { font-style: normal; color: var(--accent); }

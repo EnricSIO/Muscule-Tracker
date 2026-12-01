@@ -113,6 +113,15 @@ const SECTIONS: [string, string, string[]][] = [
       "halperin2022",
       "robinson2024"
     ]
+  ],
+  [
+    "15. Cycles d'entraînement (optionnel)",
+    "Périodiser, c'est faire varier les fourchettes de reps et l'effort au fil des semaines. À volume égal, cela donne un léger avantage pour la force, surtout en ondulatoire chez les pratiquants entraînés, mais pas de différence nette pour la masse musculaire : c'est donc un choix, pas une obligation. Par blocs, l'app enchaîne volume (8–12 reps), force (4–6), pic (2–4, en objectif force) et décharge, avec un RIR qui baisse chaque semaine. En ondulatoire, chaque exercice alterne lourd, moyen et léger. À chaque changement de phase, la charge est recalculée depuis ton 1RM estimé ; ensuite, le RIR noté ajuste les charges, plutôt qu'un pourcentage figé.",
+    [
+      "williams2017",
+      "moesgaard2022",
+      "helms2018"
+    ]
   ]
 ];
 

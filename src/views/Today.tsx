@@ -4,7 +4,7 @@ import { fitToTime } from '../engine/science';
 import { isNum } from '../engine/util';
 import type { Day, Exercise, Target } from '../engine/types';
 import {
-  KIND_LABEL, coachSeen, computeTarget, dayMinutes, deloadStatus, durationFactor, entryBest, exHistory, groupLabels, nextDay, restFallback,
+  KIND_LABEL, coachSeen, computeTarget, cyclePos, planFor, dayMinutes, deloadStatus, durationFactor, entryBest, exHistory, groupLabels, nextDay, restFallback,
   snoozeDeload, startDeload, startSession, stopDeload, undoCoach,
 } from '../state/logic';
 import { go, refresh, science, state, toast, ui } from '../state/store';
@@ -13,6 +13,8 @@ import * as Sync from '../sync/sync';
 import { Why } from '../ui/common';
 import { Icon, Spark } from '../ui/Icon';
 import { openTour } from '../ui/Tour';
+import { CycleStrip } from '../ui/Cycle';
+import { PHASES } from '../engine/cycle';
 import { Session } from './Session';
 
 /** Valeurs de 1RM estimé des dernières séances d'un exercice (pour la mini-courbe). */
@@ -21,7 +23,7 @@ function sparkValues(ex: Exercise): number[] {
 }
 
 /** Ligne d'exercice : nom, mini-courbe, objectif, badge ; un toucher affiche le « pourquoi ». */
-export function ExRow({ ex, t, label, k }: { ex: Exercise; t: Target; label?: string; k: string }) {
+export function ExRow({ ex, t, label, k, phase }: { ex: Exercise; t: Target; label?: string; k: string; phase?: string }) {
   const open = ui.why.has(k);
   const toggle = () => { open ? ui.why.delete(k) : ui.why.add(k); refresh(); };
   // Lesté : « +15 kg » (le poids du corps est sous-entendu) ; sinon « 80 kg » ; poids du corps seul : « PDC »
@@ -33,7 +35,7 @@ export function ExRow({ ex, t, label, k }: { ex: Exercise; t: Target; label?: st
         <div className="name">{label && label.length > 1 && <span className="lbl-badge">{label}</span>}{ex.name}</div>
         <Spark values={sparkValues(ex)} />
         <div className="val"><b>{w}{unit && <span style={{ fontSize: 15 }}> {unit}</span>}</b>
-          <span>{repsLabel(t.reps)}{science() && isNum(t.rir) ? ` · ${t.rir} RIR` : ''}</span></div>
+          <span>{phase && <em className="ph-tag">{phase} · </em>}{repsLabel(t.reps)}{science() && isNum(t.rir) ? ` · ${t.rir} RIR` : ''}</span></div>
         <span className={`badge ${t.kind}`}>{t.kind === 'up' && <Icon name="up" size="xs" />}{t.kind === 'down' && <Icon name="down" size="xs" />}{KIND_LABEL[t.kind].replace(/^[↑↓↻] ?/u, '')}</span>
       </div>
       {open && <div className="exrow-why"><div className="small">{t.msg}</div><Why t={t} />{t.plateau ? <div className="small" style={{ color: 'var(--warn)', marginTop: 6 }}>Plateau depuis {t.plateau} semaines</div> : null}</div>}
@@ -119,6 +121,7 @@ export function Today() {
   if (!weeks.has(w)) w -= WEEK;
   while (weeks.has(w)) { streak++; w = startOfWeek(w - 3 * DAY); }
   const trend = strengthTrend();
+  const dup = cyclePos()?.def.phase === 'dup';
   const prs = ss.filter((s) => s.date >= Date.now() - 30 * DAY).reduce((n, s) => n + (s.prs || []).length, 0);
   let nudge = false;
   try { nudge = Sync.enabled && !user && !localStorage.getItem('muscu.nudge'); } catch { /* ignore */ }
@@ -134,6 +137,7 @@ export function Today() {
         <h1>{nd.name}</h1>
         <div className="meta">{nd.exercises.length} exercice{nd.exercises.length > 1 ? 's' : ''} · ~{dayMinutes(nd)} min{science() ? '' : ' · mode classique'}</div>
       </div>
+      <CycleStrip />
       {ss.length > 0 && (
         <div className="kpis">
           <div className="kpi"><div className="v">{weekCount}<span className="muted" style={{ fontSize: 16 }}>/{state.settings.daysPerWeek}</span></div><div className="k">séances cette sem.</div></div>
@@ -162,7 +166,12 @@ export function Today() {
       )}
       <div className="exlist">
         {nd.exercises.length
-          ? nd.exercises.map((ex, i) => <ExRow key={ex.id} ex={ex} t={computeTarget(ex)} label={labels[i]} k={`p-${ex.id}`} />)
+          ? nd.exercises.map((ex, i) => {
+            const plan = planFor(ex);
+            // En ondulatoire, chaque exercice a sa propre intensité du jour
+            const phase = plan && dup && !plan.deload ? PHASES[plan.key].label : undefined;
+            return <ExRow key={ex.id} ex={ex} t={computeTarget(ex, plan)} label={labels[i]} k={`p-${ex.id}`} phase={phase} />;
+          })
           : <div className="muted">Aucun exercice</div>}
       </div>
       <TimeLine day={nd} />

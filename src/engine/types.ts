@@ -1,4 +1,5 @@
 /* Types partagés : données persistées (localStorage + Supabase) et objets du moteur. */
+import type { Cycle, PhaseKey } from './cycle';
 
 export type MuscleId = 'chest' | 'back' | 'shoulders' | 'biceps' | 'triceps' | 'quads' | 'hams' | 'glutes' | 'calves' | 'abs';
 export type ExType = 'compound' | 'isolation';
@@ -7,7 +8,7 @@ export type Equipment = 'gym' | 'db' | 'bw';
 export type VolumeTarget = 'efficient' | 'optimal' | 'high';
 export type Variation = 'core' | 'same' | 'varied';
 export type Level = 'beginner' | 'intermediate' | 'advanced';
-export type TargetKind = 'start' | 'up' | 'reps' | 'retry' | 'down' | 'deload' | 'max' | 'reset';
+export type TargetKind = 'start' | 'up' | 'reps' | 'retry' | 'down' | 'deload' | 'max' | 'reset' | 'phase';
 
 /** Série enregistrée dans l'historique. */
 export interface SetLog {
@@ -21,7 +22,13 @@ export interface SetLog {
   at?: number;
 }
 
-export interface Entry { exId: string; name: string; sets: SetLog[] }
+export interface Entry {
+  exId: string; name: string; sets: SetLog[];
+  /** Cycle : phase ou intensité de cette séance (volume, force, lourd…). */
+  ph?: PhaseKey;
+  /** Cycle : RIR visé ce jour-là. */
+  q?: number;
+}
 
 export interface PR { name: string; value: number; before: number }
 
@@ -126,6 +133,8 @@ export interface Settings {
   autoCalib: boolean;
   rirBiasResetAt: number;
   coachLog: CoachEntry[];
+  /** Périodisation : null = aucune (progression continue). */
+  cycle: Cycle | null;
 }
 
 /** Recommandation pour la prochaine séance d'un exercice. */
@@ -173,6 +182,9 @@ export interface ActiveEntry {
   suggest: { weight: number; msg: string } | null;
   calib?: boolean;
   swappedFrom?: string;
+  /** Cycle : paramètres du jour pour cet exercice. */
+  ph?: PhaseKey;
+  plan?: { repMin: number; repMax: number; rir: number | null; sets: number };
   sets: ActiveSet[];
 }
 

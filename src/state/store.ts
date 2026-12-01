@@ -26,6 +26,7 @@ export const DEFAULT_SETTINGS: Settings = {
   deloadPct: 10,
   sound: true,
   deload: null,
+  cycle: null,
   lastDeloadAt: 0,
   deloadSnooze: 0,
   goals: [],

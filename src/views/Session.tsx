@@ -4,12 +4,13 @@ import { MUSCLES } from '../engine/science';
 import { isNum } from '../engine/util';
 import type { Active, ActiveEntry } from '../engine/types';
 import {
-  addSet, applySuggestion, cancelSession, exHistory, exOfEntry, finishSession, platesLabel, removeSet, sessionAlternatives,
+  addSet, applySuggestion, cancelSession, entryEx, exHistory, exOfEntry, finishSession, platesLabel, removeSet, sessionAlternatives,
   setNotes, setValue, swapInSession, toggleSet, upcoming, updateEntry, warmupSets,
 } from '../state/logic';
 import { refresh, science, state, ui } from '../state/store';
 import { fmt, mmss, mmssRest, setsLabel } from '../state/format';
 import { Field, Why } from '../ui/common';
+import { PHASES } from '../engine/cycle';
 import { Icon } from '../ui/Icon';
 
 /** Exercice affiché en grand : celui choisi, sinon le premier qui a encore des séries à faire. */
@@ -91,7 +92,7 @@ function RirChips({ value, onPick, id, f }: { value: number | null | undefined; 
 function FocusCard({ a, ei }: { a: Active; ei: number }) {
   const [showWhy, setShowWhy] = useState(false);
   const e = a.entries[ei];
-  const ex = exOfEntry(e);
+  const ex = entryEx(e); // avec les paramètres du cycle du jour
   const t = e.target;
   const si = e.sets.findIndex((s) => !s.done);
   const s = e.sets[si];
@@ -104,7 +105,7 @@ function FocusCard({ a, ei }: { a: Active; ei: number }) {
     <div className="focus" id={`ex-${ei}`}>
       <div className="focus-h">
         <div className="grow">
-          <div className="eyebrow">Exercice {ei + 1} / {a.entries.length}{e.group ? ` · superset ${e.label}` : ''}</div>
+          <div className="eyebrow">Exercice {ei + 1} / {a.entries.length}{e.group ? ` · superset ${e.label}` : ''}{e.ph && e.plan ? <span className="accent"> · {PHASES[e.ph].label} {e.plan.repMin}–{e.plan.repMax}</span> : null}</div>
           <h2>{e.name}</h2>
         </div>
         <button className="icon-btn" data-a="sess-swap-open" data-ei={ei} aria-label="Remplacer cet exercice"

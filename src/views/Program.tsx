@@ -9,6 +9,7 @@ import { go, refresh, science, state, ui } from '../state/store';
 import { mmssRest } from '../state/format';
 import { Field, MuscleBars, Section, TipsList, numTxt } from '../ui/common';
 import { Icon } from '../ui/Icon';
+import { CycleSection } from '../ui/Cycle';
 
 function ExEditor({ ex, di, xi, label, list }: { ex: Exercise; di: number; xi: number; label: string; list: Exercise[] }) {
   const open = ui.openEx.has(ex.id);
@@ -109,6 +110,7 @@ export function ProgramView() {
           <TipsList items={an.tips} />
         </Section>
       )}
+      <CycleSection />
       <p className="muted small" style={{ margin: '4px 0 10px' }}>Les séances tournent dans l'ordre. Touche un exercice pour le régler.</p>
       {days.map((d, di) => {
         const labels = groupLabels(d.exercises);

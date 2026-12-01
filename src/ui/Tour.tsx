@@ -28,7 +28,7 @@ const STEPS: { icon: IconName; title: string; body: string; points?: string[] }[
   {
     icon: 'list', title: 'Ton programme',
     body: 'Modifie tes séances comme tu veux, ou génère un programme complet selon ton objectif, ton temps et ton matériel.',
-    points: ['L\'app vérifie le volume de chaque muscle', 'Plusieurs programmes, l\'historique est conservé'],
+    points: ['L\'app vérifie le volume de chaque muscle', 'Cycles au choix : par blocs, ondulatoire, ou aucun', 'Plusieurs programmes, l\'historique est conservé'],
   },
   {
     icon: 'chart', title: 'Tes progrès',
@@ -92,6 +92,8 @@ export const GLOSSARY: [string, string][] = [
   ['Plateau', 'Plusieurs semaines sans progrès sur un exercice. L\'app réagit en changeant la fourchette de reps, puis si besoin en passant à une variante de l\'exercice.'],
   ['Superset', 'Deux exercices alternés (A puis B), souvent de muscles différents, pour gagner du temps. Le repos se règle après chaque exercice.'],
   ['Calibration', 'De temps en temps, l\'app te demande d\'aller à l\'échec sur une série d\'isolation pour mesurer si tu estimes bien ton RIR, puis corrige ses calculs.'],
+  ['Cycle / périodisation', 'Organiser l\'entraînement en périodes aux objectifs différents. Par blocs : volume, puis force, puis décharge. Ondulatoire : lourd, moyen et léger en alternance. Optionnel : sans cycle, la progression est continue.'],
+  ['% du 1RM', 'L\'intensité d\'une charge par rapport à ton 1RM estimé. 80 % ≈ 6 reps avec 2 en réserve. Affiché pour info : la charge exacte suit ton RIR.'],
   ['Polyarticulaire', 'Un exercice qui fait bouger plusieurs articulations (squat, développé, rowing). À l\'inverse, l\'isolation n\'en sollicite qu\'une (curl, élévations).'],
   ['PDC / lest', 'PDC = poids du corps. Sur les tractions, dips ou pompes, la charge saisie est le lest ajouté ; ton poids de corps est pris en compte dans les calculs.'],
 ];

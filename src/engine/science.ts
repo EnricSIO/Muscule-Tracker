@@ -87,6 +87,9 @@ export const REFS: Record<string, string> = {
   halperin2022: 'Halperin et al. (2022). Précision de l\'estimation des reps restantes avant l\'échec : revue et méta-analyse. Sports Med.',
   bosquet2013: 'Bosquet et al. (2013). Effets de l\'arrêt de l\'entraînement sur la performance musculaire : méta-analyse. Scand J Med Sci Sports.',
   bickel2011: 'Bickel, Cross & Bamman (2011). Un volume réduit (≈ 1/3) suffit à conserver les acquis si l\'intensité est maintenue. Med Sci Sports Exerc.',
+  williams2017: 'Williams et al. (2017). Entraînement périodisé vs non périodisé sur la force maximale : méta-analyse (avantage à la périodisation). Sports Med.',
+  moesgaard2022: 'Moesgaard et al. (2022). Périodisation à volume égal : léger plus pour la force (surtout l\'ondulatoire chez les entraînés), pas de différence nette sur l\'hypertrophie. Sports Med.',
+  helms2018: 'Helms et al. (2018). Charges guidées par le RPE/RIR vs pourcentages du 1RM dans un programme périodisé : gains au moins équivalents avec le RIR. Front Physiol.',
   epley1985: 'Epley (1985). Formule d\'estimation du 1RM : charge × (1 + reps / 30).',
 };
 
