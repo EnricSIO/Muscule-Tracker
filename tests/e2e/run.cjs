@@ -61,9 +61,11 @@ function fakeSupabase() {
 }
 
 /* ---------- Outils ---------- */
-async function newPage(browser, { supabase = null } = {}) {
+async function newPage(browser, { supabase = null, tour = false } = {}) {
   const ctx = await browser.newContext({ ...devices['iPhone 13'], serviceWorkers: 'block' });
-  await ctx.addInitScript((sb) => { window.__MUSCU_SUPABASE__ = sb; }, supabase ? { url: 'https://fake.supabase.co', key: 'anon' } : null);
+  // La présentation de première visite est marquée comme vue, sauf pour le test qui la vérifie
+  await ctx.addInitScript(({ sb, tour }) => { window.__MUSCU_SUPABASE__ = sb; if (!tour) try { localStorage.setItem('muscu.tour.v1', '1'); } catch { /* ignore */ } },
+    { sb: supabase ? { url: 'https://fake.supabase.co', key: 'anon' } : null, tour });
   const p = await ctx.newPage();
   p.errors = [];
   p.on('pageerror', (e) => p.errors.push(e.message));
@@ -85,6 +87,28 @@ async function test(name, fn) {
   for (let i = 0; i < 40; i++) { try { await fetch(BASE); break; } catch { await new Promise((r) => setTimeout(r, 250)); } }
   const browser = await chromium.launch();
   try {
+    /* ----- 0. Présentation à la première visite ----- */
+    await test('présentation : affichée une fois, puis accessible depuis Profil et l\'accueil', async () => {
+      const { ctx, p } = await newPage(browser, { tour: true });
+      await p.waitForSelector('.tour');
+      for (let i = 0; i < 6; i++) await p.click('[data-a=tour-next]');
+      assert.equal(await p.textContent('[data-a=tour-next]'), 'C\'est parti');
+      await p.click('[data-a=tour-next]');
+      assert.equal(await p.locator('.tour').count(), 0);
+      await p.reload(); await p.waitForTimeout(300);
+      assert.equal(await p.locator('.tour').count(), 0, 'ne revient pas après fermeture');
+      await p.click('#nav [data-v=more]'); await p.click('.menu [data-a=tour-open]');
+      await p.waitForSelector('.tour'); await p.click('[data-a=tour-close]');
+      await p.click('[data-a=section][data-id=glossary]');
+      assert.ok((await p.textContent('.glossary')).includes('RIR'));
+      await p.click('[data-a=section][data-id=train]');
+      assert.ok(await p.isVisible('[data-s=daysPerWeek]'), 'réglages visibles une fois le bloc ouvert');
+      await p.click('#nav [data-v=today]'); await p.click('.topline [data-a=tour-open]');
+      await p.waitForSelector('.tour');
+      assert.deepEqual(p.errors, []);
+      await ctx.close();
+    });
+
     /* ----- 1. Compatibilité avec les données de l'ancienne version ----- */
     await test('données de l\'ancienne version reprises', async () => {
       const { p } = await newPage(browser);
@@ -275,7 +299,7 @@ async function test(name, fn) {
     /* ----- 8 bis. Hors-ligne : l'app se recharge sans réseau (service worker) ----- */
     await test('hors-ligne : l\'app se recharge sans réseau', async () => {
       const ctx = await browser.newContext({ ...devices['iPhone 13'] });
-      await ctx.addInitScript(() => { window.__MUSCU_SUPABASE__ = null; });
+      await ctx.addInitScript(() => { window.__MUSCU_SUPABASE__ = null; try { localStorage.setItem('muscu.tour.v1', '1'); } catch { /* ignore */ } });
       const p = await ctx.newPage();
       await p.goto(BASE);
       await p.waitForFunction(() => navigator.serviceWorker && navigator.serviceWorker.controller, null, { timeout: 15000 }).catch(async () => { await p.reload(); });

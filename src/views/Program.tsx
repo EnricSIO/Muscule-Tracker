@@ -7,7 +7,8 @@ import {
 } from '../state/logic';
 import { go, refresh, science, state, ui } from '../state/store';
 import { mmssRest } from '../state/format';
-import { Field, MuscleBars, TipsList, numTxt } from '../ui/common';
+import { Field, MuscleBars, Section, TipsList, numTxt } from '../ui/common';
+import { Icon } from '../ui/Icon';
 
 function ExEditor({ ex, di, xi, label, list }: { ex: Exercise; di: number; xi: number; label: string; list: Exercise[] }) {
   const open = ui.openEx.has(ex.id);
@@ -33,7 +34,7 @@ function ExEditor({ ex, di, xi, label, list }: { ex: Exercise; di: number; xi: n
       <button className="ex-sum" data-a="ex-open" onClick={toggleOpen}>
         <span className="lbl-badge">{label}</span>
         <span className="grow"><b>{ex.name || <span className="muted">Nouvel exercice</span>}</b><br /><span className="muted small">{summary}</span></span>
-        <span className="muted">{open ? '▲' : '▼'}</span>
+        <Icon name="chevron" size="sm" className={`muted ex-chev ${open ? 'open' : ''}`} />
       </button>
       {ex.superset && <div className="link-chip">superset avec le suivant</div>}
       {open && (
@@ -94,20 +95,21 @@ export function ProgramView() {
   const warn = an ? an.tips.filter((t) => t.level === 'warn').length : 0;
   return (
     <>
-      <div className="row between" style={{ flexWrap: 'nowrap', alignItems: 'flex-start' }}>
-        <div><div className="muted small">Programme actif</div><h1 style={{ marginBottom: 4 }}>{state.program.name}</h1></div>
-        <button className="btn sm" style={{ flex: 'none' }} data-v="programs" onClick={() => go('programs')}>Mes programmes</button>
+      <div className="eyebrow muted">Programme actif</div>
+      <h1 style={{ marginBottom: 10 }}>{state.program.name}</h1>
+      <div className="row gap" style={{ flexWrap: 'nowrap', marginBottom: 12 }}>
+        <button className="btn sm grow" data-v="programs" onClick={() => go('programs')}><Icon name="list" size="sm" /> Mes programmes</button>
+        <button className="btn sm grow" data-a="go-generate" onClick={() => go('generate')}><Icon name="spark" size="sm" /> Générer</button>
       </div>
-      <p className="muted small" style={{ marginTop: 0 }}>Les séances tournent dans l'ordre. Touche un exercice pour le régler (repos, RIR, muscles, superset…).</p>
       {an && (
-        <details className="card analysis" open={ui.analysisOpen}>
-          <summary onClick={(e) => { e.preventDefault(); ui.analysisOpen = !ui.analysisOpen; refresh(); }}>
-            <b>Analyse du programme</b><span className="muted small">{warn ? `${warn} point(s) à revoir` : 'OK'}</span></summary>
-          <div className="muted small" style={{ margin: '8px 0 4px' }}>Volume prévu par muscle (séries/semaine, {state.settings.daysPerWeek} séances/sem.)</div>
+        <Section id="analysis" icon="chart" className={warn ? 'warn' : ''} title="Équilibre du programme"
+          sub={warn ? `${warn} point${warn > 1 ? 's' : ''} à revoir` : 'Volume bien réparti'}>
+          <div className="muted small" style={{ margin: '0 0 4px' }}>Volume prévu par muscle (séries/semaine, {state.settings.daysPerWeek} séances/sem.)</div>
           <MuscleBars vol={an.vol} planned />
           <TipsList items={an.tips} />
-        </details>
+        </Section>
       )}
+      <p className="muted small" style={{ margin: '4px 0 10px' }}>Les séances tournent dans l'ordre. Touche un exercice pour le régler.</p>
       {days.map((d, di) => {
         const labels = groupLabels(d.exercises);
         return (

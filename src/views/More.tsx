@@ -1,11 +1,13 @@
-/* Plus : compte, réglages du moteur, échec & calibration, matériel, sauvegarde. */
+/* Profil : compte, réglages (regroupés en blocs repliables), matériel, sauvegarde, aide. */
 import { VOLUME_TARGETS } from '../engine/science';
 import type { Settings } from '../engine/types';
 import { exportData, importData, platesLabel, programChanged, resetAll, resetCalibration, rirBiasInfo, startDeload, stopDeload } from '../state/logic';
 import { DEFAULT_SETTINGS, go, refresh, science, state, toast, ui } from '../state/store';
 import { fmt, num, refShort } from '../state/format';
 import * as Sync from '../sync/sync';
-import { Chips, Field, numTxt } from '../ui/common';
+import { Chips, Field, Section, numTxt } from '../ui/common';
+import { Icon } from '../ui/Icon';
+import { Glossary, openTour } from '../ui/Tour';
 
 function setOpt<K extends keyof Settings>(k: K, v: Settings[K]) { state.settings[k] = v; programChanged(); refresh(); }
 
@@ -36,7 +38,7 @@ function FailureSettings() {
   }[st.failureMode || 'off'];
   return (
     <>
-      <div className="lbl" style={{ marginTop: 12 }}>Dernière série à l'échec</div>
+      <div className="lbl">Dernière série à l'échec</div>
       <Chips value={st.failureMode} onPick={(v) => setOpt('failureMode', v)} options={[['off', 'Jamais'], ['isolation', 'Isolation seulement'], ['all', 'Tous les exercices']]} />
       <p className="muted small">{help} La série à l'échec est comptée comme volontaire : elle ne fait pas baisser tes charges. {refShort('robinson2024')} · {refShort('refalo2023')}</p>
       <div className="lbl" style={{ marginTop: 12 }}>Calibration du RIR</div>
@@ -133,65 +135,70 @@ const VOLUME_HELP = {
   optimal: 'Plus de croissance au total : les gains continuent d\'augmenter jusqu\'à ~20 séries, de moins en moins vite.',
   high: 'Pour pratiquants avancés qui récupèrent bien. Surveille la fatigue (l\'app proposera des décharges).',
 };
+const FAIL_SHORT = { off: 'jamais', isolation: 'isolation seulement', all: 'tous les exercices' };
 
 export function More() {
   const st = state.settings;
   const calcW = num(ui.calcWeight, 0);
   const dl = st.deload;
   const user = Sync.getUser();
+  const vt = VOLUME_TARGETS[st.volumeTarget || 'optimal'];
+  const trainSub = science()
+    ? [st.goal === 'strength' ? 'Force' : 'Muscle', `${st.daysPerWeek} séances/sem.`, `volume ${vt.label.toLowerCase()}`, st.bodyWeight ? `${fmt(st.bodyWeight)} kg` : ''].filter(Boolean).join(' · ')
+    : `${st.daysPerWeek} séances/sem.${st.bodyWeight ? ` · ${fmt(st.bodyWeight)} kg` : ''}`;
   return (
     <>
       <h1>Profil</h1>
       <Account />
-      <h3>Recommandations</h3>
-      <div className="card">
-        <div className="lbl">Moteur de progression</div>
-        <Chips value={st.engine} onPick={(v) => setOpt('engine', v)} options={[['science', 'Science-based'], ['classic', 'Classique']]} />
-        <p className="muted small">{science()
-          ? 'Charges calculées à partir de ton RIR et de ton 1RM estimé, ajustement pendant la séance, analyse du volume par muscle, détection de la fatigue et des plateaux.'
-          : 'Double progression simple : +1 rep par séance, puis + incrément fixe, deload après plusieurs échecs.'}
-          {' '}<button className="link small" data-v="science" onClick={() => go('science')}>Comment ça marche ?</button></p>
+      <h3>Réglages</h3>
+      <Section id="train" icon="sliders" title="Mon entraînement" sub={trainSub}>
         {science() && <>
-          <div className="lbl" style={{ marginTop: 10 }}>Objectif</div>
+          <div className="lbl">Objectif</div>
           <Chips value={st.goal} onPick={(v) => setOpt('goal', v)} options={[['hypertrophy', 'Muscle (hypertrophie)'], ['strength', 'Force']]} />
         </>}
         <div className="ex-grid" style={{ gridTemplateColumns: '1fr 1fr', marginTop: 12 }}>
           <NumSetting k="daysPerWeek" label="Séances / semaine" />
-          {science() ? <span /> : <NumSetting k="rest" label="Repos par défaut (s)" />}
+          <NumSetting k="bodyWeight" label="Poids de corps (kg)" />
+          {!science() && <NumSetting k="rest" label="Repos par défaut (s)" />}
           {!science() && <NumSetting k="deloadAfter" label="Deload après N échecs" />}
           {!science() && <NumSetting k="deloadPct" label="Deload (%)" />}
         </div>
+        <p className="muted small">Le poids de corps sert aux exercices lestés (tractions, dips, pompes).</p>
         {science() && <>
-          <div className="lbl" style={{ marginTop: 12 }}>Cible de volume (séries dures / muscle / semaine)</div>
+          <div className="lbl" style={{ marginTop: 12 }}>Volume visé (séries dures / muscle / semaine)</div>
           <Chips value={st.volumeTarget || 'optimal'} onPick={(v) => setOpt('volumeTarget', v)}
             options={(Object.entries(VOLUME_TARGETS) as [Settings['volumeTarget'], { label: string; range: string }][]).map(([k, v]) => [k, `${v.label} · ${v.range}`])} />
-          <p className="muted small">{VOLUME_HELP[st.volumeTarget || 'optimal']}</p>
-          <FailureSettings />
+          <p className="muted small" style={{ marginBottom: 0 }}>{VOLUME_HELP[st.volumeTarget || 'optimal']}</p>
         </>}
-        <div className="ex-grid" style={{ gridTemplateColumns: '1fr 1fr', marginTop: 8 }}>
-          <NumSetting k="bodyWeight" label="Poids de corps (kg)" />
-          <span className="muted small" style={{ alignSelf: 'end' }}>Pour les exercices lestés (tractions, dips, pompes).</span></div>
+      </Section>
+      <Section id="effort" icon="flame" title="Effort, échec & décharge"
+        sub={science() ? `Échec : ${FAIL_SHORT[st.failureMode || 'off']}${dl && dl.left > 0 ? ' · décharge en cours' : ''}` : `RIR ${st.logRir ? 'noté' : 'non noté'}`}>
+        {science() && <FailureSettings />}
         <label className="row check-row"><input type="checkbox" checked={st.logRir} onChange={(e) => setOpt('logRir', e.target.checked)} /> Noter le RIR à chaque série{science() ? ' (recommandé)' : ''}</label>
         {science() && <div style={{ marginTop: 12 }}>{dl && dl.left > 0
           ? <><span className="small">Décharge en cours ({dl.left} séance{dl.left > 1 ? 's' : ''})</span> <button className="link small" onClick={stopDeload}>Arrêter</button></>
-          : <button className="btn sm" onClick={startDeload}>Lancer une décharge maintenant</button>}</div>}
-      </div>
-      <h3>Calculateur de disques</h3>
-      <div className="card">
-        <label className="field"><span>Charge totale (kg)</span>
-          <input id="calc" inputMode="decimal" placeholder="ex : 82,5" value={ui.calcWeight} onChange={(e) => { ui.calcWeight = e.target.value; refresh(); }} /></label>
-        <p id="calc-out" style={{ margin: '10px 0 0', fontWeight: 600 }}>{calcW ? platesLabel(calcW) : <span className="muted">Barre de {fmt(st.barWeight)} kg</span>}</p>
-      </div>
-      <h3>Matériel & minuteur</h3>
-      <div className="card">
+          : <><button className="btn sm" onClick={startDeload}>Lancer une décharge maintenant</button>
+            <p className="muted small" style={{ marginBottom: 0 }}>L'app te la propose d'elle-même quand la fatigue s'accumule ; ce bouton sert si tu te sens à plat.</p></>}</div>}
+      </Section>
+      <Section id="engine" icon="gear" title="Moteur de calcul" sub={science() ? 'Science-based (recommandé)' : 'Classique'}>
+        <Chips value={st.engine} onPick={(v) => setOpt('engine', v)} options={[['science', 'Science-based'], ['classic', 'Classique']]} />
+        <p className="muted small" style={{ marginBottom: 0 }}>{science()
+          ? 'Charges calculées à partir de ton RIR et de ton 1RM estimé, ajustement pendant la séance, analyse du volume par muscle, détection de la fatigue et des plateaux.'
+          : 'Double progression simple : +1 rep par séance, puis + incrément fixe, deload après plusieurs échecs.'}
+          {' '}<button className="link small" data-v="science" onClick={() => go('science')}>Comment ça marche ?</button></p>
+      </Section>
+      <Section id="gear" icon="dumbbell" title="Matériel & minuteur" sub={`Barre ${fmt(st.barWeight)} kg · ${st.plates.length} disques · son ${st.sound ? 'activé' : 'coupé'}`}>
         <div className="ex-grid" style={{ gridTemplateColumns: '1fr 1fr', margin: 0 }}><NumSetting k="barWeight" label="Barre (kg)" /></div>
         <label className="field" style={{ marginTop: 8 }}><span>Disques disponibles (kg, séparés par des espaces)</span>
           <Field style={{ textAlign: 'left' }} value={st.plates.map(fmt).join(' ')}
             onValue={(raw) => { st.plates = raw.split(/[\s;]+/).map((x) => num(x, 0)).filter((x) => x > 0); programChanged(); }} /></label>
         <label className="row check-row"><input type="checkbox" checked={st.sound} onChange={(e) => setOpt('sound', e.target.checked)} /> Son à la fin du repos</label>
-      </div>
-      <h3>Sauvegarde</h3>
-      <div className="card">
+        <div className="lbl" style={{ marginTop: 14 }}>Calculateur de disques</div>
+        <label className="field"><span>Charge totale (kg)</span>
+          <input id="calc" inputMode="decimal" placeholder="ex : 82,5" value={ui.calcWeight} onChange={(e) => { ui.calcWeight = e.target.value; refresh(); }} /></label>
+        <p id="calc-out" style={{ margin: '10px 0 0', fontWeight: 600 }}>{calcW ? platesLabel(calcW) : <span className="muted">Barre de {fmt(st.barWeight)} kg</span>}</p>
+      </Section>
+      <Section id="backup" icon="save" title="Sauvegarde" sub={user ? 'En ligne · export possible' : 'Sur cet appareil uniquement'}>
         <p className="muted small" style={{ marginTop: 0 }}>{user
           ? 'Tes données sont sauvegardées dans la base en ligne. Tu peux aussi exporter un fichier JSON (copie de sécurité, ou pour les analyser ailleurs).'
           : 'Sans compte, tes données restent uniquement sur cet appareil (dans le navigateur). Exporte régulièrement un fichier de sauvegarde.'}</p>
@@ -200,7 +207,15 @@ export function More() {
           <label className="btn sm" style={{ display: 'inline-block' }}>Importer<input type="file" accept="application/json,.json" hidden onChange={(e) => importData(e.target.files?.[0])} /></label>
           {!user && <button className="btn sm ghost danger" onClick={resetAll}>Tout effacer</button>}
         </div>
+      </Section>
+      <h3>Aide</h3>
+      <div className="card menu">
+        <button className="menu-row" data-a="tour-open" onClick={openTour}><span className="section-ic"><Icon name="help" size="sm" /></span>
+          <span className="grow"><b>Découvrir l'app</b><span className="muted small">Les fonctionnalités en 7 écrans</span></span><Icon name="chevron" size="sm" className="muted" /></button>
+        <button className="menu-row" data-v="science" onClick={() => go('science')}><span className="section-ic"><Icon name="spark" size="sm" /></span>
+          <span className="grow"><b>Comment ça marche</b><span className="muted small">Les calculs et les études derrière</span></span><Icon name="chevron" size="sm" className="muted" /></button>
       </div>
+      <Section id="glossary" icon="book" title="Lexique" sub="RIR, série dure, 1RM estimé, décharge…"><Glossary /></Section>
       <p className="muted small" style={{ textAlign: 'center' }}>Astuce : ajoute l'app à ton écran d'accueil (Partager → « Sur l'écran d'accueil ») pour l'utiliser comme une vraie app, même hors-ligne.</p>
     </>
   );

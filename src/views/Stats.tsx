@@ -6,7 +6,7 @@ import type { Note } from '../engine/types';
 import { addGoal, deleteGoal, entryBest, exHistory, findEx, volume } from '../state/logic';
 import { refresh, science, state, ui } from '../state/store';
 import { DAY, WEEK, dateLabel, dayKey, fmt, norm, num, r1, refShort, startOfWeek } from '../state/format';
-import { MuscleBars, TipsList } from '../ui/common';
+import { More, MuscleBars, TipsList } from '../ui/common';
 
 /** Bilan automatique des 7 derniers jours. */
 export function weeklyReport(): Note[] {
@@ -151,19 +151,18 @@ export function StatsBody() {
   const report = weeklyReport();
   return (
     <>
+      <div className="kpis four">
+        <div className="kpi"><div className="v">{thisWeek}</div><div className="k">Cette semaine</div></div>
+        <div className="kpi"><div className="v">{streak}</div><div className="k">Sem. d'affilée</div></div>
+        <div className="kpi"><div className="v">{ss.length}</div><div className="k">Séances</div></div>
+        <div className="kpi"><div className="v">{prCount}</div><div className="k">Records</div></div>
+      </div>
       {report.length > 0 && <><h3>Bilan de la semaine</h3><div className="card"><TipsList items={report} /></div></>}
       <Goals />
-      <h3>Chiffres clés</h3>
-      <div className="kpis two">
-        <div className="kpi"><div className="v">{thisWeek}</div><div className="k">Séances cette semaine</div></div>
-        <div className="kpi"><div className="v">{streak}</div><div className="k">Semaines d'affilée</div></div>
-        <div className="kpi"><div className="v">{ss.length}</div><div className="k">Séances au total</div></div>
-        <div className="kpi"><div className="v">{prCount}</div><div className="k">Records battus</div></div>
-      </div>
       <h3>Séries par muscle · 7 derniers jours</h3>
       <div className="card"><MuscleBars vol={vol7} />
-        <p className="muted small" style={{ marginBottom: 0 }}>Chaque série en plus rapporte un peu moins que la précédente : ~5 séries par muscle donnent déjà une bonne partie des gains (meilleur rapport efficacité/temps), 10 à 20 donnent plus de croissance au total. Change ta cible dans Profil.
-          <br />{refShort('schoenfeld2017vol')} · {refShort('pelland2024')} · {refShort('iversen2021')}</p></div>
+        <div style={{ marginTop: 8 }}><More id="why-vol" label="Pourquoi ces cibles ?">Chaque série en plus rapporte un peu moins que la précédente : ~5 séries par muscle donnent déjà une bonne partie des gains (meilleur rapport efficacité/temps), 10 à 20 donnent plus de croissance au total. Change ta cible dans Profil.
+          <br />{refShort('schoenfeld2017vol')} · {refShort('pelland2024')} · {refShort('iversen2021')}</More></div></div>
       <h3>Assiduité (12 semaines)</h3>
       <div className="card"><div className="heat">
         {Array.from({ length: 12 }, (_, c) => (

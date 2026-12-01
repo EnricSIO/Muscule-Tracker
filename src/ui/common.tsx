@@ -2,7 +2,8 @@
 import { useEffect, useRef, useState, type InputHTMLAttributes, type ReactNode } from 'react';
 import { MUSCLES, volTarget, volumeZone } from '../engine/science';
 import type { MuscleId, Note, Target } from '../engine/types';
-import { go, state } from '../state/store';
+import { go, refresh, state, ui } from '../state/store';
+import { Icon, type IconName } from './Icon';
 import { dateLabel, fmt, refsLine } from '../state/format';
 
 /**
@@ -120,4 +121,32 @@ export function Chips<K extends string | number>({ value, options, onPick, small
 
 export function Card({ children, className = '', style }: { children: ReactNode; className?: string; style?: React.CSSProperties }) {
   return <section className={`card ${className}`} style={style}>{children}</section>;
+}
+
+/** Bloc repliable : titre + résumé d'une ligne ; le contenu n'apparaît qu'une fois ouvert. */
+export function Section({ id, icon, title, sub, children, className = '' }:
+  { id: string; icon?: IconName; title: ReactNode; sub?: ReactNode; children: ReactNode; className?: string }) {
+  const open = ui.sections.has(id);
+  const toggle = () => { open ? ui.sections.delete(id) : ui.sections.add(id); refresh(); };
+  return (
+    <section className={`card section ${open ? 'open' : ''} ${className}`} data-section={id}>
+      <button className="section-h" aria-expanded={open} data-a="section" data-id={id} onClick={toggle}>
+        {icon && <span className="section-ic"><Icon name={icon} size="sm" /></span>}
+        <span className="grow"><b>{title}</b>{sub && <span className="muted small">{sub}</span>}</span>
+        <Icon name="chevron" size="sm" className="section-chev" />
+      </button>
+      {open && <div className="section-body">{children}</div>}
+    </section>
+  );
+}
+
+/** Lien « Pourquoi ? » qui déplie une explication. */
+export function More({ id, label = 'Pourquoi ?', children }: { id: string; label?: string; children: ReactNode }) {
+  const open = ui.why.has(id);
+  return (
+    <>
+      <button className="link small" onClick={() => { open ? ui.why.delete(id) : ui.why.add(id); refresh(); }}>{open ? 'Masquer' : label}</button>
+      {open && <div className="muted small" style={{ marginTop: 6 }}>{children}</div>}
+    </>
+  );
 }

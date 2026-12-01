@@ -20,6 +20,11 @@ const PATHS: Record<string, string> = {
   pause: '<path d="M4 14h4l2-5 3 10 2-5h5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
   trophy: '<path d="M8 4h8v5a4 4 0 0 1-8 0zM8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4M12 13v4M8 20h8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
   cloud: '<path d="M7 18h10a4 4 0 0 0 .5-7.97A6 6 0 0 0 6 9.5 4.25 4.25 0 0 0 7 18z" stroke-width="2" stroke-linejoin="round"/>',
+  help: '<circle cx="12" cy="12" r="9" stroke-width="2"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .8-1 1.5v.7M12 17h.01" stroke-width="2" stroke-linecap="round"/>',
+  book: '<path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2zM4 19V5M8 7h7" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
+  gear: '<circle cx="12" cy="12" r="3" stroke-width="2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1" stroke-width="2" stroke-linecap="round"/>',
+  sliders: '<path d="M4 7h10M18 7h2M4 17h4M12 17h8M16 5v4M10 15v4" stroke-width="2" stroke-linecap="round"/>',
+  save: '<path d="M12 4v11M7 10l5 5 5-5M5 20h14" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
 };
 
 export type IconName = keyof typeof PATHS;

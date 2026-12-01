@@ -12,6 +12,7 @@ import { DAY, WEEK, dateLabel, daysAgo, fmt, r1, refShort, refsLine, repsLabel, 
 import * as Sync from '../sync/sync';
 import { Why } from '../ui/common';
 import { Icon, Spark } from '../ui/Icon';
+import { openTour } from '../ui/Tour';
 import { Session } from './Session';
 
 /** Valeurs de 1RM estimé des dernières séances d'un exercice (pour la mini-courbe). */
@@ -125,7 +126,8 @@ export function Today() {
     <>
       <div className="topline">
         <span>{dateLabel(Date.now(), { weekday: 'long', day: 'numeric', month: 'long' })}</span>
-        <span>{user ? <span data-sync-status>{Sync.statusLabel()}</span> : streak ? `${streak} sem. d'affilée` : ''}</span>
+        <span className="row" style={{ gap: 10, flexWrap: 'nowrap' }}>{user ? <span data-sync-status>{Sync.statusLabel()}</span> : streak ? `${streak} sem. d'affilée` : ''}
+          <button className="help-btn" aria-label="Découvrir l'app" data-a="tour-open" onClick={openTour}><Icon name="help" size="sm" /></button></span>
       </div>
       <div className="hero">
         <div className="eyebrow">Prochaine séance</div>

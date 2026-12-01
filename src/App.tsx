@@ -3,6 +3,7 @@ import { refreshRirBias } from './state/logic';
 import { ui, useStore } from './state/store';
 import { unlockAudio } from './state/timer';
 import { Nav, TimerBar, Toast } from './ui/Shell';
+import { Tour, useFirstVisitTour } from './ui/Tour';
 import { Today } from './views/Today';
 import { Summary } from './views/Summary';
 import { ProgramView } from './views/Program';
@@ -19,6 +20,7 @@ const VIEWS = {
 export function App() {
   useStore(); // se redessine à chaque changement d'état
   refreshRirBias();
+  useFirstVisitTour();
   const View = VIEWS[ui.view] || Today;
   return (
     // Le premier toucher prépare l'audio (iOS) pour le signal de fin de repos
@@ -27,6 +29,7 @@ export function App() {
       <TimerBar />
       <Nav />
       <Toast />
+      <Tour />
     </div>
   );
 }

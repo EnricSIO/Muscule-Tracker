@@ -139,7 +139,6 @@ export interface UIState {
   openEx: Set<string>;
   budget: number | null;
   goalForm: boolean;
-  analysisOpen: boolean;
   gen: { p: GenParams; result: { program: Program; notes: Note[] } | null } | null;
   genSwap: { di: number; xi: number } | null;
   swapEntry: number | null;
@@ -147,12 +146,17 @@ export interface UIState {
   toast: string | null;
   /** Séance en cours : exercice affiché en grand (null = automatique). */
   focusEi: number | null;
+  /** Présentation de l'app : étape affichée (null = fermée). */
+  tour: number | null;
+  /** Sections repliables ouvertes (Profil, analyses…). */
+  sections: Set<string>;
 }
 
 export const ui: UIState = {
   view: 'today', histTab: 'overview', exName: null, summaryId: null, calcWeight: '',
   authMode: 'login', authBusy: false, recovery: false, why: new Set(), openEx: new Set(),
-  budget: null, goalForm: false, analysisOpen: true, gen: null, genSwap: null, swapEntry: null, swapReason: 'busy', toast: null, focusEi: null,
+  budget: null, goalForm: false, gen: null, genSwap: null, swapEntry: null, swapReason: 'busy', toast: null, focusEi: null,
+  tour: null, sections: new Set(),
 };
 
 /* ----- Abonnement (React) ----- */
