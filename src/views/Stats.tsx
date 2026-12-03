@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { MAJOR_MUSCLES, MUSCLES, plannedVolume, projectGoal, setRir, targetRir, volTarget, volumeByMuscle } from '../engine/science';
 import { isNum } from '../engine/util';
 import type { Note } from '../engine/types';
-import { addGoal, deleteGoal, entryBest, exHistory, findEx, volume } from '../state/logic';
+import { addGoal, deleteGoal, entryBest, exHistory, findEx, loadLabel, nameOffset, volume } from '../state/logic';
 import { refresh, science, state, ui } from '../state/store';
 import { DAY, WEEK, dateLabel, dayKey, fmt, norm, num, r1, refShort, startOfWeek } from '../state/format';
 import { More, MuscleBars, TipsList } from '../ui/common';
@@ -93,8 +93,11 @@ function Goals() {
       <div className="card">
         {!goals.length && <p className="muted small" style={{ marginTop: 0 }}>Fixe un objectif de force (ex. développé couché à 100 kg de 1RM estimé) : l'app projette la date d'atteinte d'après ta progression réelle.</p>}
         {goals.map((g) => {
-          const pr = projectGoal(goalPoints(g.name), g.target);
-          const pct = Math.min(100, (pr.current / g.target) * 100 || 0);
+          // Calculs en charge totale ; pour un exercice lesté, affichage et saisie en lest
+          const off = nameOffset(g.name);
+          const total = g.added ? g.target + off : g.target;
+          const pr = projectGoal(goalPoints(g.name), total);
+          const pct = off > 0 ? Math.min(100, Math.max(0, ((pr.current - off) / (total - off)) * 100) || 0) : Math.min(100, (pr.current / total) * 100 || 0);
           let txt: string;
           if (pr.reached) txt = 'Objectif atteint ! Fixe-toi le suivant.';
           else if (pr.notEnough) txt = 'Projection disponible après 3 séances sur au moins 10 jours.';
@@ -103,10 +106,10 @@ function Goals() {
             : `≈ ${dateLabel(pr.eta || 0, { day: 'numeric', month: 'long', year: (pr.days || 0) > 300 ? 'numeric' : undefined })} (dans ${Math.max(1, Math.round((pr.days || 0) / 7))} sem.) · +${r1(pr.slopePerWeek || 0)} kg/sem.`;
           return (
             <div className="goal" key={g.id}>
-              <div className="row between"><b>{g.name} → {fmt(g.target)} kg</b>
+              <div className="row between"><b>{g.name} → {loadLabel(total, off)}</b>
                 <button className="icon-btn danger" aria-label="Supprimer l'objectif" onClick={() => deleteGoal(g.id)}><Icon name="close" size="sm" /></button></div>
               <div className="mbar" style={{ margin: '6px 0' }}><div className="mbar-fill good" style={{ width: `${pct}%` }} /></div>
-              <div className="small"><span className="num">{pr.current ? `${r1(pr.current)} kg` : '—'}</span> / {fmt(g.target)} kg (1RM estimé)</div>
+              <div className="small"><span className="num">{pr.current ? loadLabel(pr.current, off) : '—'}</span> / {loadLabel(total, off)} (1RM estimé)</div>
               <div className="muted small">{txt}</div>
             </div>
           );
@@ -115,7 +118,7 @@ function Goals() {
           <div className="goal-form">
             <div className="ex-grid" style={{ gridTemplateColumns: '2fr 1fr' }}>
               <label className="field"><span>Exercice</span><select id="goal-ex" value={exName} onChange={(e) => setExName(e.target.value)}>{names.map((n) => <option key={n}>{n}</option>)}</select></label>
-              <label className="field"><span>1RM visé (kg)</span><input id="goal-target" inputMode="decimal" placeholder="ex : 100" value={target} onChange={(e) => setTarget(e.target.value)} /></label>
+              <label className="field"><span>{nameOffset(exName || names[0]) > 0 ? 'Lest visé pour 1 rep (kg)' : '1RM visé (kg)'}</span><input id="goal-target" inputMode="decimal" placeholder={nameOffset(exName || names[0]) > 0 ? 'ex : 50' : 'ex : 100'} value={target} onChange={(e) => setTarget(e.target.value)} /></label>
             </div>
             <div className="row gap" style={{ marginTop: 8 }}>
               <button className="btn sm primary" data-a="goal-add" onClick={() => { if (addGoal(exName || names[0], num(target, 0))) setTarget(''); }}>Ajouter</button>
@@ -129,6 +132,8 @@ function Goals() {
 }
 
 
+/** Lest d'un 1RM total, signé : « +20 », « −5 ». */
+const signedLest = (total: number, off: number) => { const v = Math.round(total - off); return v >= 0 ? `+${fmt(v)}` : `−${fmt(-v)}`; };
 const tonsTxt = (kg: number) => `${fmt(Math.round(kg / 100) / 10)} t`;
 const hoursTxt = (min: number) => (min >= 60 ? `${fmt(Math.round(min / 6) / 10)} h` : `${Math.round(min)} min`);
 
@@ -220,13 +225,14 @@ function Journey({ totals }: { totals: { tonnage: number; minutes: number } }) {
       <p className="context" style={{ marginTop: 10 }}><b>{tonsTxt(totals.tonnage)}</b> soulevées en <b>{hoursTxt(totals.minutes)}</b> d'entraînement{eq ? <>, le poids d'environ {eq}</> : ''}.</p>
       {rows.length ? (
         <div className="jr-list">
-          {top.map((r) => (
+          {top.map((r) => { const off = nameOffset(r.name); return (
             <div className="jr-row" key={r.name}>
               <div className="jr-txt"><b>{r.name}</b><span className="muted small">depuis le {dateLabel(r.since, { day: 'numeric', month: 'short' })} · {r.count} séances</span></div>
-              <div className="jr-val"><span className="jr-before num">{fmt(Math.round(r.first))}</span><span className="jr-after num">{fmt(Math.round(r.best))}<small> kg</small></span>
-                <span className={`jr-pct hand ${r.pct >= 0.5 ? 'v-up' : 'muted'}`}>{r.pct >= 0.5 ? `+${r1(r.pct)} %` : 'stable'}</span></div>
+              <div className="jr-val"><span className="jr-before num">{off > 0 ? signedLest(r.first, off) : fmt(Math.round(r.first))}</span><span className="jr-after num">{off > 0 ? signedLest(r.best, off) : fmt(Math.round(r.best))}<small> kg</small></span>
+                {/* Lesté : le gain en kg de lest parle plus qu'un % du poids total */}
+                <span className={`jr-pct hand ${r.pct >= 0.5 ? 'v-up' : 'muted'}`}>{r.pct < 0.5 ? 'stable' : off > 0 ? `+${r1(r.best - r.first)} kg de lest` : `+${r1(r.pct)} %`}</span></div>
             </div>
-          ))}
+          ); })}
           {rows.length > 5 && <div style={{ marginTop: 10 }}><button className="link small" aria-expanded={ui.why.has('journey-all')} onClick={() => { ui.why.has('journey-all') ? ui.why.delete('journey-all') : ui.why.add('journey-all'); refresh(); }}>{ui.why.has('journey-all') ? 'Masquer' : `Voir les ${rows.length - 5} autres`}</button></div>}
           <p className="muted small" style={{ marginBottom: 0 }}>1RM estimé : ta première séance, barrée, puis ton meilleur.</p>
         </div>

@@ -1,5 +1,5 @@
 /* Résumé de fin de séance. */
-import { computeTarget, entryBest, findDay, groupLabels, volume } from '../state/logic';
+import { computeTarget, entryBest, findDay, groupLabels, nameOffset, volume } from '../state/logic';
 import { milestonesOf, progressSummary } from '../engine/progress';
 import { go, state, ui } from '../state/store';
 import { dateLabel, duration, fmt, setsLabel } from '../state/format';
@@ -26,7 +26,13 @@ export function Summary() {
           {prs.map((p) => (
             <div className="record" key={p.name}>
               <div className="ex">{p.name}</div>
-              <div className="ba"><span className="before">{fmt(Math.round(p.before * 10) / 10)}</span><span className="after">{fmt(Math.round(p.value * 10) / 10)}</span><span className="unit">kg · 1RM estimé</span></div>
+              {(() => {
+                const off = nameOffset(p.name);
+                const v = (x: number) => fmt(Math.round((x - off) * 10) / 10);
+                return off > 0
+                  ? <div className="ba"><span className="before">+{v(p.before)}</span><span className="after">+{v(p.value)}</span><span className="unit">kg de lest · 1RM estimé</span></div>
+                  : <div className="ba"><span className="before">{v(p.before)}</span><span className="after">{v(p.value)}</span><span className="unit">kg · 1RM estimé</span></div>;
+              })()}
             </div>
           ))}
         </div>

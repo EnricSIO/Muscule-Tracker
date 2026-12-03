@@ -73,6 +73,19 @@ export function bwOffset(ex: Partial<Exercise> | null | undefined): number {
   return ex && ex.bw && bw && bw > 0 ? bw * (ex.bwFactor || 1) : 0;
 }
 export const entryOffset = (entry: Pick<Entry, 'exId' | 'name'>): number => bwOffset(findEx(entry.exId) || findExByName(entry.name));
+/** Part du poids du corps d'un exercice, retrouvé par son nom. */
+export const nameOffset = (name: string): number => bwOffset(findExByName(name));
+/**
+ * Charge ou 1RM à afficher. Les calculs comptent le poids du corps des exercices lestés,
+ * mais on affiche le lest : « PDC + 50 kg » plutôt que 131 kg.
+ */
+export function loadLabel(total: number, off: number, digits = 1): string {
+  const r = (x: number) => fmt(Math.round(x * 10 ** digits) / 10 ** digits);
+  if (!(off > 0)) return `${r(total)} kg`;
+  const add = total - off;
+  if (Math.abs(add) < 0.5) return 'PDC';
+  return add > 0 ? `PDC + ${r(add)} kg` : `PDC − ${r(-add)} kg`;
+}
 /** Meilleur 1RM estimé d'une séance (Epley, poids du corps compris pour les exercices lestés). */
 export const entryBest = (entry: Pick<Entry, 'exId' | 'name' | 'sets'>): number => {
   const off = entryOffset(entry);
@@ -257,7 +270,7 @@ function phaseStart(ex: Exercise, all: HistItem[], plan: ExPlan, off: number): T
   const pct = intensityLabel(ex.repMin, ex.repMin, q);
   return { ...base, weight: w,
     msg: `${plan.label} : ${ex.repMin}–${ex.repMax} reps à ~${q} RIR → ${fmt(w)} kg${off ? ' de lest' : ''} (${pct} de ton 1RM).`,
-    why: `Nouvelle phase du cycle. La charge est calculée depuis ton 1RM estimé (${fmt(Math.round(e1))} kg${off ? ', poids du corps compris' : ''}) pour ${ex.repMin} reps à ~${q} reps de l'échec, soit ${pct} du 1RM. Ce n'est pas un pourcentage figé : le RIR que tu notes ajuste la charge dès les séries suivantes, ce qui suit ta forme du jour mieux qu'un % fixe.` };
+    why: `Nouvelle phase du cycle. La charge est calculée depuis ton 1RM estimé (${loadLabel(e1, off, 0)}) pour ${ex.repMin} reps à ~${q} reps de l'échec, soit ${pct} du 1RM. Ce n'est pas un pourcentage figé : le RIR que tu notes ajuste la charge dès les séries suivantes, ce qui suit ta forme du jour mieux qu'un % fixe.` };
 }
 
 export const KIND_LABEL: Record<Target['kind'], string> = {
@@ -537,7 +550,7 @@ export function toggleSet(ei: number, si: number): number | null {
     const k = repsK(exOfEntry(e) || { name: e.name });
     const v = e1rm(s.weight + off, s.reps, k);
     const sessionBest = Math.max(0, ...e.sets.filter((x, i) => x.done && i !== si).map((x) => e1rm(x.weight + off, x.reps, k)));
-    if (best > 0 && v > best && v > sessionBest) toast(`Nouveau record sur ${e.name} ! (1RM est. ${fmt(Math.round(v * 10) / 10)} kg)`);
+    if (best > 0 && v > best && v > sessionBest) toast(`Nouveau record sur ${e.name} ! (1RM est. ${loadLabel(v, off)})`);
 
     // Ajustement en direct (mode science, RIR noté, séries restantes)
     if (science() && !a.deload && e.sets.some((x, i) => i > si && !x.done)) {
@@ -935,7 +948,8 @@ export function newEmptyProgram(): void {
 
 export function addGoal(name: string, target: number): boolean {
   if (!name || !(target > 0)) { toast('Choisis un exercice et une charge'); return false; }
-  state.settings.goals = [...(state.settings.goals || []), { id: uid(), name, target }];
+  // Exercice au poids du corps : la cible saisie est le lest
+  state.settings.goals = [...(state.settings.goals || []), { id: uid(), name, target, ...(nameOffset(name) > 0 ? { added: true } : {}) }];
   ui.goalForm = false;
   programChanged(); refresh();
   return true;

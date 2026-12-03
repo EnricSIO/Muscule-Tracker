@@ -2,7 +2,7 @@
 import { Icon } from '../ui/Icon';
 import { exerciseTrend, targetRir, withOffset } from '../engine/science';
 import type { Exercise, SetLog } from '../engine/types';
-import { bwOffset, deleteSession, entryBest, exHistory, topWeight, volume } from '../state/logic';
+import { bwOffset, deleteSession, entryBest, exHistory, loadLabel, nameOffset, topWeight, volume } from '../state/logic';
 import { refresh, state, ui } from '../state/store';
 import { dateLabel, duration, fmt, norm, setsLabel } from '../state/format';
 import { LineChart } from '../ui/common';
@@ -20,7 +20,7 @@ function ExerciseList() {
   return <>{list.map((x) => (
     <button key={x.name} className="list-btn" onClick={() => { ui.exName = x.name; refresh(); window.scrollTo(0, 0); }}>
       <span>{x.name}<br /><span className="muted small">{x.count} séance{x.count > 1 ? 's' : ''}</span></span>
-      <span className="muted small num" style={{ textAlign: 'right' }}>{x.best ? <>1RM est.<br /><b>{fmt(Math.round(x.best))} kg</b></> : ''}</span>
+      <span className="muted small num" style={{ textAlign: 'right' }}>{x.best ? <>1RM est.<br /><b>{loadLabel(x.best, nameOffset(x.name), 0)}</b></> : ''}</span>
     </button>
   ))}</>;
 }
@@ -32,6 +32,7 @@ function ExerciseDetail({ name }: { name: string }) {
   }
   const best = Math.max(0, ...pts.map((p) => p.rm));
   const bestW = Math.max(0, ...pts.map((p) => p.top));
+  const off = nameOffset(name);
   let ex: Exercise | null = null;
   for (const d of state.program.days) for (const x of d.exercises) if (norm(x.name) === norm(name)) ex = ex || x;
   const tr = ex ? exerciseTrend(withOffset(exHistory(ex, { includeDeload: false }), bwOffset(ex)), targetRir(ex, state.settings)) : null;
@@ -40,10 +41,10 @@ function ExerciseDetail({ name }: { name: string }) {
     <>
       <button className="link" onClick={() => { ui.exName = null; refresh(); }}><Icon name="chevron" size="xs" className="back-chev" /> Tous les exercices</button>
       <h2 style={{ margin: '8px 0 4px', fontSize: 28 }}>{name}</h2>
-      <p className="context" style={{ margin: '0 0 6px' }}>{trTxt && <><b>{trTxt}</b> · </>}record 1RM estimé <b>{best ? `${fmt(Math.round(best * 10) / 10)} kg` : '—'}</b> · charge max <b>{bestW ? `${fmt(bestW)} kg` : '—'}</b></p>
+      <p className="context" style={{ margin: '0 0 6px' }}>{trTxt && <><b>{trTxt}</b> · </>}record 1RM estimé <b>{best ? loadLabel(best, off) : '—'}</b> · charge max <b>{bestW ? (off > 0 ? `PDC + ${fmt(bestW)} kg` : `${fmt(bestW)} kg`) : '—'}</b></p>
       {pts.length >= 2
-        ? <div className="card"><LineChart data={pts.map((p) => ({ x: p.t, y1: p.rm, y2: p.top }))} />
-          <div className="legend"><span><i style={{ color: 'var(--text)' }} />1RM estimé (kg)</span><span><i className="dash" style={{ color: 'var(--note)' }} />Charge la plus lourde de la séance (kg)</span></div></div>
+        ? <div className="card"><LineChart data={pts.map((p) => ({ x: p.t, y1: p.rm - off, y2: p.top }))} />
+          <div className="legend"><span><i style={{ color: 'var(--text)' }} />1RM estimé ({off > 0 ? 'kg de lest' : 'kg'})</span><span><i className="dash" style={{ color: 'var(--note)' }} />{off > 0 ? 'Lest le plus lourd de la séance (kg)' : 'Charge la plus lourde de la séance (kg)'}</span></div></div>
         : <p className="muted small">Le graphique apparaît à partir de 2 séances.</p>}
       <div className="card"><ul className="hist-sets" style={{ margin: 0 }}>
         {[...pts].reverse().map((p, i) => <li key={i} style={{ border: 0, padding: '4px 0' }}><span className="muted small">{dateLabel(p.t)}{p.deload ? ' (décharge)' : ''}</span> — <span className="num">{setsLabel(p.sets)}</span></li>)}

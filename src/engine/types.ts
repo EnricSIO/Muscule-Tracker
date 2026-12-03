@@ -110,7 +110,8 @@ export interface CoachEntry {
   undone?: boolean;
 }
 
-export interface Goal1RM { id: string; name: string; target: number }
+/** Objectif de 1RM estimé. `added` : la cible est le lest (exercice au poids du corps), sinon la charge totale. */
+export interface Goal1RM { id: string; name: string; target: number; added?: boolean }
 
 export interface Settings {
   engine: 'science' | 'classic';
