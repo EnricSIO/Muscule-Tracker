@@ -1,0 +1,442 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-03T13:03:01+00:00",
+  "title": "Design System: Muscu Log",
+  "extensions": {
+    "colorMeta": {
+      "chalk-yellow": {
+        "role": "primary",
+        "displayName": "Yellow Chalk",
+        "canonical": "oklch(89.5% 0.148 101)",
+        "tonalRamp": [
+          "#13120b",
+          "#2e290a",
+          "#4a4316",
+          "#6d6526",
+          "#938836",
+          "#bbad48",
+          "#e1d058",
+          "#f6f0c6"
+        ]
+      },
+      "chalk-green": {
+        "role": "secondary",
+        "displayName": "Green Chalk",
+        "canonical": "oklch(83.2% 0.100 142)",
+        "tonalRamp": [
+          "#0f130e",
+          "#1e2e1b",
+          "#334930",
+          "#4e6d4a",
+          "#6c9267",
+          "#8aba84",
+          "#a9dfa2",
+          "#e2f5df"
+        ]
+      },
+      "chalk-pink": {
+        "role": "tertiary",
+        "displayName": "Pink Chalk",
+        "canonical": "oklch(78.7% 0.099 33)",
+        "tonalRamp": [
+          "#17100e",
+          "#3c201b",
+          "#5c3730",
+          "#85554a",
+          "#b17467",
+          "#e09585",
+          "#ffb8a8",
+          "#ffe7e1"
+        ]
+      },
+      "chalk-blue": {
+        "role": "tertiary",
+        "displayName": "Blue Chalk",
+        "canonical": "oklch(82.2% 0.064 252)",
+        "tonalRamp": [
+          "#0f1215",
+          "#202a36",
+          "#364454",
+          "#52657b",
+          "#7189a4",
+          "#91aecf",
+          "#b1d1f6",
+          "#e4f0fd"
+        ]
+      },
+      "slate": {
+        "role": "neutral",
+        "displayName": "Slate",
+        "canonical": "oklch(28.4% 0.009 220)",
+        "tonalRamp": [
+          "#101213",
+          "#242a2c",
+          "#3e4345",
+          "#5f6466",
+          "#828788",
+          "#a8abad",
+          "#cbcecf",
+          "#eeeeef"
+        ]
+      },
+      "slate-deep": {
+        "role": "neutral",
+        "displayName": "Deep Slate",
+        "canonical": "oklch(24.8% 0.008 224)",
+        "tonalRamp": [
+          "#101213",
+          "#252a2c",
+          "#3f4345",
+          "#606466",
+          "#838788",
+          "#a8abac",
+          "#cccecf",
+          "#eeeeef"
+        ]
+      },
+      "slate-raised": {
+        "role": "neutral",
+        "displayName": "Raised Slate",
+        "canonical": "oklch(32.4% 0.011 225)",
+        "tonalRamp": [
+          "#101213",
+          "#242a2d",
+          "#3d4447",
+          "#5e6467",
+          "#828789",
+          "#a7acae",
+          "#cbced0",
+          "#edefef"
+        ]
+      },
+      "chalk": {
+        "role": "neutral",
+        "displayName": "Chalk White",
+        "canonical": "oklch(93.9% 0.011 101)",
+        "tonalRamp": [
+          "#121211",
+          "#292927",
+          "#434240",
+          "#646360",
+          "#878682",
+          "#acaba5",
+          "#cfcec7",
+          "#efeeeb"
+        ]
+      },
+      "chalk-faded": {
+        "role": "neutral",
+        "displayName": "Faded Chalk",
+        "canonical": "oklch(74.5% 0.009 145)",
+        "tonalRamp": [
+          "#111211",
+          "#282928",
+          "#414341",
+          "#616461",
+          "#838783",
+          "#a7aca7",
+          "#cbcfcb",
+          "#edefed"
+        ]
+      },
+      "chalk-struck": {
+        "role": "neutral",
+        "displayName": "Struck Chalk",
+        "canonical": "oklch(84.4% 0.008 139)",
+        "tonalRamp": [
+          "#111211",
+          "#282928",
+          "#414341",
+          "#626461",
+          "#848784",
+          "#a8aca8",
+          "#cbcfca",
+          "#edefed"
+        ]
+      },
+      "chalk-yellow-pressed": {
+        "role": "primary",
+        "displayName": "Pressed Yellow Chalk"
+      },
+      "on-yellow": {
+        "role": "neutral",
+        "displayName": "Slate on Chalk",
+        "purpose": "Text on any filled chalk (yellow or white)."
+      },
+      "rule": {
+        "role": "neutral",
+        "displayName": "Rule",
+        "purpose": "Faint hairline between rows."
+      },
+      "rule-strong": {
+        "role": "neutral",
+        "displayName": "Strong Rule",
+        "purpose": "Heading rule and outlined control stroke."
+      },
+      "chalk-yellow-soft": {
+        "role": "primary",
+        "displayName": "Yellow Chalk Wash"
+      },
+      "chalk-green-soft": {
+        "role": "secondary",
+        "displayName": "Green Chalk Wash"
+      },
+      "chalk-pink-soft": {
+        "role": "tertiary",
+        "displayName": "Pink Chalk Wash",
+        "purpose": "Also --warn-soft; --warn aliases --down."
+      },
+      "chalk-blue-soft": {
+        "role": "tertiary",
+        "displayName": "Blue Chalk Wash",
+        "purpose": "Superset link band."
+      },
+      "scrim": {
+        "role": "neutral",
+        "displayName": "Scrim"
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "Session name on Today (hero h1)."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Screen h1; 32px exercise name in session focus; 30px session clock."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "h2, block titles, editable day names."
+      },
+      "section-head": {
+        "displayName": "Section head",
+        "purpose": "Section heading over a 1.5px strong rule."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Running text; tabular numerals on globally."
+      },
+      "numeral-load": {
+        "displayName": "Load numeral",
+        "purpose": "Load column of the prescription table."
+      },
+      "numeral-entry": {
+        "displayName": "Entry numeral",
+        "purpose": "Stepper values and record 'after' value."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Meta lines, field and nav labels in faded chalk."
+      },
+      "column-head": {
+        "displayName": "Column head",
+        "purpose": "Uppercase column heads of the prescription table only."
+      },
+      "hand": {
+        "displayName": "Coach's hand",
+        "purpose": "Kalam verdicts, ticks, targets and notes only."
+      }
+    },
+    "shadows": [
+      {
+        "name": "floating-pill",
+        "value": "0 6px 18px rgba(0, 0, 0, 0.35)",
+        "purpose": "Rest timer pill floating above content outside the session."
+      },
+      {
+        "name": "toast",
+        "value": "0 8px 24px rgba(0, 0, 0, 0.4)",
+        "purpose": "Transient top toast."
+      },
+      {
+        "name": "slate-halo",
+        "value": "0 0 0 10px var(--bg)",
+        "purpose": "Mask clearing slate around the sticky Validate button; not elevation."
+      },
+      {
+        "name": "now-rule",
+        "value": "inset 3px 0 0 var(--now)",
+        "purpose": "Yellow chalk stroke on the current prescription row; a mark, not elevation."
+      }
+    ],
+    "motion": [
+      {
+        "name": "ease-out-expo",
+        "value": "cubic-bezier(0.16, 1, 0.3, 1)",
+        "purpose": "Bottom sheet rise (0.3s) and tour dot width (0.2s)."
+      },
+      {
+        "name": "state-quick",
+        "value": "0.15s",
+        "purpose": "Button background/border and chevron rotation."
+      },
+      {
+        "name": "overlay-fade",
+        "value": "0.2s ease-out",
+        "purpose": "Scrim fade-in."
+      },
+      {
+        "name": "rest-fill",
+        "value": "width 0.25s linear",
+        "purpose": "Rest track fill; linear because length encodes time."
+      },
+      {
+        "name": "reduced-motion",
+        "value": "prefers-reduced-motion: reduce",
+        "purpose": "Sheets fade only (0.15s); chevron, dot, rest-fill and button transitions off; scroll-behavior auto."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "sheet-dialog",
+        "value": "560px",
+        "purpose": "App column max-width; at and above it bottom sheets centre as dialogs with all corners rounded."
+      }
+    ],
+    "layout": {
+      "maxWidth": "560px",
+      "gutter": "18px",
+      "navHeight": "64px",
+      "prescriptionGrid": "1fr auto 78px, gap 10px"
+    }
+  },
+  "components": [
+    {
+      "name": "Primary Button (big)",
+      "kind": "button",
+      "refersTo": "button-primary-big",
+      "description": "The one action per screen: start the session, validate the set, save.",
+      "html": "<button class=\"ds-btn-big\">Commencer la séance</button>",
+      "css": ".ds-btn-big{font-family: var(--body, 'Archivo', system-ui, sans-serif);width:100%;min-height:56px;padding:16px;border-radius:6px;border:1.5px solid var(--now,#f1df5f);background:var(--now,#f1df5f);color:var(--on-now,#1d2224);font-weight:800;font-size:18px;line-height:1;letter-spacing:-0.005em;cursor:pointer;transition:background-color .15s,border-color .15s}.ds-btn-big:active{background:#e3d04d}.ds-btn-big:focus-visible{outline:2px solid var(--now,#f1df5f);outline-offset:2px}"
+    },
+    {
+      "name": "Outlined Button",
+      "kind": "button",
+      "refersTo": "button-outline",
+      "description": "Every secondary action: chalk stroke on slate, no fill.",
+      "html": "<button class=\"ds-btn\">Remplacer</button> <button class=\"ds-btn ds-btn-danger\">Abandonner</button>",
+      "css": ".ds-btn{font-family: var(--body, 'Archivo', system-ui, sans-serif);min-height:48px;padding:12px 18px;border-radius:6px;border:1.5px solid var(--line-strong,rgba(236,235,227,.62));background:transparent;color:var(--text,#ecebe3);font-weight:700;font-size:16px;cursor:pointer;transition:background-color .15s,border-color .15s}.ds-btn:active{background:rgba(236,235,227,.08)}.ds-btn:focus-visible{outline:2px solid var(--now,#f1df5f);outline-offset:2px}.ds-btn-danger{color:var(--down,#f2a291);border-color:rgba(242,162,145,.5)}"
+    },
+    {
+      "name": "Chip",
+      "kind": "chip",
+      "refersTo": "chip",
+      "description": "Choices; selected fills solid chalk.",
+      "html": "<div class=\"ds-chips\"><button class=\"ds-chip\">45 min</button><button class=\"ds-chip on\">60 min</button><button class=\"ds-chip\">75 min</button></div>",
+      "css": ".ds-chips{display:flex;gap:8px;flex-wrap:wrap}.ds-chip{font-family: var(--body, 'Archivo', system-ui, sans-serif);min-height:44px;padding:9px 13px;border-radius:6px;border:1.5px solid var(--line,rgba(236,235,227,.16));background:transparent;color:var(--text,#ecebe3);font-weight:600;font-size:16px;cursor:pointer}.ds-chip.on{background:var(--text,#ecebe3);color:var(--on-now,#1d2224);border-color:var(--text,#ecebe3)}.ds-chip:focus-visible{outline:2px solid var(--now,#f1df5f);outline-offset:2px}"
+    },
+    {
+      "name": "Input Field",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "A deep-slate hollow; stroke turns yellow on focus.",
+      "html": "<label class=\"ds-field\"><span>Nom</span><input class=\"ds-input\" value=\"Haut A\"></label>",
+      "css": ".ds-field{display:flex;flex-direction:column;gap:6px;font-family: var(--body, 'Archivo', system-ui, sans-serif);}.ds-field>span{font-size:13px;font-weight:600;color:var(--muted,#a9aea9)}.ds-input{font-family: var(--body, 'Archivo', system-ui, sans-serif);font-weight:500;font-size:16px;color:var(--text,#ecebe3);background:var(--bg-deep,#1d2224);border:1.5px solid var(--line,rgba(236,235,227,.16));border-radius:6px;padding:11px 12px;outline:none;caret-color:var(--now,#f1df5f)}.ds-input:focus{border-color:var(--now,#f1df5f)}"
+    },
+    {
+      "name": "Prescription Table",
+      "kind": "custom",
+      "description": "Signature: ruled rows on a shared 3-column grid, coach verdict handwritten under the name, current row marked with a yellow inset rule.",
+      "html": "<div class=\"ds-rx\"><div class=\"ds-rx-head\"><span>Exercice</span><span>Charge</span><span>Séries</span></div><div class=\"ds-rx-row now\"><span class=\"n\">Développé couché<span class=\"v up\">+1 rep par série</span></span><span class=\"l\">70<small>kg</small></span><span class=\"p\"><b>3×9</b><br>RIR 2</span></div><div class=\"ds-rx-row\"><span class=\"n\">Rowing barre<span class=\"v hold\">même charge, on consolide</span></span><span class=\"l\">60<small>kg</small></span><span class=\"p\"><b>3×11</b><br>RIR 2</span></div><div class=\"ds-rx-row\"><span class=\"n\">Squat<span class=\"v down\">↓ −5 kg</span></span><span class=\"l\">90<small>kg</small></span><span class=\"p\"><b>3×6</b><br>RIR 3</span></div><div class=\"ds-rx-row\"><span class=\"n\">Curl incliné<span class=\"v note\">nouvelle fourchette</span></span><span class=\"l\">12<small>kg</small></span><span class=\"p\"><b>3×12</b><br>RIR 1</span></div></div>",
+      "css": ".ds-rx{font-family: var(--body, 'Archivo', system-ui, sans-serif);font-variant-numeric:tabular-nums;color:var(--text,#ecebe3)}.ds-rx-head,.ds-rx-row{display:grid;grid-template-columns:1fr auto 78px;gap:10px}.ds-rx-head{padding-bottom:6px;border-bottom:1.5px solid var(--line-strong,rgba(236,235,227,.62));font-size:12px;font-weight:600;line-height:1;letter-spacing:.04em;text-transform:uppercase;color:var(--muted,#a9aea9)}.ds-rx-head span:not(:first-child){text-align:right}.ds-rx-row{align-items:start;padding:13px 0 12px;border-bottom:1px solid var(--line,rgba(236,235,227,.16))}.ds-rx-row.now{box-shadow:inset 3px 0 0 var(--now,#f1df5f);padding-left:12px}.ds-rx-row .n{font-weight:600;font-size:16px;line-height:1.25}.ds-rx-row .v{display:block;margin-top:3px;font:700 16px/1.2 'Kalam','Segoe Print',cursive}.v.up{color:var(--up,#a3d99c)}.v.hold{color:var(--text,#ecebe3)}.v.down{color:var(--down,#f2a291)}.v.note{color:var(--note,#a7c8ee)}.ds-rx-row .l{font-weight:800;font-size:22px;line-height:1.05;letter-spacing:-0.02em;text-align:right;white-space:nowrap}.ds-rx-row.now .l{color:var(--now,#f1df5f)}.ds-rx-row .l small{font-size:14px;font-weight:600;color:var(--muted,#a9aea9);margin-left:2px;letter-spacing:0}.ds-rx-row .p{text-align:right;font-size:14px;line-height:1.3;color:var(--muted,#a9aea9);white-space:nowrap}.ds-rx-row .p b{color:var(--text,#ecebe3)}"
+    },
+    {
+      "name": "Set Table",
+      "kind": "custom",
+      "refersTo": "set-now",
+      "description": "Signature: done sets struck through with a green handwritten tick, the current set as a yellow band, pending sets faded.",
+      "html": "<div class=\"ds-sets\"><div class=\"ds-done\"><span>1</span><span class=\"v\">70 kg × 9</span><span class=\"tick\">RIR 2 ✓</span></div><div class=\"ds-now\"><b>Série 2 sur 3</b><span class=\"adj\"><button>– série</button><button>+ série</button></span></div><div class=\"ds-todo\"><span>3</span><span>70 kg × 9</span></div></div>",
+      "css": ".ds-sets{font-family: var(--body, 'Archivo', system-ui, sans-serif);font-variant-numeric:tabular-nums;border-top:1.5px solid var(--line-strong,rgba(236,235,227,.62));padding:0 10px}.ds-done{display:grid;grid-template-columns:26px 1fr auto;gap:10px;align-items:center;font-weight:600;font-size:16px;color:var(--done,#c9cdc8);border-bottom:1px solid var(--line,rgba(236,235,227,.16));padding:10px 0;min-height:46px}.ds-done .v{text-decoration:line-through 2px rgba(236,235,227,.55)}.ds-done .tick{font:700 16px 'Kalam','Segoe Print',cursive;color:var(--up,#a3d99c)}.ds-now{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 8px 6px 10px;margin:0 -8px 0 -10px;background:var(--now,#f1df5f);color:var(--on-now,#1d2224);border-radius:4px;min-height:48px}.ds-now b{font-weight:800;font-size:16px}.ds-now .adj{display:flex;gap:6px}.ds-now button{font-family: var(--body, 'Archivo', system-ui, sans-serif);border:1.5px solid rgba(29,34,36,.45);background:transparent;color:var(--on-now,#1d2224);border-radius:6px;min-width:44px;height:36px;padding:0 8px;font-weight:700;font-size:14px;cursor:pointer}.ds-now button:focus-visible{outline:2px solid var(--on-now,#1d2224);outline-offset:2px}.ds-todo{display:grid;grid-template-columns:26px 1fr;gap:10px;padding:9px 0;border-bottom:1px solid var(--line,rgba(236,235,227,.16));color:var(--muted,#a9aea9);font-weight:500;font-size:15px}"
+    },
+    {
+      "name": "Rest Timer",
+      "kind": "custom",
+      "refersTo": "rest-timer",
+      "description": "Signature: rest as a state inside the exercise card; fill length proportional to elapsed time; fills yellow when over.",
+      "html": "<div class=\"ds-rest\"><div class=\"top\"><span class=\"lbl\">Repos</span><span class=\"t\">1:24</span><button>−15</button><button>+15</button></div><div class=\"track\"><div class=\"fill\" style=\"width:58%\"></div></div></div>",
+      "css": ".ds-rest{font-family: var(--body, 'Archivo', system-ui, sans-serif);font-variant-numeric:tabular-nums;color:var(--text,#ecebe3);padding:10px 12px;border:1.5px solid var(--now,#f1df5f);border-radius:8px}.ds-rest .top{display:flex;align-items:center;gap:8px}.ds-rest .lbl{font-weight:600;font-size:14px;color:var(--muted,#a9aea9)}.ds-rest .t{flex:1;font-weight:800;font-size:34px;line-height:1;letter-spacing:-0.03em}.ds-rest button{font-family: var(--body, 'Archivo', system-ui, sans-serif);border:1.5px solid var(--line-strong,rgba(236,235,227,.62));background:transparent;color:inherit;border-radius:6px;padding:0 10px;min-width:48px;min-height:44px;font-weight:700;font-size:15px;cursor:pointer}.ds-rest button:active{background:rgba(236,235,227,.08)}.ds-rest button:focus-visible{outline:2px solid var(--now,#f1df5f);outline-offset:2px}.ds-rest .track{height:6px;margin-top:10px;border-radius:3px;background:rgba(236,235,227,.12);overflow:hidden}.ds-rest .fill{height:100%;background:var(--now,#f1df5f);transition:width .25s linear}"
+    },
+    {
+      "name": "Segmented Tabs",
+      "kind": "nav",
+      "description": "Underline tabs on a strong rule; active tab gets a 3px yellow underline.",
+      "html": "<div class=\"ds-seg\"><button class=\"on\">Force</button><button>Volume</button><button>Historique</button></div>",
+      "css": ".ds-seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;border-bottom:1.5px solid var(--line-strong,rgba(236,235,227,.62))}.ds-seg button{font-family: var(--body, 'Archivo', system-ui, sans-serif);border:0;background:none;color:var(--muted,#a9aea9);padding:10px 4px 9px;min-height:44px;font-weight:700;font-size:15px;cursor:pointer;border-bottom:3px solid transparent;margin-bottom:-1.5px}.ds-seg button:hover{color:var(--text,#ecebe3)}.ds-seg button.on{color:var(--text,#ecebe3);border-bottom-color:var(--now,#f1df5f)}.ds-seg button:focus-visible{outline:2px solid var(--now,#f1df5f);outline-offset:2px}"
+    },
+    {
+      "name": "Bottom Navigation",
+      "kind": "nav",
+      "refersTo": "nav",
+      "description": "Four tabs on a strong top rule; active tab marked by a 3px yellow chalk stroke on the rule.",
+      "html": "<nav class=\"ds-nav\"><button class=\"on\"><svg viewBox=\"0 0 24 24\" width=\"22\" height=\"22\" fill=\"none\" stroke=\"currentColor\"><path d=\"M6 8v8M3 10v4M18 8v8M21 10v4M6 12h12\" stroke-width=\"2\" stroke-linecap=\"round\"/></svg>Séance</button><button><svg viewBox=\"0 0 24 24\" width=\"22\" height=\"22\" fill=\"none\" stroke=\"currentColor\"><path d=\"M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01\" stroke-width=\"2\" stroke-linecap=\"round\"/></svg>Programme</button><button><svg viewBox=\"0 0 24 24\" width=\"22\" height=\"22\" fill=\"none\" stroke=\"currentColor\"><path d=\"M4 19V5M4 19h16M8 15l3-4 3 2 5-6\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg>Progrès</button><button><svg viewBox=\"0 0 24 24\" width=\"22\" height=\"22\" fill=\"none\" stroke=\"currentColor\"><circle cx=\"12\" cy=\"8\" r=\"4\" stroke-width=\"2\"/><path d=\"M4 20c1.5-4 5-5 8-5s6.5 1 8 5\" stroke-width=\"2\" stroke-linecap=\"round\"/></svg>Profil</button></nav>",
+      "css": ".ds-nav{display:grid;grid-template-columns:repeat(4,minmax(0,132px));justify-content:center;height:64px;background:var(--bg,#252b2d);border-top:1.5px solid var(--line-strong,rgba(236,235,227,.62))}.ds-nav button{font-family: var(--body, 'Archivo', system-ui, sans-serif);position:relative;border:0;background:none;color:var(--muted,#a9aea9);font-size:13px;font-weight:600;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;cursor:pointer}.ds-nav button:hover{color:var(--text,#ecebe3)}.ds-nav button.on{color:var(--text,#ecebe3)}.ds-nav button.on::before{content:'';position:absolute;top:-1.5px;left:28%;right:28%;height:3px;background:var(--now,#f1df5f)}.ds-nav button:focus-visible{outline:2px solid var(--now,#f1df5f);outline-offset:-2px}"
+    },
+    {
+      "name": "Timer Pill",
+      "kind": "custom",
+      "refersTo": "timer-pill",
+      "description": "Rest countdown outside the session, floating above the nav; one of only two shadowed elements.",
+      "html": "<div class=\"ds-pill\"><button class=\"go\"><svg viewBox=\"0 0 24 24\" width=\"18\" height=\"18\" fill=\"none\" stroke=\"currentColor\"><circle cx=\"12\" cy=\"12\" r=\"9\" stroke-width=\"2\"/><path d=\"M12 7v5l3 2\" stroke-width=\"2\" stroke-linecap=\"round\"/></svg><span class=\"t\">1:24</span></button><button class=\"x\" aria-label=\"Arrêter\"><svg viewBox=\"0 0 24 24\" width=\"18\" height=\"18\" fill=\"none\" stroke=\"currentColor\"><path d=\"M6 6l12 12M18 6L6 18\" stroke-width=\"2.2\" stroke-linecap=\"round\"/></svg></button></div>",
+      "css": ".ds-pill{font-family: var(--body, 'Archivo', system-ui, sans-serif);display:inline-flex;align-items:center;gap:8px;padding:0 8px 0 14px;min-height:48px;border-radius:8px;background:var(--bg-deep,#1d2224);color:var(--text,#ecebe3);border:1.5px solid var(--now,#f1df5f);box-shadow:0 6px 18px rgba(0,0,0,.35)}.ds-pill button{font-family: var(--body, 'Archivo', system-ui, sans-serif);border:0;background:none;color:inherit;min-height:44px;cursor:pointer;display:flex;align-items:center;gap:8px}.ds-pill .t{font-weight:800;font-size:20px;font-variant-numeric:tabular-nums}.ds-pill .x{width:36px;justify-content:center}.ds-pill button:focus-visible{outline:2px solid var(--now,#f1df5f);outline-offset:2px}"
+    }
+  ],
+  "narrative": {
+    "northStar": "La feuille de programme",
+    "overview": "The app is the coach's program sheet chalked on a slate. Today's prescription is a ruled table, the line to do now is marked in yellow chalk, and the coach's decisions are written by hand beside each line. Structure comes from hairline rules and aligned columns, not from boxes: a section is a bold heading over a strong rule, a list is rows separated by faint rules, and the eye reads across columns (exercise, load, sets) the way it reads a printed sheet.\n\nThe surface is a dark blue-grey slate, never black, written on in chalk white. Numbers are the content, so they are set large, heavy and tabular in Archivo; labels stay small. Everything the coach decides (load goes up, hold, back off, a note) appears in Kalam handwriting in a chalk colour, and each chalk colour carries exactly one meaning. Density is that of a working document read at arm's length in a gym: 16px body, 44 to 56px tap targets, one-handed reach, the primary action pinned above the tab bar.\n\nIt refuses the dark-neon fitness dashboard: KPI tiles, sparklines, uniform rounded cards, one lime accent used for everything.",
+    "keyCharacteristics": [
+      "Slate ground, chalk ink, ruled hairlines in place of cards.",
+      "Tabular Archivo numerals at display scale; small 12-14px labels.",
+      "Kalam handwriting reserved for the coach's verdicts, ticks and notes.",
+      "Five chalk colours, one meaning each; yellow marks only \"now\" and the one action.",
+      "Outlined, transparent controls; filled chalk only for the selected or current thing.",
+      "Flat: no shadows except on things that genuinely float."
+    ],
+    "rules": [
+      {
+        "name": "The One Chalk, One Meaning Rule",
+        "body": "Yellow = now / primary action. Green = goes up. White = hold. Pink = back off, deload, warning. Blue = coach note. A chalk colour is never used decoratively or for a second meaning.",
+        "section": "colors"
+      },
+      {
+        "name": "The Yellow Is Rare Rule",
+        "body": "On any screen, yellow marks one current line and one action. If two things are yellow and neither is \"now\", one of them is wrong.",
+        "section": "colors"
+      },
+      {
+        "name": "The Scale Contrast Rule",
+        "body": "Hierarchy comes from size contrast, not colour: huge heavy numerals, small quiet labels. A number that matters is at least 22px 800.",
+        "section": "typography"
+      },
+      {
+        "name": "The Coach's Hand Rule",
+        "body": "Kalam is used only for what the coach says or marks (verdicts, ticks, notes, targets). Interface text, buttons and data are never handwritten.",
+        "section": "typography"
+      },
+      {
+        "name": "The Only Floating Things Rule",
+        "body": "A drop shadow appears only on something that genuinely floats over content (timer pill, toast). Bottom sheets use the scrim and a strong top rule instead.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "**Do** separate list content with hairline rules (1px rule between rows, 1.5px strong rule under heads), aligned to a shared column grid.",
+      "**Do** set every load, rep count and timer in Archivo 800 with tabular numerals, with the unit small and faded beside it.",
+      "**Do** write coach decisions in Kalam 700 in the chalk colour of their meaning, directly under the item they concern.",
+      "**Do** reserve yellow chalk for the current line and the one primary action; text on yellow is slate-deep (#1d2224).",
+      "**Do** keep the screen's primary action pinned above the tab bar (start bar on Today, sticky Validate in session).",
+      "**Do** mark state by hand on the sheet: current highlighted in yellow, done struck through with a green tick.",
+      "**Do** keep tap targets at 44px minimum (48-56px for in-session controls), with invisible hit-area extensions on small links and chips.",
+      "**Do** keep the 2px yellow focus-visible ring, the `.sr-only` utility for screen-reader text, and the reduced-motion fallbacks (sheets fade instead of rising; chevron, dot, rest-fill and button transitions off)."
+    ],
+    "donts": [
+      "**Don't** wrap list content in filled, rounded card tiles; a block is a ruled region on the slate.",
+      "**Don't** build KPI tiles or sparklines; trends go in one context line of text (\"+13,9 % en 4 sem.\").",
+      "**Don't** use a chalk colour for a second meaning (green for \"active\" or a label, yellow for decoration).",
+      "**Don't** put drop shadows on static surfaces; only the timer pill and toast float.",
+      "**Don't** use pure black for the ground or raised surfaces; the slate is blue-grey (#252b2d).",
+      "**Don't** set interface text, buttons or data in Kalam.",
+      "**Don't** use emoji or glyph icons; icons are 2px-stroke inline SVG line icons (the handwritten ✓ and ↑/↓ inside Kalam verdicts are chalk marks, not icons)."
+    ]
+  }
+}

@@ -40,7 +40,7 @@ export function Programs() {
         <button className="btn primary grow" data-v="generate" onClick={() => go('generate')}>Générer un programme</button>
         <button className="btn" onClick={newEmptyProgram}>+ Vide</button>
       </div>
-      <section className="card prog active-prog"><div className="row between"><b>{cur.name}</b><span className="badge up">Actif</span></div>
+      <section className="card prog active-prog"><div className="row between"><b>{cur.name}</b><span className="badge">Actif</span></div>
         <div className="muted small">{programSummary(cur)}</div>
         <div className="muted small" style={{ marginTop: 4 }}>{cur.days.map((d) => d.name).join(' · ')}</div>
         <div className="row" style={{ gap: 14, marginTop: 6 }}><button className="link" onClick={() => go('program')}>Modifier</button>
@@ -71,7 +71,7 @@ function GenSwapPanel({ e, d }: { e: Exercise; d: Day }) {
   const other = indexed.filter((a) => !a.sameMove);
   const item = (a: (typeof indexed)[number]) => (
     <button key={a.def.name} className="alt" data-a="gen-swap" data-k={a.k} onClick={() => genSwap('alt', a.k)}>
-      <b>{a.def.name}</b>{a.def.trend && <> <span className="badge up">science-based</span></>}
+      <b>{a.def.name}</b>{a.def.trend && <> <span className="badge">scientifique</span></>}
       <span className="muted small">{a.def.muscles.map((m) => MUSCLES[m]).join(', ')}{a.def.equip === 'bw' ? ' · poids du corps' : a.def.equip === 'db' ? ' · haltères' : ''}</span>
       {a.def.note && <span className="muted small">{a.def.note}</span>}
     </button>
@@ -124,7 +124,7 @@ export function Generate() {
                 const def = findDef(e.name);
                 return (
                   <li key={e.id} className={open ? 'open' : ''}><span className="lbl-badge">{labels[i]}</span>
-                    <span className="grow"><b>{e.name}</b>{def && def.trend && <> <span className="badge up"></span></>}
+                    <span className="grow"><b>{e.name}</b>
                       <span className="muted small"> {e.sets}×{e.repMin}–{e.repMax} · {e.superset ? `repos ${mmssRest(e.rest || 0)} puis ${d.exercises[i + 1]?.name || ''}` : mmssRest(e.rest || 0)}</span>
                       <br /><span className="muted small">{e.note}</span>
                       {open && <GenSwapPanel e={e} d={d} />}</span>
