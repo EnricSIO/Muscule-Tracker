@@ -209,7 +209,7 @@ async function test(name, fn) {
       await S(p, () => window.muscu.logic.cancelSession(true));
       assert.notEqual(await S(p, () => window.muscu.state.program.days[0].exercises[2].name), 'Rowing barre');
       assert.ok(await p.isVisible('.coach'));
-      await p.click('.coach .row'); // déplie le message du coach
+      await p.click('.coach .coach-h'); // déplie le message du coach
       await p.click('[data-a=coach-undo]');
       assert.equal(await S(p, () => window.muscu.state.program.days[0].exercises[2].name), 'Rowing barre');
       assert.deepEqual(p.errors, []);

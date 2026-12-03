@@ -87,7 +87,7 @@ function Goals() {
   const [target, setTarget] = useState('');
   return (
     <>
-      <h3>Objectifs</h3>
+      <h2 className="sh">Objectifs</h2>
       <div className="card">
         {!goals.length && <p className="muted small" style={{ marginTop: 0 }}>Fixe un objectif de force (ex. développé couché à 100 kg de 1RM estimé) : l'app projette la date d'atteinte d'après ta progression réelle.</p>}
         {goals.map((g) => {
@@ -157,13 +157,13 @@ export function StatsBody() {
         <div className="kpi"><div className="v">{ss.length}</div><div className="k">Séances</div></div>
         <div className="kpi"><div className="v">{prCount}</div><div className="k">Records</div></div>
       </div>
-      {report.length > 0 && <><h3>Bilan de la semaine</h3><div className="card"><TipsList items={report} /></div></>}
+      {report.length > 0 && <><h2 className="sh">Bilan de la semaine</h2><div className="card"><TipsList items={report} /></div></>}
       <Goals />
-      <h3>Séries par muscle · 7 derniers jours</h3>
+      <h2 className="sh">Séries par muscle · 7 derniers jours</h2>
       <div className="card"><MuscleBars vol={vol7} />
         <div style={{ marginTop: 8 }}><More id="why-vol" label="Pourquoi ces cibles ?">Chaque série en plus rapporte un peu moins que la précédente : ~5 séries par muscle donnent déjà une bonne partie des gains (meilleur rapport efficacité/temps), 10 à 20 donnent plus de croissance au total. Change ta cible dans Profil.
           <br />{refShort('schoenfeld2017vol')} · {refShort('pelland2024')} · {refShort('iversen2021')}</More></div></div>
-      <h3>Assiduité (12 semaines)</h3>
+      <h2 className="sh">Assiduité (12 semaines)</h2>
       <div className="card"><div className="heat">
         {Array.from({ length: 12 }, (_, c) => (
           <div className="heat-col" key={c}>
@@ -175,7 +175,7 @@ export function StatsBody() {
           </div>
         ))}
       </div><div className="legend"><span>Lun → Dim, de haut en bas</span></div></div>
-      <h3>Volume par semaine (kg soulevés)</h3>
+      <h2 className="sh">Volume par semaine (kg soulevés)</h2>
       <div className="card"><svg className="chart" viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Volume par semaine">
         {bars.map((b, i) => {
           const h = (b.v / maxV) * (H - 34);

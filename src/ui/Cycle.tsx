@@ -74,7 +74,7 @@ export function CycleSection() {
   const sub = pos && s ? `${c!.mode === 'block' ? 'Par blocs' : 'Ondulatoire'} · semaine ${pos.week + 1}/${pos.total} · ${s.label}` : 'Aucun · progression continue';
   return (
     <Section id="cycle" icon="clock" title="Cycle d'entraînement" sub={sub}>
-      <div className="segmented" role="radiogroup" style={{ marginTop: 0 }}>
+      <div className="segmented" role="radiogroup" aria-label="Type de cycle" style={{ marginTop: 0 }}>
         {MODES.map(([k, label]) => (
           <button key={k} role="radio" aria-checked={mode === k} data-a="cycle-mode" data-v={k} className={mode === k ? 'on' : ''}
             onClick={() => { if (k !== mode) setCycle(k === 'none' ? null : k); }}>{label}</button>

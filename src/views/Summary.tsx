@@ -27,7 +27,7 @@ export function Summary() {
         {s.entries.map((e, i) => <li key={i} style={{ border: 0 }}><b>{e.name}</b><span className="muted num">{setsLabel(e.sets)}</span></li>)}
       </ul>{s.notes && <p className="muted small" style={{ marginBottom: 0 }}>{s.notes}</p>}</div>
       {day && <>
-        <h3>La prochaine fois sur « {day.name} »</h3>
+        <h2 className="sh">La prochaine fois sur « {day.name} »</h2>
         <div className="exlist">
           {day.exercises.map((ex, i) => <TargetRow key={ex.id} ex={ex} t={computeTarget(ex)} label={labels[i]} k={`s-${ex.id}`} />)}
         </div>

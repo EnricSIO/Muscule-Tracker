@@ -48,7 +48,7 @@ export function TipsList({ items }: { items: Note[] }) {
     <ul className="tips">
       {items.map((t, i) => (
         <li key={i} className={t.level || 'info'}>{t.text}
-          {t.refs && t.refs.length > 0 && <div className="muted small">{refsLine(t.refs)}</div>}
+          {t.refs && t.refs.length > 0 && <div className="tip-refs">{refsLine(t.refs)}</div>}
         </li>
       ))}
     </ul>
@@ -113,7 +113,7 @@ export function Chips<K extends string | number>({ value, options, onPick, small
   return (
     <div className="chips">
       {options.map(([k, label]) => (
-        <button key={String(k)} className={`chip ${small ? 'sm' : ''} ${String(value) === String(k) ? 'on' : ''}`} onClick={() => onPick(k)}>{label}</button>
+        <button key={String(k)} className={`chip ${small ? 'sm' : ''} ${String(value) === String(k) ? 'on' : ''}`} aria-pressed={String(value) === String(k)} onClick={() => onPick(k)}>{label}</button>
       ))}
     </div>
   );
@@ -145,7 +145,7 @@ export function More({ id, label = 'Pourquoi ?', children }: { id: string; label
   const open = ui.why.has(id);
   return (
     <>
-      <button className="link small" onClick={() => { open ? ui.why.delete(id) : ui.why.add(id); refresh(); }}>{open ? 'Masquer' : label}</button>
+      <button className="link small" aria-expanded={open} onClick={() => { open ? ui.why.delete(id) : ui.why.add(id); refresh(); }}>{open ? 'Masquer' : label}</button>
       {open && <div className="muted small" style={{ marginTop: 6 }}>{children}</div>}
     </>
   );

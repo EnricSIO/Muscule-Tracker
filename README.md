@@ -40,7 +40,7 @@ Sans connexion, tout est gardé sur le téléphone puis envoyé dès que le rés
 - **Stats** : assiduité sur 12 semaines, semaines d'affilée, volume hebdomadaire.
 - **Compte + base de données** : séances, programme et réglages sauvegardés en ligne, synchronisés entre appareils (mode hors-ligne avec file d'attente).
 - **Export / import** d'un fichier JSON (copie de sécurité).
-- Notes de séance, thème clair/sombre automatique.
+- Notes de séance, thème sombre, lisible en salle.
 
 ## Brancher la base de données (Supabase, gratuit)
 

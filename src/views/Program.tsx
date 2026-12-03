@@ -56,13 +56,13 @@ function ExEditor({ ex, di, xi, label, list }: { ex: Exercise; di: number; xi: n
             {f('startWeight', 'Départ kg', numTxt(ex.startWeight, false), 'decimal')}
             {science() ? f('rir', 'RIR cible', numTxt(ex.rir, false), 'numeric', String(targetRir({ ...ex, rir: null }, state.settings))) : <span />}
           </div>
-          <div className="field" style={{ marginTop: 8 }}><span>{inGroup ? 'Repos après cet exercice (avant le suivant du superset), en s' : 'Repos entre séries (s)'}</span>
+          <div className="field" style={{ marginTop: 8 }}><span id={`rest-l-${di}-${xi}`}>{inGroup ? 'Repos après cet exercice (avant le suivant du superset), en s' : 'Repos entre séries (s)'}</span>
             <div className="row" style={{ gap: 6 }}>
-              <Field inputMode="numeric" data-p={`${di}:${xi}:rest`} value={numTxt(ex.rest, false)} style={{ maxWidth: 96 }}
+              <Field inputMode="numeric" aria-labelledby={`rest-l-${di}-${xi}`} data-p={`${di}:${xi}:rest`} value={numTxt(ex.rest, false)} style={{ maxWidth: 96 }}
                 placeholder={`${restAfter({ ...ex, rest: null }, restFallback() ?? (science() ? undefined : defaultRest(ex)))} (auto)`}
                 onValue={(v) => setExerciseField(di, xi, 'rest', v)} onDone={() => refresh()} />
               {(inGroup ? [0, 60, 75, 90, 120] : [60, 90, 120, 150, 180]).map((v) => (
-                <button key={v} className={`chip sm ${ex.rest === v ? 'on' : ''}`} data-a="rest-set" data-v={v} onClick={() => setRest(v)}>{v === 0 ? 'Enchaîner' : mmssRest(v)}</button>
+                <button key={v} className={`chip sm ${ex.rest === v ? 'on' : ''}`} aria-pressed={ex.rest === v} data-a="rest-set" data-v={v} onClick={() => setRest(v)}>{v === 0 ? 'Enchaîner' : mmssRest(v)}</button>
               ))}
             </div>
             {inGroup && <div className="muted small" style={{ marginTop: 4 }}>Repos effectif entre deux séries de cet exercice : ≈ {mmssRest(eff)} (superset compris).</div>}

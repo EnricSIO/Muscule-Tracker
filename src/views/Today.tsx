@@ -31,13 +31,13 @@ export function ExRow({ ex, t, label, k, phase }: { ex: Exercise; t: Target; lab
     : t.weight > 0 ? [fmt(t.weight), 'kg'] : [weightLabel(t.weight, ex), ''];
   return (
     <>
-      <div className="exrow" onClick={toggle} data-k={k}>
+      <button className="exrow" onClick={toggle} aria-expanded={open} data-k={k}>
         <div className="name">{label && label.length > 1 && <span className="lbl-badge">{label}</span>}{ex.name}</div>
         <Spark values={sparkValues(ex)} />
         <div className="val"><b>{w}{unit && <span style={{ fontSize: 15 }}> {unit}</span>}</b>
           <span>{phase && <em className="ph-tag">{phase} · </em>}{repsLabel(t.reps)}{science() && isNum(t.rir) ? ` · ${t.rir} RIR` : ''}</span></div>
         <span className={`badge ${t.kind}`}>{t.kind === 'up' && <Icon name="up" size="xs" />}{t.kind === 'down' && <Icon name="down" size="xs" />}{KIND_LABEL[t.kind].replace(/^[↑↓↻] ?/u, '')}</span>
-      </div>
+      </button>
       {open && <div className="exrow-why"><div className="small">{t.msg}</div><Why t={t} />{t.plateau ? <div className="small" style={{ color: 'var(--warn)', marginTop: 6 }}>Plateau depuis {t.plateau} semaines</div> : null}</div>}
     </>
   );
@@ -49,10 +49,10 @@ function CoachNotice() {
   if (!log.length) return null;
   return (
     <div className="card coach" style={{ marginTop: 10, padding: 14 }}>
-      <div className="row" style={{ flexWrap: 'nowrap', cursor: 'pointer' }} onClick={() => setOpen(!open)}>
+      <button className="coach-h" aria-expanded={open} onClick={() => setOpen(!open)}>
         <Icon name="spark" size="sm" /><span className="grow small"><b>J'ai ajusté ton programme</b> · {log.length} changement{log.length > 1 ? 's' : ''}</span>
-        <Icon name="chevron" size="sm" className="muted" />
-      </div>
+        <Icon name="chevron" size="sm" className={`muted ex-chev ${open ? 'open' : ''}`} />
+      </button>
       {open && log.map((x) => (
         <div key={x.id} style={{ borderTop: '1px solid var(--line)', marginTop: 10, paddingTop: 10 }}>
           <div className="small"><b>{x.text}</b> <span className="muted">({x.day || ''})</span></div>
@@ -76,7 +76,7 @@ function TimeLine({ day }: { day: Day }) {
     <>
       {opts.length > 0 && (
         <div className="timebox"><Icon name="clock" size="sm" /><span>Pressé ?</span>
-          {opts.map((m) => <button key={m} className={`chip sm ${ui.budget === m ? 'on' : ''}`} data-a="budget" data-v={m}
+          {opts.map((m) => <button key={m} className={`chip sm ${ui.budget === m ? 'on' : ''}`} aria-pressed={ui.budget === m} data-a="budget" data-v={m}
             onClick={() => { ui.budget = ui.budget === m ? null : m; refresh(); }}>{m} min</button>)}
         </div>
       )}
@@ -133,8 +133,7 @@ export function Today() {
           <button className="help-btn" aria-label="Découvrir l'app" data-a="tour-open" onClick={openTour}><Icon name="help" size="sm" /></button></span>
       </div>
       <div className="hero">
-        <div className="eyebrow">Prochaine séance</div>
-        <h1>{nd.name}</h1>
+        <h1><span className="sr-only">Prochaine séance : </span>{nd.name}</h1>
         <div className="meta">{nd.exercises.length} exercice{nd.exercises.length > 1 ? 's' : ''} · ~{dayMinutes(nd)} min{science() ? '' : ' · mode classique'}</div>
       </div>
       <CycleStrip />
@@ -148,7 +147,7 @@ export function Today() {
       {nudge && (
         <div className="notice"><Icon name="cloud" size="sm" /><span className="grow">Crée un compte pour sauvegarder tes séances en ligne.</span>
           <button className="link small" onClick={() => go('more')}>Créer</button>
-          <button className="icon-btn" style={{ width: 30, height: 30 }} aria-label="Plus tard" onClick={() => { try { localStorage.setItem('muscu.nudge', '1'); } catch { /* ignore */ } refresh(); }}><Icon name="close" size="xs" /></button></div>
+          <button className="icon-btn" aria-label="Plus tard" onClick={() => { try { localStorage.setItem('muscu.nudge', '1'); } catch { /* ignore */ } refresh(); }}><Icon name="close" size="xs" /></button></div>
       )}
       {dl && dl.left > 0 && (
         <div className="notice bad"><Icon name="pause" size="sm" /><span className="grow"><b>Décharge en cours</b> · encore {dl.left} séance{dl.left > 1 ? 's' : ''} allégée{dl.left > 1 ? 's' : ''}</span>
@@ -179,11 +178,11 @@ export function Today() {
       {(others.length > 0 || last) && (
         <div className="others">
           {others.length > 0 && <>
-            <h3>Autre séance</h3>
+            <h2 className="sh">Autre séance</h2>
             <div className="chips">{others.map((d) => <button key={d.id} className="chip" onClick={() => startSession(d.id, ui.budget)}>{d.name}</button>)}</div>
           </>}
           {last && <>
-            <h3>Dernière séance</h3>
+            <h2 className="sh">Dernière séance</h2>
             <button className="list-btn" onClick={() => { ui.summaryId = last.id; go('summary'); }}>
               <span><b>{last.dayName}</b><br /><span className="muted small">{dateLabel(last.date)}{daysAgo(last.date)}</span></span>
               <span className="num" style={{ fontSize: 18 }}>{fmt(Math.round(last.entries.reduce((a, e) => a + e.sets.length, 0)))} séries</span>

@@ -20,7 +20,7 @@ export function Nav() {
   return (
     <nav className="nav" id="nav">
       {NAV.map(([v, ico, label]) => (
-        <button key={v} data-v={v} className={current === v ? 'on' : ''} onClick={() => { if (v === 'progress') ui.exName = null; go(v); }}>
+        <button key={v} data-v={v} aria-current={current === v ? 'page' : undefined} className={current === v ? 'on' : ''} onClick={() => { if (v === 'progress') ui.exName = null; go(v); }}>
           <Icon name={ico} />{label}
         </button>
       ))}
@@ -45,16 +45,18 @@ export function TimerBar() {
   const left = timer.end - Date.now();
   const over = left <= 0;
   return (
-    <div id="timer" className={`timer ${over ? 'over' : ''}`} role="timer" aria-live="polite">
+    <div id="timer" className={`timer ${over ? 'over' : ''}`} role="region" aria-label="Minuteur de repos">
       <div className="timer-bar"><div id="timer-fill" style={{ width: over ? '100%' : `${Math.min(100, (1 - left / timer.total) * 100)}%` }} /></div>
       <div className="timer-row">
         <span className="timer-label">Repos</span>
-        <span id="timer-t" className="timer-t">{over ? `C'est reparti ! +${mmss(-left)}` : mmss(left)}</span>
-        <button className="tbtn" onClick={() => addTimer(-15)}>−15</button>
-        <button className="tbtn" onClick={() => addTimer(30)}>+30</button>
+        <span id="timer-t" className="timer-t" role="timer">{over ? `C'est reparti ! +${mmss(-left)}` : mmss(left)}</span>
+        <button className="tbtn" aria-label="Retirer 15 secondes" onClick={() => addTimer(-15)}>−15</button>
+        <button className="tbtn" aria-label="Ajouter 30 secondes" onClick={() => addTimer(30)}>+30</button>
         <button className="tbtn" onClick={stopTimer} aria-label="Arrêter le minuteur"><Icon name="close" size="sm" /></button>
       </div>
       {timer.next && <div id="timer-next" className="timer-next">Ensuite : {timer.next}</div>}
+      {/* Annonce unique pour les lecteurs d'écran : pas de décompte seconde par seconde */}
+      <span className="sr-only" aria-live="assertive">{over ? 'Repos terminé' : ''}</span>
     </div>
   );
 }
@@ -65,7 +67,11 @@ export function Elapsed({ start }: { start: number }) {
   return <div className="elapsed" id="elapsed">{mmss(Date.now() - start)}</div>;
 }
 
+/** Zone de message toujours présente, pour que les lecteurs d'écran annoncent chaque nouveau message. */
 export function Toast() {
-  if (!ui.toast) return null;
-  return <div id="toast" className="toast">{ui.toast}</div>;
+  return (
+    <div role="status" aria-live="polite" aria-atomic="true">
+      {ui.toast ? <div id="toast" className="toast">{ui.toast}</div> : null}
+    </div>
+  );
 }

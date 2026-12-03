@@ -7,7 +7,7 @@
    - la base fait foi pour l'historique : un appareil récupère les séances
      faites sur un autre.
    ============================================================ */
-import { createClient, type SupabaseClient, type User } from '@supabase/supabase-js';
+import type { SupabaseClient, User } from '@supabase/supabase-js';
 import { SUPABASE_KEY, SUPABASE_URL } from '../config';
 import type { Session, SyncMeta } from '../engine/types';
 import { DEFAULT_SETTINGS, defaultProgram, migrateProgram, refresh, save, state, ui } from '../state/store';
@@ -19,9 +19,14 @@ const URL_ = overridden ? g.__MUSCU_SUPABASE__?.url || '' : SUPABASE_URL;
 const KEY_ = overridden ? g.__MUSCU_SUPABASE__?.key || '' : SUPABASE_KEY;
 
 export const enabled = !!(URL_ && KEY_);
-const sb: SupabaseClient | null = enabled
-  ? createClient(URL_, KEY_, { auth: { persistSession: true, autoRefreshToken: true, storageKey: 'muscu.auth' } })
-  : null;
+// La librairie Supabase est chargée à part, après le premier affichage (l'app démarre plus vite, même hors-ligne).
+let sb: SupabaseClient | null = null;
+let loading: Promise<SupabaseClient> | null = null;
+function client(): Promise<SupabaseClient> {
+  loading ??= import('@supabase/supabase-js').then(({ createClient }) =>
+    (sb = createClient(URL_, KEY_, { auth: { persistSession: true, autoRefreshToken: true, storageKey: 'muscu.auth' } })));
+  return loading;
+}
 
 let user: User | null = null;
 let status: 'idle' | 'syncing' | 'ok' | 'offline' | 'error' = 'idle';
@@ -241,25 +246,25 @@ async function onLogin() {
 const redirectTo = () => location.origin + location.pathname;
 
 export async function signIn(email: string, password: string): Promise<void> {
-  const { error } = await sb!.auth.signInWithPassword({ email, password });
+  const { error } = await (await client()).auth.signInWithPassword({ email, password });
   if (error) throw error;
 }
 /** Renvoie true si un email de confirmation doit être validé. */
 export async function signUp(email: string, password: string): Promise<boolean> {
-  const { data, error } = await sb!.auth.signUp({ email, password, options: { emailRedirectTo: redirectTo() } });
+  const { data, error } = await (await client()).auth.signUp({ email, password, options: { emailRedirectTo: redirectTo() } });
   if (error) throw error;
   return !data.session;
 }
 export async function resetPassword(email: string): Promise<void> {
-  const { error } = await sb!.auth.resetPasswordForEmail(email, { redirectTo: redirectTo() });
+  const { error } = await (await client()).auth.resetPasswordForEmail(email, { redirectTo: redirectTo() });
   if (error) throw error;
 }
 export async function updatePassword(password: string): Promise<void> {
-  const { error } = await sb!.auth.updateUser({ password });
+  const { error } = await (await client()).auth.updateUser({ password });
   if (error) throw error;
 }
 export async function signOut(): Promise<void> {
-  await sb!.auth.signOut({ scope: 'local' });
+  await (await client()).auth.signOut({ scope: 'local' });
   user = null;
   resetLocal(false);
   save();
@@ -267,7 +272,8 @@ export async function signOut(): Promise<void> {
 }
 
 export async function init(): Promise<void> {
-  if (!sb) return;
+  if (!enabled) return;
+  const sb = await client();
   const { data } = await sb.auth.getSession();
   user = data.session?.user || null;
   if (user) {

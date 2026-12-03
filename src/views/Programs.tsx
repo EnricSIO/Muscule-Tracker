@@ -134,7 +134,7 @@ export function Generate() {
           );
         })}
         <div className="card"><div className="muted small" style={{ marginBottom: 6 }}>Volume prévu par muscle (séries/semaine)</div><MuscleBars vol={an.vol} planned volumeTarget={p.volume} /></div>
-        <h3>Pourquoi ce programme</h3>
+        <h2 className="sh">Pourquoi ce programme</h2>
         <div className="card"><TipsList items={notes.map((n) => ({ level: n.level || 'info', text: n.text, refs: n.refs }))} /></div>
         <div className="row gap" style={{ marginBottom: 8 }}><button className="btn primary grow" data-a="gen-save" data-use="1" onClick={() => saveGenerated(true)}>Utiliser ce programme</button></div>
         <div className="row gap"><button className="btn grow" onClick={() => saveGenerated(false)}>Enregistrer sans l'activer</button>
@@ -160,7 +160,7 @@ export function Generate() {
         <p className="muted small" style={{ margin: '4px 0 0' }}>{VARIATION_HELP[p.variation || 'core']}</p>
         <div className="lbl">Muscles prioritaires <span className="muted">(optionnel)</span></div>
         <div className="chips">{(Object.entries(MUSCLES) as [MuscleId, string][]).map(([k, v]) => (
-          <button key={k} className={`chip sm ${p.priorities.includes(k) ? 'on' : ''}`} data-a="gen-prio" data-v={k} onClick={() => togglePrio(k)}>{v}</button>
+          <button key={k} className={`chip sm ${p.priorities.includes(k) ? 'on' : ''}`} aria-pressed={p.priorities.includes(k)} data-a="gen-prio" data-v={k} onClick={() => togglePrio(k)}>{v}</button>
         ))}</div>
         <label className="row check-row"><input type="checkbox" id="gen-trend" checked={p.trend} onChange={(e) => { p.trend = e.target.checked; refresh(); }} /> Privilégier les exercices science-based récents (position étirée…)</label>
         <button className="btn primary big" data-a="gen-run" onClick={() => runGenerator(false)}>Générer</button>

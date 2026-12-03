@@ -9,12 +9,12 @@ export function Progress() {
   return (
     <>
       <h1>Progrès</h1>
-      <div className="segmented" role="tablist">
+      <div className="segmented" role="tablist" aria-label="Vue">
         {TABS.map(([k, label]) => (
-          <button key={k} role="tab" data-t={k} className={ui.histTab === k ? 'on' : ''} onClick={() => { ui.histTab = k; ui.exName = null; refresh(); }}>{label}</button>
+          <button key={k} role="tab" id={`tab-${k}`} aria-selected={ui.histTab === k} aria-controls="progress-panel" data-t={k} className={ui.histTab === k ? 'on' : ''} onClick={() => { ui.histTab = k; ui.exName = null; refresh(); }}>{label}</button>
         ))}
       </div>
-      {ui.histTab === 'overview' ? <StatsBody /> : <HistoryBody />}
+      <div role="tabpanel" id="progress-panel" aria-labelledby={`tab-${ui.histTab}`}>{ui.histTab === 'overview' ? <StatsBody /> : <HistoryBody />}</div>
     </>
   );
 }

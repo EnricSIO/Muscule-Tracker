@@ -60,7 +60,7 @@ const authMsg = (e: unknown) => { const m = (e as { message?: string })?.message
 function Account() {
   const user = Sync.getUser();
   if (!Sync.enabled) {
-    return <><h3>Compte</h3><div className="card"><p className="muted small" style={{ margin: 0 }}>Base de données non configurée : les données restent sur cet appareil. (Voir le README pour brancher Supabase.)</p></div></>;
+    return <><h2 className="sh">Compte</h2><div className="card"><p className="muted small" style={{ margin: 0 }}>Base de données non configurée : les données restent sur cet appareil. (Voir le README pour brancher Supabase.)</p></div></>;
   }
   const submit = async (ev: React.FormEvent<HTMLFormElement>) => {
     ev.preventDefault();
@@ -83,7 +83,7 @@ function Account() {
   };
   if (ui.recovery && user) {
     return (
-      <><h3>Nouveau mot de passe</h3>
+      <><h2 className="sh">Nouveau mot de passe</h2>
         <form className="card auth" data-form="newpass" onSubmit={submit}>
           <label className="field"><span>Nouveau mot de passe</span><input type="password" name="password" autoComplete="new-password" minLength={6} required /></label>
           <button className="btn primary big" disabled={ui.authBusy}>Enregistrer</button></form></>
@@ -94,7 +94,7 @@ function Account() {
     const last = ls ? new Date(ls).toLocaleString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : 'jamais';
     const err = Sync.getLastError();
     return (
-      <><h3>Compte</h3><div className="card">
+      <><h2 className="sh">Compte</h2><div className="card">
         <div><b>{user.email}</b></div>
         <div className="small" data-sync-status style={{ marginTop: 4 }}>{Sync.statusLabel()}</div>
         <div className="muted small">Dernière synchro : {last}</div>
@@ -112,7 +112,7 @@ function Account() {
   const signup = ui.authMode === 'signup';
   const reset = ui.authMode === 'reset';
   return (
-    <><h3>Compte</h3>
+    <><h2 className="sh">Compte</h2>
       <form className="card auth" data-form={ui.authMode} onSubmit={submit} key={ui.authMode}>
         <p className="muted small" style={{ marginTop: 0 }}>{reset ? 'On t\'envoie un lien par email pour choisir un nouveau mot de passe.'
           : 'Connecte-toi pour sauvegarder tes séances dans la base de données et les retrouver sur tous tes appareils.'}</p>
@@ -150,7 +150,7 @@ export function More() {
     <>
       <h1>Profil</h1>
       <Account />
-      <h3>Réglages</h3>
+      <h2 className="sh">Réglages</h2>
       <Section id="train" icon="sliders" title="Mon entraînement" sub={trainSub}>
         {science() && <>
           <div className="lbl">Objectif</div>
@@ -208,7 +208,7 @@ export function More() {
           {!user && <button className="btn sm ghost danger" onClick={resetAll}>Tout effacer</button>}
         </div>
       </Section>
-      <h3>Aide</h3>
+      <h2 className="sh">Aide</h2>
       <div className="card menu">
         <button className="menu-row" data-a="tour-open" onClick={openTour}><span className="section-ic"><Icon name="help" size="sm" /></span>
           <span className="grow"><b>Découvrir l'app</b><span className="muted small">Les fonctionnalités en 7 écrans</span></span><Icon name="chevron" size="sm" className="muted" /></button>

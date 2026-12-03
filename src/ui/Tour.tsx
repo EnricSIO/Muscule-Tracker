@@ -1,5 +1,5 @@
 /* Présentation de l'app (affichée à la première visite, puis depuis Profil) et lexique. */
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { refresh, state, ui } from '../state/store';
 import { Icon, type IconName } from './Icon';
 
@@ -58,21 +58,47 @@ export function useFirstVisitTour() {
   }, []);
 }
 
+/** Garde le focus dans la présentation, Échap pour fermer, et rend le focus à l'élément d'origine. */
+function useDialogFocus(ref: React.RefObject<HTMLDivElement | null>, step: number) {
+  useEffect(() => {
+    const back = document.activeElement as HTMLElement | null;
+    const onKey = (ev: KeyboardEvent) => {
+      if (ev.key === 'Escape') { ev.preventDefault(); close(); return; }
+      if (ev.key !== 'Tab' || !ref.current) return;
+      const f = ref.current.querySelectorAll<HTMLElement>('button, [href], input, [tabindex]:not([tabindex="-1"])');
+      if (!f.length) return;
+      const first = f[0], last = f[f.length - 1];
+      if (ev.shiftKey && document.activeElement === first) { ev.preventDefault(); last.focus(); }
+      else if (!ev.shiftKey && document.activeElement === last) { ev.preventDefault(); first.focus(); }
+    };
+    document.addEventListener('keydown', onKey);
+    return () => { document.removeEventListener('keydown', onKey); back?.focus?.(); };
+  }, [ref]);
+  // À chaque étape, le titre prend le focus : le lecteur d'écran lit la nouvelle étape
+  useEffect(() => { ref.current?.querySelector<HTMLElement>('#tour-title')?.focus(); }, [ref, step]);
+}
+
 export function Tour() {
   if (ui.tour === null) return null;
-  const i = Math.min(ui.tour, STEPS.length - 1);
+  return <TourDialog step={ui.tour} />;
+}
+
+function TourDialog({ step }: { step: number }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useDialogFocus(ref, step);
+  const i = Math.min(step, STEPS.length - 1);
   const s = STEPS[i];
   const last = i === STEPS.length - 1;
   const goTo = (n: number) => { ui.tour = n; refresh(); };
   return (
     <div className="overlay" role="dialog" aria-modal="true" aria-labelledby="tour-title" onClick={(e) => { if (e.target === e.currentTarget) close(); }}>
-      <div className="sheet tour" data-step={i}>
+      <div className="sheet tour" data-step={i} ref={ref}>
         <button className="link small tour-skip" data-a="tour-close" onClick={close}>{last ? 'Fermer' : 'Passer'}</button>
-        <div className="tour-ic"><Icon name={s.icon} /></div>
-        <h2 id="tour-title">{s.title}</h2>
+        <div className="tour-step"><Icon name={s.icon} size="sm" /><span>{i + 1} / {STEPS.length}</span></div>
+        <h2 id="tour-title" tabIndex={-1}>{s.title}</h2>
         <p>{s.body}</p>
         {s.points && <ul className="tour-pts">{s.points.map((x) => <li key={x}><Icon name="check" size="xs" />{x}</li>)}</ul>}
-        <div className="tour-dots">{STEPS.map((_, k) => <button key={k} className={k === i ? 'on' : ''} aria-label={`Étape ${k + 1}`} onClick={() => goTo(k)} />)}</div>
+        <div className="tour-dots">{STEPS.map((_, k) => <button key={k} className={k === i ? 'on' : ''} aria-label={`Étape ${k + 1} : ${STEPS[k].title}`} aria-current={k === i ? 'step' : undefined} onClick={() => goTo(k)}><i /></button>)}</div>
         <div className="row gap" style={{ flexWrap: 'nowrap' }}>
           {i > 0 && <button className="btn" onClick={() => goTo(i - 1)}>Retour</button>}
           <button className="btn primary grow" data-a="tour-next" onClick={() => (last ? close() : goTo(i + 1))}>{last ? 'C\'est parti' : 'Suivant'}</button>

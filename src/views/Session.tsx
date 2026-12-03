@@ -27,6 +27,9 @@ function lastLabel(e: ActiveEntry): string {
 }
 
 /** Charge affichée : lest pour les exercices au poids du corps. */
+/** Remonte en haut de l'écran (sans animation si l'utilisateur limite les mouvements). */
+const scrollTop = () => window.scrollTo({ top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+
 const loadTxt = (w: number, bw?: boolean) => (bw ? (w > 0 ? `+${fmt(w)}` : 'PDC') : `${fmt(w)}`);
 
 function Clock({ start }: { start: number }) {
@@ -44,7 +47,7 @@ function SwapPanel({ ei }: { ei: number }) {
       <div className="lbl">Pourquoi changer ?</div>
       <div className="chips">
         {([['busy', 'Machine occupée'], ['pain', 'Douleur'], ['other', 'Envie de changer']] as const).map(([k, v]) => (
-          <button key={k} className={`chip sm ${reason === k ? 'on' : ''}`} data-a="sess-swap-reason" data-v={k} onClick={() => { ui.swapReason = k; refresh(); }}>{v}</button>
+          <button key={k} className={`chip sm ${reason === k ? 'on' : ''}`} aria-pressed={reason === k} data-a="sess-swap-reason" data-v={k} onClick={() => { ui.swapReason = k; refresh(); }}>{v}</button>
         ))}
       </div>
       {reason === 'pain' && <p className="muted small" style={{ margin: '8px 0 0' }}>Je note la douleur. Si elle revient, je remplace l'exercice dans ton programme. Douleur vive ou persistante : consulte un professionnel.</p>}
@@ -81,9 +84,9 @@ function Stepper({ value, unit, onSet, step, id, f, placeholder }:
 
 function RirChips({ value, onPick, id, f }: { value: number | null | undefined; onPick: (v: string) => void; id: string; f: 'rir' | 'est' }) {
   return (
-    <div className="rir" data-set={id} data-f={f}>
+    <div className="rir" role="group" aria-labelledby={`rirl-${f}`} data-set={id} data-f={f}>
       {[0, 1, 2, 3, 4, 5].map((n) => (
-        <button key={n} className={`rc ${value === n ? 'on' : ''}`} data-rir={n} onClick={() => onPick(value === n ? '' : String(n))}>{n === 5 ? '5+' : n}</button>
+        <button key={n} className={`rc ${value === n ? 'on' : ''}`} aria-pressed={value === n} data-rir={n} onClick={() => onPick(value === n ? '' : String(n))}>{n === 5 ? '5+' : n}</button>
       ))}
     </div>
   );
@@ -121,9 +124,9 @@ function FocusCard({ a, ei }: { a: Active; ei: number }) {
           <button className="icon-btn" aria-label="Ignorer" onClick={() => updateEntry(ei, (x) => { x.suggest = null; })}><Icon name="close" size="xs" /></button></div>
       )}
       {e.sets.map((x, k) => x.done && (
-        <div key={k} className="done-set" onClick={() => toggleSet(ei, k)} title="Toucher pour corriger">
+        <button key={k} className="done-set" onClick={() => toggleSet(ei, k)} aria-label={`Série ${k + 1} validée, toucher pour corriger`}>
           <Icon name="check" size="xs" /> Série {k + 1} · {loadTxt(x.weight, bw)}{bw || x.weight ? ' kg' : ''} × {x.reps}{isNum(x.rir) ? ` · RIR ${x.rir}` : ''}{x.fail ? ' · échec' : ''}
-        </div>
+        </button>
       ))}
       {s && <>
         <div className="setlabel">Série {si + 1} sur {e.sets.length}{s.fail ? ' · jusqu\'à l\'échec' : ''}</div>
@@ -134,14 +137,14 @@ function FocusCard({ a, ei }: { a: Active; ei: number }) {
             placeholder={s.fail ? String(s.target) : '0'} onSet={(v) => setValue(ei, si, 'reps', v)} />
         </div>
         {s.fail ? <>
-          <div className="rirl">{e.calib ? 'Calibration : ' : ''}RIR estimé en arrivant à {s.at} reps</div>
+          <div className="rirl" id="rirl-est">{e.calib ? 'Calibration : ' : ''}RIR estimé en arrivant à {s.at} reps</div>
           <RirChips id={id} f="est" value={s.est} onPick={(v) => setValue(ei, si, 'est', v)} />
           <div className="muted small" style={{ marginTop: 6 }}>Estime ton RIR à {s.at} reps, puis continue jusqu'à l'échec et note le total. Ça calibre l'app.</div>
         </> : state.settings.logRir && <>
-          <div className="rirl">Reps en réserve <button className="link small" style={{ padding: 0 }} onClick={() => setShowWhy(!showWhy)}><Icon name="info" size="xs" /></button></div>
+          <div className="rirl"><span id="rirl-rir">Reps en réserve</span> <button className="info-btn" aria-label="C'est quoi le RIR ?" aria-expanded={showWhy} onClick={() => setShowWhy(!showWhy)}><Icon name="info" size="sm" /></button></div>
           <RirChips id={id} f="rir" value={s.rir} onPick={(v) => setValue(ei, si, 'rir', v)} />
         </>}
-        <button className="btn primary big" data-a="toggle" data-ei={ei} data-si={si} onClick={() => { toggleSet(ei, si); window.scrollTo({ top: 0, behavior: 'smooth' }); }}>Valider la série</button>
+        <button className="btn primary big" data-a="toggle" data-ei={ei} data-si={si} onClick={() => { toggleSet(ei, si); scrollTop(); }}>Valider la série</button>
       </>}
       <div className="focus-foot">
         <span>{ex ? `${ex.repMin}–${ex.repMax} reps${science() && isNum(t.rir) ? ` · ${t.rir} RIR` : ''} · ` : ''}{lastLabel(e)}</span>
@@ -196,11 +199,11 @@ export function Session() {
           const t = e.target;
           const bw = !!exOfEntry(e)?.bw;
           return (
-            <div key={`${i}-${e.exId}`} className={`mini ${complete ? 'done' : ''}`} data-ei={i} onClick={() => { ui.focusEi = i; refresh(); window.scrollTo({ top: 0, behavior: 'smooth' }); }}>
+            <button key={`${i}-${e.exId}`} className={`mini ${complete ? 'done' : ''}`} data-ei={i} onClick={() => { ui.focusEi = i; refresh(); scrollTop(); }}>
               {complete ? <Icon name="check" size="sm" /> : <span className="lbl-badge" style={{ marginRight: 0 }}>{e.label}</span>}
               <span className="grow">{e.name}</span>
               <span className="mv">{done ? `${done}/${e.sets.length}` : `${loadTxt(t.weight, bw)}${bw && !t.weight ? '' : ' kg'} · ${e.sets.length}×${t.reps[0] ?? ''}`}</span>
-            </div>
+            </button>
           );
         })}
       </div>
