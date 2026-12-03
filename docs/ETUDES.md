@@ -1,0 +1,100 @@
+# Carte des preuves : chaque règle de l'app et ses études
+
+Ce document relie chaque décision automatique de Muscu Log aux études qui la justifient.
+
+**Niveau de preuve**
+- ★★★ : méta-analyse ou méta-analyse en réseau
+- ★★ : essai randomisé, ou revue systématique sans méta-analyse
+- ★ : étude isolée, consensus d'experts ou prépublication
+
+**Statut**
+- ✅ appliqué
+- ⏳ à faire
+- ⚠️ preuve faible ou contradictoire (l'app reste prudente)
+
+Les clés entre crochets renvoient à `REFS` dans `src/engine/science.ts`. Elles sont visibles dans l'app, dans « Comment l'app décide ».
+
+## 1. Effort : jusqu'où aller dans la série
+
+| Règle de l'app | Preuves | Niveau | Statut |
+|---|---|---|---|
+| Cible 1–2 RIR (isolation 1, polyarticulaires 2, 3 en objectif force) | L'hypertrophie augmente en se rapprochant de l'échec ; la force ne dépend pas de la proximité de l'échec [robinson2024, refalo2023]. L'échec et 1–2 RIR donnent la même hypertrophie chez des pratiquants entraînés [refalo2024]. Pas de différence globale échec / non-échec [grgic2022]. | ★★★ | ✅ |
+| Jamais d'échec planifié sur les polyarticulaires | L'échec génère nettement plus de fatigue [vieira2021], sans gain de force [robinson2024]. | ★★★ | ✅ |
+| Dernière série à l'échec possible, comptée comme volontaire | Léger avantage hypertrophique de l'échec chez les entraînés (ES 0,15) [grgic2022]. | ★★★ | ✅ |
+
+## 2. Mesurer l'effort : fiabilité du RIR
+
+| Règle de l'app | Preuves | Niveau | Statut |
+|---|---|---|---|
+| Le RIR noté pilote la charge | L'échelle RIR est valide [zourdos2016, helms2016]. Les charges guidées par le RIR donnent des gains au moins équivalents aux pourcentages [helms2018]. | ★★ | ✅ |
+| Correction du biais personnel (calibration à l'échec) | On sous-estime en moyenne d'environ 1 rep ce qui reste, avec une forte variabilité [halperin2022]. | ★★★ | ✅ |
+| Au-delà de 12 reps, +3 RIR requis pour juger « trop facile » (au lieu de +2) | L'erreur augmente avec le nombre de reps et loin de l'échec [halperin2022, russo2025]. Le nombre de reps prédit l'erreur, pas l'ancienneté [zourdos2021]. | ★★★ | ✅ |
+
+## 3. Charge et estimation du 1RM
+
+| Règle de l'app | Preuves | Niveau | Statut |
+|---|---|---|---|
+| 1RM estimé par Epley avec les reps en réserve, lissé sur 3 séances | Formule d'Epley [epley1985]. L'estimation est plus fiable avec ≤ 10 reps [reynolds2006]. | ★★ | ✅ |
+| Constante différente bas / haut du corps | Plus de reps au même % du 1RM à la presse à cuisses qu'au développé couché (269 études) [Nuzzo et al. 2024, Sports Med]. | ★★★ | ⏳ Coefficients à relever dans l'article : le site est inaccessible depuis l'environnement de développement. |
+| Formule dépendant du poids (Fitbod, 303 494 séries) | Plus cohérente en interne que les formules classiques, mais non validée contre de vrais 1RM. Prépublication non relue. | ★ | ⚠️ Non utilisée |
+| Force : charges lourdes ; muscle : de 6 à 30 reps | L'hypertrophie ne dépend pas de la charge si on va près de l'échec ; la force est meilleure avec des charges lourdes [schoenfeld2017load, lopez2021]. Méta-analyse en réseau de 178 études : force maximale avec > 80 % du 1RM et plusieurs séries ; toutes les prescriptions se valent à peu près pour le muscle [currier2023]. | ★★★ | ✅ |
+
+## 4. Progression
+
+| Règle de l'app | Preuves | Niveau | Statut |
+|---|---|---|---|
+| Double progression : des reps, puis de la charge (recalculée depuis le 1RM) | Progresser en reps ou en charge donne des adaptations similaires [plotkin2022]. | ★★ | ✅ |
+| Ajustement en direct (autorégulation) | Gains de force similaires [hickmott2022] ou supérieurs [Zhang et al. 2021] à une charge fixe. | ★★★ | ✅ |
+| −1 rep tolérée sur les séries après la première | À charge égale, les reps baissent dès la 2e série avec 1 min de repos, dès la 3e avec 3–5 min [senna2011]. | ★★ | ✅ |
+| Plateau (≥ 3 semaines sans record) → nouvelle fourchette, puis variante | Une variation systématique aide ; une variation aléatoire ou excessive nuit [kassiano2022]. | ★★ | ✅ (seuil de 3 semaines non étudié : règle pratique) |
+
+## 5. Volume et fréquence
+
+| Règle de l'app | Preuves | Niveau | Statut |
+|---|---|---|---|
+| Cibles de 5–10, 10–20 ou 15–24 séries par muscle et par semaine | Dose-réponse avec des rendements décroissants [schoenfeld2017vol, pelland2024]. Repère de 12–20 séries chez les entraînés [bazvalle2022]. Version « efficace » : minimum utile [iversen2021]. | ★★★ | ✅ |
+| Série secondaire comptée ½ | Méthode « fractionnelle », la mieux soutenue par les données [pelland2024]. | ★★★ | ✅ |
+| Au moins 2 fois par semaine par muscle | À volume égal, la fréquence change peu l'hypertrophie [schoenfeld2019freq] (2×/semaine meilleur qu'1× dans l'analyse de 2016 [schoenfeld2016freq]). | ★★★ | ✅ (conseil, pas une obligation) |
+| Objectif force : chaque mouvement principal au moins 2×/semaine | La fréquence n'a un effet net que sur la force [pelland2024, grgic2018]. | ★★★ | ✅ |
+
+## 6. Organisation de la séance
+
+| Règle de l'app | Preuves | Niveau | Statut |
+|---|---|---|---|
+| Repos : 2:30 sur les polyarticulaires, 1:30 sur l'isolation ; alerte en dessous de 2 min (polyarticulaires) et de 60 s (isolation) | Petit avantage au-delà de 60 s, plus rien au-delà de 90 s pour l'hypertrophie [singer2024, grgic2017rest]. Des repos plus longs préservent les reps [schoenfeld2016rest, senna2011]. | ★★★ | ✅ |
+| Supersets réservés à l'isolation ; alerte sur un polyarticulaire en superset en objectif force | Supersets : résultats similaires en moins de temps, mais plus d'effort perçu [zhang2025superset, weakley2017]. Sur des polyarticulaires lourds, un peu moins de force maximale [iversen2024]. | ★★★ | ✅ |
+| Polyarticulaires en premier (générateur) ; alerte en objectif force sinon | La force progresse le plus sur les exercices faits en premier ; pas d'effet sur l'hypertrophie [nunes2021]. | ★★★ | ✅ |
+| Séance en temps limité : on garde la charge, on retire des séries | Un volume réduit d'environ un tiers suffit à conserver les acquis si l'intensité est maintenue [bickel2011, spiering2021]. Les drop sets font gagner du temps [coleman2022drop]. | ★★ | ✅ |
+| Échauffement : barre (si lourd), ~50 % × 5, ~80 % × 2 | Un échauffement spécifique court améliore la vitesse des premières reps [ribeiro2021]. Les résultats sur les reps sont contradictoires. | ★★ | ⚠️ ✅ |
+| Pas de tempo imposé | 0,5–8 s par rep : hypertrophie similaire ; plus de 10 s, moins bon [schoenfeld2015tempo]. | ★★★ | ✅ (texte) |
+
+## 7. Choix des exercices
+
+| Règle de l'app | Preuves | Niveau | Statut |
+|---|---|---|---|
+| Exercices en position étirée privilégiés (option du générateur) | Leg curl assis [maeo2021], extension triceps au-dessus de la tête [maeo2023]. Méta-analyses 2025 : léger avantage, effets faibles [lml2025]. Les partielles en position étirée valent l'amplitude complète [partials2025, wolf2023, pedrosa2022, kassiano2023]. | ★★ | ✅ (présenté comme « au moins aussi efficace ») |
+| Hip thrust / squat équivalents pour les fessiers | [plotkin2023] | ★★ | ✅ |
+| Pompes ≈ 64 % du poids du corps | [ebben2011] | ★★ | ✅ |
+
+## 8. Fatigue, décharge, pauses
+
+| Règle de l'app | Preuves | Niveau | Statut |
+|---|---|---|---|
+| Décharge déclenchée par la baisse de performance (pas par le calendrier), avec ½ séries, même charge et +2 RIR | Consensus d'experts [bell2023]. Garder l'intensité suffit à maintenir [bickel2011, spiering2021]. Une semaine d'arrêt complet fait perdre un peu de force, sans gain de muscle [coleman2024]. | ★ / ★★ | ✅ |
+| Reprise : aucune baisse < 4 semaines, −8 % de 4 à 8 semaines, −15 % au-delà | Force maximale quasi intacte jusqu'à 28 jours [bosquet2013]. Pertes rattrapées en ~5 semaines après 10 semaines d'arrêt [halonen2024]. | ★★★ | ✅ |
+| Cycles (blocs, ondulatoire) optionnels | Petit avantage pour la force, surtout en ondulatoire ; pas d'avantage net sur l'hypertrophie [williams2017, moesgaard2022]. | ★★★ | ✅ |
+
+## 9. Profils
+
+| Sujet | Preuves | Niveau | Ce que ça change |
+|---|---|---|---|
+| Femmes | Hypertrophie relative similaire ; plus de force relative gagnée sur le haut du corps [roberts2020]. | ★★★ | Mêmes algorithmes |
+| Cardio en parallèle | Pas de frein sur la masse musculaire ni la force maximale ; la puissance peut en pâtir [schumann2022]. | ★★★ | Rien à adapter |
+| Seniors | Force maximale vers 70–79 % du 1RM, 2–3 séries, 7–9 reps [borde2015]. | ★★★ | Proche des réglages par défaut ; pas de réglage d'âge pour l'instant |
+
+## Pistes non retenues ou à creuser
+
+- **Coefficients de Nuzzo 2024 par exercice (⏳) :** à intégrer dès que l'article est consultable.
+- **Seuil de plateau (3 semaines) et facteurs de reprise intermédiaires :** il n'existe pas d'étude directe. Ce sont des règles pratiques, prudentes et recalibrées par le RIR noté.
+- **Vitesse d'exécution (perte de vitesse) :** bien étudiée, mais demande un capteur.
+- **Protéines, sommeil :** hors du périmètre des calculs de charge.

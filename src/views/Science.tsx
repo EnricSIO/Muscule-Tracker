@@ -13,7 +13,8 @@ const SECTIONS: [string, string, string[]][] = [
       "zourdos2016",
       "helms2016",
       "halperin2022",
-      "russo2025"
+      "russo2025",
+      "zourdos2021"
     ]
   ],
   [
@@ -22,23 +23,27 @@ const SECTIONS: [string, string, string[]][] = [
     [
       "refalo2023",
       "robinson2024",
-      "refalo2024"
+      "refalo2024",
+      "grgic2022",
+      "vieira2021"
     ]
   ],
   [
     "3. Une charge calculée, pas devinée",
-    "L'app estime ton 1RM à chaque séance avec la formule d'Epley, en comptant les reps en réserve : charge × (1 + (reps + RIR) / 30). Elle lisse l'estimation sur tes 3 dernières séances pour éviter de réagir à une mauvaise journée, puis en déduit la charge qui te fera finir à ton RIR cible. Les hausses sont plafonnées à +10 % par séance.",
+    "L'app estime ton 1RM à chaque séance avec la formule d'Epley, en comptant les reps en réserve : charge × (1 + (reps + RIR) / 30). Elle lisse l'estimation sur tes 3 dernières séances pour éviter de réagir à une mauvaise journée, puis en déduit la charge qui te fera finir à ton RIR cible. Les hausses sont plafonnées à +10 % par séance. L'estimation est la plus fiable à partir de séries de 10 reps ou moins ; au-delà, le RIR noté sert surtout à corriger la suite.",
     [
       "epley1985",
-      "helms2016"
+      "helms2016",
+      "reynolds2006"
     ]
   ],
   [
     "4. Double progression autorégulée",
-    "À charge égale, tu ajoutes des reps (+2 si tu avais de la marge). Arrivé en haut de la fourchette, la charge monte de la quantité calculée. Perdre 1 rep sur les dernières séries est normal à charge égale (fatigue) et ne compte pas comme un échec. Si c'est trop dur deux fois de suite, la charge est recalée sur ton niveau réel au lieu de t'acharner.",
+    "À charge égale, tu ajoutes des reps (+2 si tu avais de la marge). Progresser en reps ou en charge donne des résultats similaires : l'app combine les deux. Arrivé en haut de la fourchette, la charge monte de la quantité calculée. Perdre 1 rep sur les dernières séries est normal à charge égale (fatigue) et ne compte pas comme un échec. Si c'est trop dur deux fois de suite, la charge est recalée sur ton niveau réel au lieu de t'acharner.",
     [
       "helms2016",
-      "senna2011"
+      "senna2011",
+      "plotkin2022"
     ]
   ],
   [
@@ -55,31 +60,39 @@ const SECTIONS: [string, string, string[]][] = [
     "Le gain musculaire augmente avec le nombre de séries dures par semaine : au moins 10 séries par muscle donnent de meilleurs résultats, avec des rendements décroissants au-delà d'environ 20. L'app compte 1 série pour le muscle principal et ½ pour les secondaires (ex. triceps au développé couché).",
     [
       "schoenfeld2017vol",
-      "pelland2024"
+      "pelland2024",
+      "bazvalle2022",
+      "currier2023"
     ]
   ],
   [
     "7. Fréquence",
-    "À volume égal, travailler un muscle au moins 2 fois par semaine permet de répartir les séries et de garder des séries de meilleure qualité. L'analyse du programme te le signale.",
+    "À volume égal, la fréquence change peu le gain musculaire, mais travailler un muscle au moins 2 fois par semaine permet de répartir les séries et de garder des séries de meilleure qualité. Pour la force, la fréquence compte davantage. L'analyse du programme te le signale.",
     [
       "schoenfeld2016freq",
-      "pelland2024"
+      "pelland2024",
+      "schoenfeld2019freq"
     ]
   ],
   [
     "8. Repos entre séries et supersets",
-    "2 à 3 minutes sur les polyarticulaires préservent la performance des séries suivantes, et donc le volume total. Par défaut : 2:30 sur les polyarticulaires, 1:30 sur l'isolation. En superset, chaque exercice a son « repos après » : alterné (A → 1:15 → B → 1:15 → A) ou enchaîné (A → B → repos). L'app calcule le repos effectif entre deux séries du même exercice, qui est celui qui compte pour la performance, et gagne du temps sans réduire le volume.",
+    "2 à 3 minutes sur les polyarticulaires préservent la performance des séries suivantes, et donc le volume total. Par défaut : 2:30 sur les polyarticulaires, 1:30 sur l'isolation. Pour le muscle, l'avantage plafonne vers 90 s ; pour garder ses reps sur les gros mouvements, 2–3 min restent préférables. En superset, chaque exercice a son « repos après » : alterné (A → 1:15 → B → 1:15 → A) ou enchaîné (A → B → repos). L'app calcule le repos effectif entre deux séries du même exercice, qui est celui qui compte pour la performance, et gagne du temps sans réduire le volume. Les supersets donnent des résultats similaires en moins de temps ; en objectif force, l'app les réserve à l'isolation, car ils freinent un peu les gains sur les polyarticulaires lourds.",
     [
       "schoenfeld2016rest",
       "singer2024",
-      "weakley2017"
+      "weakley2017",
+      "grgic2017rest",
+      "zhang2025superset",
+      "iversen2024"
     ]
   ],
   [
     "9. Charges lourdes ou légères ?",
-    "Pour la masse musculaire, de ~6 à 30 reps fonctionnent si l'on finit proche de l'échec. Pour la force maximale, les charges lourdes (≤ 6–8 reps) sont supérieures. Ton objectif (Muscle / Force) ajuste les cibles et l'analyse.",
+    "Pour la masse musculaire, de ~6 à 30 reps fonctionnent si l'on finit proche de l'échec. Pour la force maximale, les charges lourdes (≤ 6–8 reps, > 80 % du 1RM) sont supérieures. La plus grande méta-analyse en réseau (178 études) conclut que des programmes simples suffisent : ce qui compte, c'est la régularité et l'effort. Ton objectif (Muscle / Force) ajuste les cibles et l'analyse.",
     [
-      "schoenfeld2017load"
+      "schoenfeld2017load",
+      "lopez2021",
+      "currier2023"
     ]
   ],
   [
@@ -88,14 +101,17 @@ const SECTIONS: [string, string, string[]][] = [
     [
       "bell2023",
       "bickel2011",
-      "coleman2024"
+      "coleman2024",
+      "spiering2021"
     ]
   ],
   [
     "11. Séance en temps limité",
-    "Pressé ? Choisis 30, 45, 60 ou 75 min. L'app garde l'intensité (les charges) et retire des séries en commençant par l'isolation, sans descendre sous 2 séries sur les polyarticulaires. Réduire temporairement le volume en gardant la charge suffit à conserver ses acquis. La durée estimée se calibre sur la durée réelle de tes séances.",
+    "Pressé ? Choisis 30, 45, 60 ou 75 min. L'app garde l'intensité (les charges) et retire des séries en commençant par l'isolation, sans descendre sous 2 séries sur les polyarticulaires. Réduire temporairement le volume en gardant la charge suffit à conserver ses acquis : c'est l'intensité qui compte pour maintenir. Encore plus pressé ? Une série dégressive (drop set) sur la dernière série d'isolation donne des résultats similaires en moins de temps. La durée estimée se calibre sur la durée réelle de tes séances.",
     [
-      "bickel2011"
+      "bickel2011",
+      "spiering2021",
+      "coleman2022drop"
     ]
   ],
   [
@@ -108,11 +124,12 @@ const SECTIONS: [string, string, string[]][] = [
   ],
   [
     "13. Fréquence par muscle et par mouvement",
-    "Deux fréquences comptent. Par muscle, au moins 2 fois par semaine permet de répartir le volume. Par mouvement, la force est spécifique au geste : refaire le même squat ou le même développé couché plusieurs fois par semaine fait davantage progresser dessus, et donne à l'app plus de données pour ajuster tes charges. Le générateur garde donc par défaut un socle de mouvements identiques et ne fait varier que les accessoires, ce qui suffit à travailler les muscles sous d'autres angles.",
+    "Deux fréquences comptent. Par muscle, au moins 2 fois par semaine permet de répartir le volume. Par mouvement, la force est spécifique au geste : refaire le même squat ou le même développé couché plusieurs fois par semaine fait davantage progresser dessus, et donne à l'app plus de données pour ajuster tes charges. Le générateur garde donc par défaut un socle de mouvements identiques, placés en début de séance (là où la force progresse le plus), et ne fait varier que les accessoires : une variation réfléchie aide, une variation aléatoire nuit.",
     [
       "grgic2018",
       "schoenfeld2016freq",
-      "kassiano2022"
+      "kassiano2022",
+      "nunes2021"
     ]
   ],
   [
@@ -120,7 +137,8 @@ const SECTIONS: [string, string, string[]][] = [
     "Aller à l'échec sur la dernière série est compatible avec l'app : cette série est comptée comme volontaire et ne fait pas baisser tes charges. Elle sert même à mesurer ton 1RM plus précisément. On se trompe tous un peu sur son RIR, surtout loin de l'échec. En estimant ton RIR puis en continuant jusqu'à l'échec, l'app mesure ton écart personnel et corrige tous ses calculs.",
     [
       "halperin2022",
-      "robinson2024"
+      "robinson2024",
+      "zourdos2021"
     ]
   ],
   [
@@ -129,7 +147,29 @@ const SECTIONS: [string, string, string[]][] = [
     [
       "williams2017",
       "moesgaard2022",
-      "helms2018"
+      "helms2018",
+      "moesgaard2022"
+    ]
+  ],
+  [
+    "16. Exécution : amplitude, tempo, position étirée",
+    "Pas besoin de tempo lent : de 0,5 à 8 s par répétition, le gain musculaire est similaire (au-delà de 10 s, c'est moins bon). Descends en contrôle et utilise toute l'amplitude utile. Les exercices qui chargent le muscle en position étirée (leg curl assis, extension triceps au-dessus de la tête, mollets avec pause en bas) donnent un léger avantage ; les partielles en position étirée sont au moins aussi efficaces que l'amplitude complète.",
+    [
+      "schoenfeld2015tempo",
+      "maeo2021",
+      "maeo2023",
+      "wolf2023",
+      "lml2025",
+      "partials2025"
+    ]
+  ],
+  [
+    "17. Pour qui ?",
+    "Les mêmes règles valent pour les femmes et les hommes : gains relatifs de muscle similaires, et souvent plus de force relative gagnée sur le haut du corps chez les femmes. Faire du cardio à côté ne freine ni la masse musculaire ni la force maximale. Chez les seniors, les meilleurs gains de force se font vers 7–9 reps à 70–79 % du 1RM, 2–3 séries : proche des réglages par défaut de l'app.",
+    [
+      "roberts2020",
+      "schumann2022",
+      "borde2015"
     ]
   ]
 ];

@@ -169,3 +169,12 @@ test('objectif force : un mouvement principal fait 1×/semaine est signalé', ()
   const r = S.analyzeProgram({ days: [day('A', 'Squat'), day('B', 'Développé couché')] }, { daysPerWeek: 2, goal: 'strength' });
   assert.ok(r.tips.some((t) => t.text.includes('Squat') && t.text.includes('2 fois par semaine')));
 });
+
+test('objectif force : polyarticulaire en superset ou après de l\'isolation signalé', () => {
+  const iso: Exercise = { ...ex, id: 'i', name: 'Curl', type: 'isolation', muscles: ['biceps'], rest: 90 };
+  const sq: Exercise = { ...ex, id: 's', name: 'Squat', muscles: ['quads'], rest: 180 };
+  const r = S.analyzeProgram({ days: [{ id: 'A', name: 'A', exercises: [iso, sq] }] }, { daysPerWeek: 3, goal: 'strength' });
+  assert.ok(r.tips.some((t) => t.text.includes('Squat') && t.text.includes('placé après')));
+  const ss = S.analyzeProgram({ days: [{ id: 'A', name: 'A', exercises: [{ ...sq, superset: true, rest: 90 }, { ...ex, id: 'b', rest: 90 }] }] }, { daysPerWeek: 3, goal: 'strength' });
+  assert.ok(ss.tips.some((t) => t.text.includes('en superset')));
+});

@@ -75,6 +75,26 @@ export const REFS: Record<string, string> = {
   refalo2024: 'Refalo et al. (2024). Échec ou 1–2 RIR : hypertrophie similaire chez des pratiquants entraînés, plus de fatigue à l\'échec. J Sports Sci.',
   hickmott2022: 'Hickmott et al. (2022). Autorégulation de la charge et du volume : gains de force au moins équivalents à une prescription en pourcentage. Sports Med Open.',
   ribeiro2021: 'Ribeiro et al. (2021). Un échauffement spécifique court (2 séries à ~40 % et ~80 % de la charge) améliore la vitesse des premières reps. J Men\'s Health.',
+  currier2023: 'Currier et al. (2023). Prescriptions de musculation : méta-analyse en réseau (178 études). Force : charges > 80 % 1RM, plusieurs séries ; muscle : toutes les prescriptions se valent à peu près. Br J Sports Med 57:1211–1220.',
+  lopez2021: 'Lopez et al. (2021). Charge et hypertrophie : méta-analyse en réseau. Muscle indépendant de la charge (séries à l\'échec) ; force meilleure avec des charges lourdes. Med Sci Sports Exerc 53:1206–1216.',
+  grgic2022: 'Grgic et al. (2022). Échec ou non : pas de différence de force ni d\'hypertrophie dans l\'ensemble ; léger plus pour l\'échec chez les entraînés. J Sport Health Sci.',
+  vieira2021: 'Vieira et al. (2021). L\'entraînement jusqu\'à l\'échec génère nettement plus de fatigue. Sports Med.',
+  bazvalle2022: 'Baz-Valle et al. (2022). Volume hebdomadaire et hypertrophie : 12–20 séries par muscle comme repère chez les entraînés. J Hum Kinet.',
+  schoenfeld2019freq: 'Schoenfeld, Grgic & Krieger (2019). À volume égal, la fréquence par muscle change peu l\'hypertrophie : à choisir selon ses préférences. J Sports Sci.',
+  grgic2017rest: 'Grgic et al. (2017). Repos courts vs longs : les deux font progresser, possible avantage aux repos longs chez les entraînés. Eur J Sport Sci.',
+  nunes2021: 'Nunes et al. (2021). Ordre des exercices : la force progresse le plus sur les exercices faits en premier ; pas d\'effet sur l\'hypertrophie. Eur J Sport Sci.',
+  schoenfeld2015tempo: 'Schoenfeld, Ogborn & Krieger (2015). Durée de répétition de 0,5 à 8 s : hypertrophie similaire ; très lent (> 10 s) moins bon. Sports Med.',
+  plotkin2022: 'Plotkin et al. (2022). Progresser en reps ou en charge : adaptations similaires sur 8 semaines. PeerJ.',
+  coleman2022drop: 'Coleman et al. (2022) ; Sødal et al. (2023). Séries dégressives (drop sets) : force et hypertrophie similaires en moins de temps. Int J Strength Cond ; Sports Med Open.',
+  zhang2025superset: 'Zhang et al. (2025). Supersets vs séries classiques (19 études) : force et hypertrophie similaires, séance plus courte, mais plus d\'effort perçu. Sports Med.',
+  iversen2024: 'Iversen et al. (2024). Supersets de polyarticulaires lourds : gains de force maximale un peu moindres qu\'en séries classiques. J Strength Cond Res 38:1372–1378.',
+  roberts2020: 'Roberts, Nuckols & Krieger (2020). Femmes et hommes : hypertrophie et force du bas du corps relatives similaires ; plus de force relative du haut du corps chez les femmes. J Strength Cond Res 34:1448–1460.',
+  spiering2021: 'Spiering et al. (2021). Dose minimale pour maintenir : l\'intensité est la variable clé ; fréquence et volume peuvent baisser fortement. J Strength Cond Res.',
+  schumann2022: 'Schumann et al. (2022). Cardio + musculation : pas de frein sur la masse musculaire ni la force maximale (43 études) ; seule la puissance peut en pâtir. Sports Med 52:601–612.',
+  zourdos2021: 'Zourdos et al. (2021). Précision du RIR en cours de série : plus il y a de reps, plus l\'erreur augmente ; l\'ancienneté ne change pas grand-chose. J Strength Cond Res.',
+  reynolds2006: 'Reynolds, Gordon & Robergs (2006). Prédire le 1RM : plus fiable à partir de séries de ≤ 10 reps. J Strength Cond Res 20:584–592.',
+  borde2015: 'Borde, Hortobágyi & Granacher (2015). Seniors : meilleurs gains de force vers 70–79 % du 1RM, 2–3 séries, 7–9 reps. Sports Med.',
+  lml2025: 'Méta-analyses 2025 (longueur musculaire) : léger avantage hypertrophique à l\'entraînement en position étirée, effets faibles et peu d\'études.',
   partials2025: 'Essai randomisé (PeerJ, 2025). Partielles en position étirée vs amplitude complète : adaptations similaires chez des pratiquants entraînés.',
   schoenfeld2017load: 'Schoenfeld et al. (2017). Charges lourdes vs légères sur la force et l\'hypertrophie : méta-analyse. J Strength Cond Res.',
   schoenfeld2016freq: 'Schoenfeld, Ogborn & Krieger (2016). Fréquence d\'entraînement et hypertrophie : méta-analyse. Sports Med.',
@@ -448,7 +468,7 @@ export function analyzeProgram(program: Pick<Program, 'days'>, settings: { daysP
   const T = volTarget(settings);
   const low = MAJOR_MUSCLES.filter((m) => vol[m] < T.min);
   if (low.length) {
-    tips.push({ level: low.some((m) => vol[m] < T.warn) ? 'warn' : 'info', text: `Sous ta cible de volume ${T.label.toLowerCase()} (${T.range} séries dures/semaine) : ${low.map((m) => `${name(m)} ${r1(vol[m])}`).join(' · ')}.${settings.volumeTarget === 'efficient' ? ' Même en visant l\'efficacité, ~5 séries par muscle restent un minimum utile.' : ' Ajoute des séries ou un exercice pour ces muscles.'}`, refs: settings.volumeTarget === 'efficient' ? ['iversen2021', 'pelland2024'] : ['schoenfeld2017vol', 'pelland2024'] });
+    tips.push({ level: low.some((m) => vol[m] < T.warn) ? 'warn' : 'info', text: `Sous ta cible de volume ${T.label.toLowerCase()} (${T.range} séries dures/semaine) : ${low.map((m) => `${name(m)} ${r1(vol[m])}`).join(' · ')}.${settings.volumeTarget === 'efficient' ? ' Même en visant l\'efficacité, ~5 séries par muscle restent un minimum utile.' : ' Ajoute des séries ou un exercice pour ces muscles.'}`, refs: settings.volumeTarget === 'efficient' ? ['iversen2021', 'pelland2024'] : ['schoenfeld2017vol', 'bazvalle2022', 'pelland2024'] });
   }
   for (const m of MAJOR_MUSCLES) {
     const v = vol[m];
@@ -466,6 +486,15 @@ export function analyzeProgram(program: Pick<Program, 'days'>, settings: { daysP
     d.exercises.forEach((ex, xi) => {
       const rest = eff[xi];
       const inSuperset = ex.superset || (xi > 0 && d.exercises[xi - 1].superset);
+      if (settings.goal === 'strength' && exerciseType(ex) === 'compound' && inSuperset) {
+        tips.push({ level: 'info', text: `${ex.name} (${d.name}) : en superset. En objectif force, les polyarticulaires lourds progressent un peu mieux en séries classiques ; garde les supersets pour l'isolation.`, refs: ['iversen2024', 'zhang2025superset'] });
+      }
+      if (settings.goal === 'strength' && exerciseType(ex) === 'compound' && d.exercises.slice(0, xi).some((x) => exerciseType(x) === 'isolation')) {
+        tips.push({ level: 'info', text: `${ex.name} (${d.name}) : placé après de l'isolation. La force progresse le plus sur les exercices faits en premier : commence par tes polyarticulaires.`, refs: ['nunes2021'] });
+      }
+      if (exerciseType(ex) === 'isolation' && !inSuperset && rest < 60) {
+        tips.push({ level: 'info', text: `${ex.name} (${d.name}) : ${fmtRest(rest)} de repos. Au-delà d'environ 60–90 s, le gain musculaire est un peu meilleur ; en dessous, les séries suivantes perdent des reps.`, refs: ['singer2024', 'grgic2017rest'] });
+      }
       if (exerciseType(ex) === 'compound' && rest < 120) {
         tips.push({ level: 'warn', text: `${ex.name || 'Exercice'} (${d.name}) : ${inSuperset ? `~${fmtRest(rest)} entre deux séries en comptant le superset` : `${fmtRest(rest)} de repos`}. Sur un polyarticulaire, 2–3 min préservent la performance des séries suivantes.`, refs: ['schoenfeld2016rest', 'singer2024'] });
       }
@@ -476,10 +505,10 @@ export function analyzeProgram(program: Pick<Program, 'days'>, settings: { daysP
         if (perWeek < 1.5) tips.push({ level: 'info', text: `${ex.name} : ~${r1(perWeek)}×/semaine. En objectif force, refaire ce mouvement au moins 2 fois par semaine fait davantage progresser dessus (la fréquence compte surtout pour la force).`, refs: ['pelland2024', 'grgic2018'] });
       }
       if (settings.goal === 'strength' && exerciseType(ex) === 'compound' && ex.repMax > 8) {
-        tips.push({ level: 'info', text: `${ex.name} : objectif force, mais fourchette ${ex.repMin}–${ex.repMax}. Les charges lourdes (≤ 6–8 reps) développent davantage la force maximale.`, refs: ['schoenfeld2017load'] });
+        tips.push({ level: 'info', text: `${ex.name} : objectif force, mais fourchette ${ex.repMin}–${ex.repMax}. Les charges lourdes (≤ 6–8 reps) développent davantage la force maximale.`, refs: ['schoenfeld2017load', 'lopez2021', 'currier2023'] });
       }
       if (ex.repMin < 3 || ex.repMax > 30) {
-        tips.push({ level: 'info', text: `${ex.name} : fourchette ${ex.repMin}–${ex.repMax}. Pour l'hypertrophie, de ~6 à 30 reps fonctionnent si on finit proche de l'échec.`, refs: ['schoenfeld2017load', 'refalo2023'] });
+        tips.push({ level: 'info', text: `${ex.name} : fourchette ${ex.repMin}–${ex.repMax}. Pour l'hypertrophie, de ~6 à 30 reps fonctionnent si on finit proche de l'échec.`, refs: ['schoenfeld2017load', 'lopez2021', 'refalo2023'] });
       }
     });
     const min = estimateMinutes(d.exercises);
