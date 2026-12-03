@@ -5,7 +5,7 @@
    ============================================================ */
 import {
   computeRirBias, deloadAdvice, estimateMinutes, exerciseTrend, exerciseType, fitToTime, inferBodyweight, inferExercise,
-  liveAdjust, restAfter, sci, scienceTarget, setRirBias, smoothedE1, targetRir, withOffset,
+  liveAdjust, restAfter, sci, scienceTarget, setRirBias, smoothedE1, targetRir, withOffset, EPLEY_K, repsK,
 } from '../engine/science';
 import { alternativesFor, findDef, generateProgram, swapExercise, trendNote, type ExDef } from '../engine/generator';
 import { isNum, uid } from '../engine/util';
@@ -66,7 +66,7 @@ export function exHistory(ref: Exercise | string, { includeDeload = true } = {})
 }
 
 export const topWeight = (entry: { sets: SetLog[] }): number => Math.max(...entry.sets.map((s) => s.weight));
-export const e1rm = (w: number, r: number): number => (w > 0 && r > 0 ? w * (1 + r / 30) : 0);
+export const e1rm = (w: number, r: number, k = EPLEY_K): number => (w > 0 && r > 0 ? w * (1 + r / k) : 0);
 /** Part du poids du corps à ajouter à la charge (exercices lestés). */
 export function bwOffset(ex: Partial<Exercise> | null | undefined): number {
   const bw = state.settings.bodyWeight;
@@ -76,7 +76,8 @@ export const entryOffset = (entry: Pick<Entry, 'exId' | 'name'>): number => bwOf
 /** Meilleur 1RM estimé d'une séance (Epley, poids du corps compris pour les exercices lestés). */
 export const entryBest = (entry: Pick<Entry, 'exId' | 'name' | 'sets'>): number => {
   const off = entryOffset(entry);
-  return Math.max(0, ...entry.sets.map((s) => e1rm(s.weight + off, s.reps)));
+  const k = repsK(findEx(entry.exId) || findExByName(entry.name) || { name: entry.name });
+  return Math.max(0, ...entry.sets.map((s) => e1rm(s.weight + off, s.reps, k)));
 };
 export const volume = (entries: { sets: SetLog[] }[]): number => entries.reduce((a, e) => a + e.sets.reduce((b, s) => b + s.weight * s.reps, 0), 0);
 
@@ -245,13 +246,14 @@ function phaseStart(ex: Exercise, all: HistItem[], plan: ExPlan, off: number): T
   const n = Math.max(1, ex.sets | 0);
   const lastW = Math.max(0, ...all[0].entry.sets.map((x) => x.weight));
   const base = { rir: q, reps: Array(n).fill(ex.repMin), kind: 'phase' as const, refs: ['zourdos2016', 'helms2018', 'moesgaard2022'] };
-  const e1 = smoothedE1(withOffset(all, off), q);
+  const K = repsK(ex);
+  const e1 = smoothedE1(withOffset(all, off), q, K);
   if (!(ex.increment > 0) || !(e1 > 0) || !(lastW + off > 0)) {
     return { ...base, weight: lastW,
       msg: `${plan.label} : ${ex.repMin}–${ex.repMax} reps, garde ~${q} rep${q > 1 ? 's' : ''} en réserve.`,
       why: `Nouvelle phase du cycle : on change de fourchette de reps. Ajuste la difficulté pour finir à ~${q} reps de l'échec ; le RIR que tu noteras guidera la suite.` };
   }
-  const w = Math.max(0, roundTo(sci.loadFor(e1, ex.repMin, q) - off, ex.increment));
+  const w = Math.max(0, roundTo(sci.loadFor(e1, ex.repMin, q, K) - off, ex.increment));
   const pct = intensityLabel(ex.repMin, ex.repMin, q);
   return { ...base, weight: w,
     msg: `${plan.label} : ${ex.repMin}–${ex.repMax} reps à ~${q} RIR → ${fmt(w)} kg${off ? ' de lest' : ''} (${pct} de ton 1RM).`,
@@ -325,8 +327,8 @@ function swapForPlateau(day: Day, i: number, h: HistItem[], off: number, q: numb
   const nx = swapExercise(ex, { goal: state.settings.goal }, alt.def, alt.slot);
   if (ex.baseRange && exerciseType(nx) === exerciseType(ex)) { nx.repMin = ex.baseRange[0]; nx.repMax = ex.baseRange[1]; }
   delete nx.baseRange; delete nx.rangeChangedAt;
-  const e1 = smoothedE1(withOffset(h, off), q) * 0.8; // prudence : un nouvel exercice ne transfère pas 100 % de la force
-  nx.startWeight = Math.max(0, roundTo(sci.loadFor(e1, nx.repMin, q) - bwOffset(nx), nx.increment || 2.5));
+  const e1 = smoothedE1(withOffset(h, off), q, repsK(ex)) * 0.8; // prudence : un nouvel exercice ne transfère pas 100 % de la force
+  nx.startWeight = Math.max(0, roundTo(sci.loadFor(e1, nx.repMin, q, repsK(nx)) - bwOffset(nx), nx.increment || 2.5));
   nx.autoFrom = ex.name;
   day.exercises[i] = nx;
   return { kind: 'swap', text: `${ex.name} → ${nx.name} (${nx.repMin}–${nx.repMax} reps, départ ~${fmt(nx.startWeight)} kg${nx.bw ? ' de lest' : ''}).`,
@@ -532,8 +534,9 @@ export function toggleSet(ei: number, si: number): number | null {
   if (s.done) {
     const best = bestBefore(e.name);
     const off = bwOffset(exOfEntry(e));
-    const v = e1rm(s.weight + off, s.reps);
-    const sessionBest = Math.max(0, ...e.sets.filter((x, i) => x.done && i !== si).map((x) => e1rm(x.weight + off, x.reps)));
+    const k = repsK(exOfEntry(e) || { name: e.name });
+    const v = e1rm(s.weight + off, s.reps, k);
+    const sessionBest = Math.max(0, ...e.sets.filter((x, i) => x.done && i !== si).map((x) => e1rm(x.weight + off, x.reps, k)));
     if (best > 0 && v > best && v > sessionBest) toast(`Nouveau record sur ${e.name} ! (1RM est. ${fmt(Math.round(v * 10) / 10)} kg)`);
 
     // Ajustement en direct (mode science, RIR noté, séries restantes)

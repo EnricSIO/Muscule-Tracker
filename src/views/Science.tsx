@@ -30,11 +30,12 @@ const SECTIONS: [string, string, string[]][] = [
   ],
   [
     "3. Une charge calculée, pas devinée",
-    "L'app estime ton 1RM à chaque séance avec la formule d'Epley, en comptant les reps en réserve : charge × (1 + (reps + RIR) / 30). Elle lisse l'estimation sur tes 3 dernières séances pour éviter de réagir à une mauvaise journée, puis en déduit la charge qui te fera finir à ton RIR cible. Les hausses sont plafonnées à +10 % par séance. L'estimation est la plus fiable à partir de séries de 10 reps ou moins ; au-delà, le RIR noté sert surtout à corriger la suite.",
+    "L'app estime ton 1RM à chaque séance avec une formule d'Epley recalée sur la plus grande méta-analyse du sujet (269 études), en comptant les reps en réserve : charge × (1 + (reps + RIR) / 35), et / 48 à la presse à cuisses, où l'on fait nettement plus de reps au même % du 1RM. Elle lisse l'estimation sur tes 3 dernières séances pour éviter de réagir à une mauvaise journée, puis en déduit la charge qui te fera finir à ton RIR cible. Les hausses sont plafonnées à +10 % par séance. L'estimation est la plus fiable à partir de séries de 10 reps ou moins ; au-delà, le RIR noté sert surtout à corriger la suite.",
     [
       "epley1985",
       "helms2016",
-      "reynolds2006"
+      "reynolds2006",
+      "nuzzo2024"
     ]
   ],
   [

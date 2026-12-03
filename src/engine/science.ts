@@ -9,7 +9,7 @@ import { isNum } from './util';
    1. Effort mesuré en RIR (répétitions en réserve) — Zourdos 2016, Helms 2016.
    2. Les séries efficaces finissent à ~0–3 RIR ; l'échec systématique n'apporte
       pas plus de force et coûte en fatigue — Refalo 2023, Robinson 2024.
-   3. Charge prescrite à partir du 1RM estimé : 1RM ≈ charge × (1 + (reps + RIR) / 30)
+   3. Charge prescrite à partir du 1RM estimé : 1RM ≈ charge × (1 + (reps + RIR) / k), k ≈ 35 (48 à la presse)
       (Epley, en comptant les reps en réserve), lissé sur les dernières séances.
    4. Double progression : +reps dans la fourchette, puis +charge recalculée.
    5. Volume ≥ 10 séries dures / muscle / semaine, rendements décroissants au-delà
@@ -118,18 +118,30 @@ export const REFS: Record<string, string> = {
   williams2017: 'Williams et al. (2017). Entraînement périodisé vs non périodisé sur la force maximale : méta-analyse (avantage à la périodisation). Sports Med.',
   moesgaard2022: 'Moesgaard et al. (2022). Périodisation à volume égal : léger plus pour la force (surtout l\'ondulatoire chez les entraînés), pas de différence nette sur l\'hypertrophie. Sports Med.',
   helms2018: 'Helms et al. (2018). Charges guidées par le RPE/RIR vs pourcentages du 1RM dans un programme périodisé : gains au moins équivalents avec le RIR. Front Physiol.',
-  epley1985: 'Epley (1985). Formule d\'estimation du 1RM : charge × (1 + reps / 30).',
+  epley1985: 'Epley (1985). Formule d\'estimation du 1RM : charge × (1 + reps / 30) ; constante ajustée ici sur Nuzzo 2024.',
+  nuzzo2024: 'Nuzzo et al. (2024). Reps possibles selon le % du 1RM : méta-régression de 269 études (7 289 personnes). ~5 reps à 90 %, ~15 à 70 % ; nettement plus à la presse à cuisses. Sports Med 54:303–321.',
 };
 
 /* ---------- Petits utilitaires ---------- */
+
+/**
+ * Constante de la formule d'Epley, 1RM = charge × (1 + reps à l'échec / k), ajustée sur la méta-régression de
+ * Nuzzo et al. (2024, 269 études) : ~5 reps à 90 % et ~15 à 70 % du 1RM en général (k ≈ 35 ; développé couché ≈ 34),
+ * mais ~9 / ~13 / ~19 reps à 90 / 80 / 70 % à la presse à cuisses (k ≈ 48). Epley d'origine : k = 30.
+ */
+export const EPLEY_K = 35;
+export const LEG_PRESS_K = 48;
+export function repsK(ex?: { name?: string } | null): number {
+  return ex?.name && /presse\s*(à|a)?\s*cuisses|leg\s*press/i.test(ex.name) ? LEG_PRESS_K : EPLEY_K;
+}
 
 export const sci = {
   round(x: number, step: number) { const s = step > 0 ? step : 2.5; return Math.round(x / s) * s; },
   mean(a: number[]) { return a.length ? a.reduce((x, y) => x + y, 0) / a.length : 0; },
   clamp(x: number, lo: number, hi: number) { return Math.min(hi, Math.max(lo, x)); },
   fmt(n: number) { return (Math.round(n * 100) / 100).toLocaleString('fr-FR', { maximumFractionDigits: 2 }); },
-  e1rm(w: number, reps: number, rir?: number) { return w > 0 && reps > 0 ? w * (1 + (reps + (rir || 0)) / 30) : 0; },
-  loadFor(e1: number, reps: number, rir: number) { return e1 / (1 + (reps + rir) / 30); },
+  e1rm(w: number, reps: number, rir?: number, k = EPLEY_K) { return w > 0 && reps > 0 ? w * (1 + (reps + (rir || 0)) / k) : 0; },
+  loadFor(e1: number, reps: number, rir: number, k = EPLEY_K) { return e1 / (1 + (reps + rir) / k); },
 };
 
 type ExLike = Partial<Exercise>;
@@ -219,12 +231,12 @@ export const workSets = (entry: { sets: SetLog[] }) => {
   return { w, sets: entry.sets.filter((s) => s.weight === w) };
 };
 /** 1RM estimé d'une séance, en tenant compte des reps en réserve. */
-export function entryE1(entry: { sets: SetLog[] }, q: number): number {
-  return Math.max(0, ...entry.sets.map((s) => sci.e1rm(s.weight, s.reps, setRir(s, q))));
+export function entryE1(entry: { sets: SetLog[] }, q: number, k = EPLEY_K): number {
+  return Math.max(0, ...entry.sets.map((s) => sci.e1rm(s.weight, s.reps, setRir(s, q), k)));
 }
 /** 1RM lissé sur les 3 dernières séances (pondération 60/25/15) pour limiter le bruit d'un jour. */
-export function smoothedE1(hist: HistItem[], q: number): number {
-  const vals = hist.slice(0, 3).map((h) => entryE1(h.entry, q)).filter((v) => v > 0);
+export function smoothedE1(hist: HistItem[], q: number, k = EPLEY_K): number {
+  const vals = hist.slice(0, 3).map((h) => entryE1(h.entry, q, k)).filter((v) => v > 0);
   if (!vals.length) return 0;
   const wts = [0.6, 0.25, 0.15];
   let s = 0; let t = 0;
@@ -302,12 +314,13 @@ export function scienceCore(ex: Exercise, hist: HistItem[], settings: Pick<Setti
       refs: ['helms2016'] };
   }
 
-  const est = smoothedE1(hist, q);
-  const lastE1 = entryE1(last, q);
+  const K = repsK(ex);
+  const est = smoothedE1(hist, q, K);
+  const lastE1 = entryE1(last, q, K);
 
   // 0. Fourchette changée récemment (relance après plateau) : charge recalculée depuis le 1RM, sans repartir de zéro
   if (ex.rangeChangedAt && hist[0].session && hist[0].session.date < ex.rangeChangedAt && step && w > 0) {
-    const nw = R(sci.loadFor(est, ex.repMin, q));
+    const nw = R(sci.loadFor(est, ex.repMin, q, K));
     return { ...base, weight: nw, reps: fill(ex.repMin), kind: 'reset',
       msg: `Nouvelle fourchette ${ex.repMin}–${ex.repMax} : ${kg(nw)} × ${ex.repMin}, calculé depuis ton 1RM estimé.`,
       why: `Après un plateau, changer de fourchette de reps apporte un stimulus nouveau tout en conservant la force acquise. La charge est déduite de ton 1RM estimé (${sci.fmt(Math.round(est))} kg${rmNote}) pour ${ex.repMin} reps à ~${q} RIR : pas besoin de recommencer à zéro.`,
@@ -317,7 +330,7 @@ export function scienceCore(ex: Exercise, hist: HistItem[], settings: Pick<Setti
   // 1. Trop facile : loin de l'échec → charge recalculée sur le 1RM estimé
   if (!failed && reported && avgRir >= q + easyGap) {
     const r = allTop ? ex.repMin : sci.clamp(Math.round(sci.mean(reps)), ex.repMin, ex.repMax);
-    let nw = R(sci.loadFor(lastE1, r, q));
+    let nw = R(sci.loadFor(lastE1, r, q, K));
     nw = Math.max(w + step, Math.min(nw, R(w * 1.1)));
     return { ...base, weight: nw, reps: fill(r), kind: 'up',
       msg: `Trop facile (${rirTxt} pour ${q} visé) → ${kg(nw)} × ${r}.`,
@@ -327,7 +340,7 @@ export function scienceCore(ex: Exercise, hist: HistItem[], settings: Pick<Setti
 
   // 2. Haut de fourchette atteint à l'effort visé → charge recalculée (pas un incrément fixe)
   if (allTop && avgRir >= q - 0.5) {
-    let nw = R(sci.loadFor(est, ex.repMin, q));
+    let nw = R(sci.loadFor(est, ex.repMin, q, K));
     nw = Math.max(w + step, Math.min(nw, Math.max(w + step, R(w * 1.1))));
     return { ...base, weight: nw, reps: fill(ex.repMin), kind: 'up',
       msg: `${ex.repMax} reps partout (${rirTxt}) → ${kg(nw)} × ${ex.repMin}.`,
@@ -353,7 +366,7 @@ export function scienceCore(ex: Exercise, hist: HistItem[], settings: Pick<Setti
       if (!f) break;
       struggles++;
     }
-    const fitted = R(sci.loadFor(est, ex.repMin, q));
+    const fitted = R(sci.loadFor(est, ex.repMin, q, K));
     if (struggles >= 2 || fitted <= w - 2 * step) {
       let nw = Math.min(fitted, w - step);
       nw = Math.max(nw, R(w * 0.85));
@@ -388,8 +401,9 @@ export function liveAdjust(ex: Exercise | null | undefined, set: SetLog & { rir?
   const step = ex.increment;
   const R = (x: number) => Math.max(off, off + sci.round(x - off, step));
   const kg = (x: number) => (off ? `${sci.fmt(x - off)} kg de lest` : `${sci.fmt(x)} kg`);
-  const e1 = sci.e1rm(W, set.reps, setRir(set, q));
-  const fit = R(sci.loadFor(e1, targetReps, q));
+  const K = repsK(ex);
+  const e1 = sci.e1rm(W, set.reps, setRir(set, q), K);
+  const fit = R(sci.loadFor(e1, targetReps, q, K));
   if (set.rir >= q + (set.reps > 12 ? 3 : 2) && set.reps >= targetReps) {
     const nw = Math.max(W + step, Math.min(fit, R(W * 1.1)));
     return { weight: nw - off, msg: `Série facile (RIR ${set.rir}) : passe à ${kg(nw)} pour les séries suivantes.` };

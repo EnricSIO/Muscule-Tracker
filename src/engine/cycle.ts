@@ -122,7 +122,7 @@ export function exercisePlan(pos: CyclePos, ex: { type: ExType; repMin: number; 
 }
 
 /** Part du 1RM correspondant à `reps` reps à `rir` reps de l'échec (Epley inversé). */
-export const pctOf1RM = (reps: number, rir: number): number => 1 / (1 + (reps + rir) / 30);
+export const pctOf1RM = (reps: number, rir: number, k = 35): number => 1 / (1 + (reps + rir) / k);
 
 /** Fourchette d'intensité « ≈ 75–80 % » pour une fourchette de reps et un RIR. */
 export function intensityLabel(repMin: number, repMax: number, rir: number): string {

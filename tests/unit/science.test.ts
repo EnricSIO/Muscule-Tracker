@@ -45,7 +45,7 @@ test('haut de fourchette mais plus dur que prévu : on consolide', () => {
 });
 
 test('reps manquées nettement : charge recalée à la baisse', () => {
-  const t = S.scienceTarget(ex, H([[80, 6, 0], [80, 5, 0], [80, 5, 0]]), settings);
+  const t = S.scienceTarget(ex, H([[80, 4, 0], [80, 4, 0], [80, 3, 0]]), settings);
   assert.equal(t.kind, 'down');
   assert.ok(t.weight < 80);
 });
@@ -54,7 +54,7 @@ test('poids du corps : le lest est calculé sur la charge totale', () => {
   const bwEx = { ...ex, name: 'Tractions', repMin: 5, repMax: 8 };
   const t = S.scienceTarget(bwEx, H([[10, 8, 2], [10, 8, 2], [10, 8, 2]]), settings, 75);
   assert.equal(t.kind, 'up');
-  assert.equal(t.weight, 17.5); // 85 kg total à 8 reps @2 → ~92,5 kg total pour 5 reps @2
+  assert.equal(t.weight, 15); // 85 kg total à 8 reps @2 → ~91 kg total pour 5 reps @2 (Epley recalé, k = 35)
   assert.match(t.msg, /de lest/);
 });
 
@@ -177,4 +177,12 @@ test('objectif force : polyarticulaire en superset ou après de l\'isolation sig
   assert.ok(r.tips.some((t) => t.text.includes('Squat') && t.text.includes('placé après')));
   const ss = S.analyzeProgram({ days: [{ id: 'A', name: 'A', exercises: [{ ...sq, superset: true, rest: 90 }, { ...ex, id: 'b', rest: 90 }] }] }, { daysPerWeek: 3, goal: 'strength' });
   assert.ok(ss.tips.some((t) => t.text.includes('en superset')));
+});
+
+test('presse à cuisses : plus de reps au même % du 1RM (Nuzzo 2024)', () => {
+  assert.equal(S.repsK({ name: 'Presse à cuisses' }), S.LEG_PRESS_K);
+  assert.equal(S.repsK({ name: 'Squat' }), S.EPLEY_K);
+  // 10 → 5 reps : la hausse de charge est plus faible à la presse qu'au squat
+  const up = (name: string) => S.sci.loadFor(S.sci.e1rm(100, 10, 0, S.repsK({ name })), 5, 0, S.repsK({ name }));
+  assert.ok(up('Presse à cuisses') < up('Squat'));
 });

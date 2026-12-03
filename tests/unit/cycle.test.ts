@@ -64,8 +64,8 @@ describe('cycles', () => {
   });
 
   it('intensité : % du 1RM cohérent avec les reps et le RIR', () => {
-    expect(Math.round(pctOf1RM(5, 0) * 100)).toBe(86);
-    expect(intensityLabel(4, 6, 2)).toBe('≈ 79–83 %');
+    expect(Math.round(pctOf1RM(5, 0) * 100)).toBe(88); // Nuzzo 2024 : ~5 reps à ~90 %
+    expect(intensityLabel(4, 6, 2)).toBe('≈ 81–85 %');
     expect(weekSummary({ phase: 'force', i: 0, len: 3 }).compound).toContain('4–6 reps');
   });
 });

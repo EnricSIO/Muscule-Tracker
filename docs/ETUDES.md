@@ -35,7 +35,7 @@ Les clés entre crochets renvoient à `REFS` dans `src/engine/science.ts`. Elles
 | Règle de l'app | Preuves | Niveau | Statut |
 |---|---|---|---|
 | 1RM estimé par Epley avec les reps en réserve, lissé sur 3 séances | Formule d'Epley [epley1985]. L'estimation est plus fiable avec ≤ 10 reps [reynolds2006]. | ★★ | ✅ |
-| Constante différente bas / haut du corps | Plus de reps au même % du 1RM à la presse à cuisses qu'au développé couché (269 études) [Nuzzo et al. 2024, Sports Med]. | ★★★ | ⏳ Coefficients à relever dans l'article : le site est inaccessible depuis l'environnement de développement. |
+| Constante d'Epley recalée : k = 35 (au lieu de 30), k = 48 à la presse à cuisses | ~5 reps à 90 % et ~15 à 70 % du 1RM en général ; développé couché ~4 / ~9 / ~14 reps à 90 / 80 / 70 % ; presse à cuisses ~9 / ~13 / ~19. Sexe, âge et niveau changent peu la relation (269 études, 7 289 personnes) [nuzzo2024, Sports Med 54(2):303–321]. Ajustement par moindres carrés sur ces points : k ≈ 35,6 (général), 33,6 (couché), 47,9 (presse). | ★★★ | ✅ |
 | Formule dépendant du poids (Fitbod, 303 494 séries) | Plus cohérente en interne que les formules classiques, mais non validée contre de vrais 1RM. Prépublication non relue. | ★ | ⚠️ Non utilisée |
 | Force : charges lourdes ; muscle : de 6 à 30 reps | L'hypertrophie ne dépend pas de la charge si on va près de l'échec ; la force est meilleure avec des charges lourdes [schoenfeld2017load, lopez2021]. Méta-analyse en réseau de 178 études : force maximale avec > 80 % du 1RM et plusieurs séries ; toutes les prescriptions se valent à peu près pour le muscle [currier2023]. | ★★★ | ✅ |
 
@@ -94,7 +94,7 @@ Les clés entre crochets renvoient à `REFS` dans `src/engine/science.ts`. Elles
 
 ## Pistes non retenues ou à creuser
 
-- **Coefficients de Nuzzo 2024 par exercice (⏳) :** à intégrer dès que l'article est consultable.
+- **Nuzzo 2024, autres exercices :** l'article ne sépare que le développé couché et la presse à cuisses. Les autres exercices utilisent le modèle général, comme le recommandent les auteurs.
 - **Seuil de plateau (3 semaines) et facteurs de reprise intermédiaires :** il n'existe pas d'étude directe. Ce sont des règles pratiques, prudentes et recalibrées par le RIR noté.
 - **Vitesse d'exécution (perte de vitesse) :** bien étudiée, mais demande un capteur.
 - **Protéines, sommeil :** hors du périmètre des calculs de charge.
