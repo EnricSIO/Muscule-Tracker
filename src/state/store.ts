@@ -8,6 +8,7 @@
    ============================================================ */
 import { useSyncExternalStore } from 'react';
 import { inferBodyweight, inferExercise } from '../engine/science';
+import { currentNote } from '../engine/generator';
 import { uid } from '../engine/util';
 import type { AppState, Exercise, Program, Settings, GenParams, MuscleId } from '../engine/types';
 import type { Note } from '../engine/types';
@@ -92,6 +93,7 @@ export function migrateProgram(program: Program, isLibrary = false): Program {
       if (ex.rir === undefined) ex.rir = null;
       if (ex.rest === undefined) ex.rest = null;
       if (ex.note === undefined) ex.note = '';
+      ex.note = currentNote(ex.name, ex.note);
       if (ex.bw === undefined) { const f = inferBodyweight(ex.name); ex.bw = f > 0; ex.bwFactor = f || 1; }
     }
   }

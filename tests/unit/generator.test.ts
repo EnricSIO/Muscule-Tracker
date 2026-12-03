@@ -146,3 +146,19 @@ test('priorités : les muscles laissés sous la cible sont signalés', () => {
   assert.ok(notes.some((n) => n.level === 'good' && /Muscles prioritaires/.test(n.text)));
   assert.ok(notes.some((n) => n.level === 'warn' && /sous ta cible/.test(n.text)));
 });
+
+test('descriptions : consignes d\'exécution courtes, sans argument d\'étude', () => {
+  for (const [slot, list] of Object.entries(G.EXDB)) for (const e of list) {
+    const n = e.note || '';
+    assert.ok(n.length > 20 && n.length <= 170, `${slot} ${e.name} : longueur ${n.length}`);
+    assert.ok(/[.!?]$/.test(n), `${e.name} : ponctuation finale`);
+    assert.ok(!/étude|hypertrophie|grossi|le seul|plus efficace/i.test(n), `${e.name} : argument dans la consigne`);
+  }
+});
+
+test('anciennes descriptions remplacées au chargement, notes personnelles gardées', () => {
+  const old = 'Le seul exercice courant qui développe bien le droit fémoral. Dossier incliné vers l\'arrière ; en fin de série, partielles dans la moitié basse.';
+  assert.equal(G.currentNote('Leg extension', old), G.findDef('Leg extension')!.note);
+  assert.equal(G.currentNote('Leg extension', 'Siège cran 4'), 'Siège cran 4');
+  assert.equal(G.currentNote('Leg extension', ''), '');
+});

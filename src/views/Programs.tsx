@@ -125,7 +125,7 @@ export function Generate() {
                 return (
                   <li key={e.id} className={open ? 'open' : ''}><span className="lbl-badge">{labels[i]}</span>
                     <span className="grow"><b>{e.name}</b>
-                      <span className="muted small"> {e.sets}×{e.repMin}–{e.repMax} · {e.superset ? `repos ${mmssRest(e.rest || 0)} puis ${d.exercises[i + 1]?.name || ''}` : mmssRest(e.rest || 0)}</span>
+                      <span className="muted small"> {e.sets}×{e.repMin}–{e.repMax} · {e.superset ? `superset avec ${labels[i + 1]} · ${mmssRest(e.rest || 0)} de repos après chaque exercice` : i > 0 && d.exercises[i - 1].superset ? `superset avec ${labels[i - 1]} · ${mmssRest(e.rest || 0)}` : mmssRest(e.rest || 0)}</span>
                       <br /><span className="muted small">{e.note}</span>
                       {open && <GenSwapPanel e={e} d={d} />}</span>
                     {!open && <button className="btn sm" data-a="gen-swap-open" data-di={di} data-xi={i} onClick={() => { ui.genSwap = { di, xi: i }; refresh(); }}>Changer</button>}

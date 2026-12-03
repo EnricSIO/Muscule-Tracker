@@ -1,5 +1,6 @@
 import { MUSCLES, MAJOR_MUSCLES, VOLUME_TARGETS, estimateMinutes, fitToTime, plannedVolume, inferExercise, inferBodyweight } from './science';
 import { uid, isNum } from './util';
+import { LEGACY_NOTES } from './legacyNotes';
 import type { Exercise, Program, GenParams, Note, MuscleId, Goal, Equipment, ExType, Variation, Level, Day } from './types';
 
 /**
@@ -57,113 +58,113 @@ type GenExercise = Exercise & { trend?: boolean; refs?: string[] };
 // Ordre dans chaque liste = ordre de préférence en hypertrophie, à pénalités égales.
 export const EXDB: Record<Slot, ExDef[]> = {
   squat: [
-    { name: 'Hack squat', muscles: ['quads', 'glutes'], equip: 'gym', stab: 3, inc: 5, note: 'Descends le plus bas possible, genoux vers l\'avant : quadriceps et fessiers étirés en bas.' },
-    { name: 'Presse à cuisses', muscles: ['quads', 'glutes'], equip: 'gym', stab: 3, inc: 5, note: 'Pieds au milieu du plateau, descends le plus bas possible sans décoller le bassin.' },
-    { name: 'Squat à la Smith', muscles: ['quads', 'glutes'], equip: 'gym', stab: 3, inc: 2.5, note: 'Pieds légèrement devant la barre, descente profonde.' },
-    { name: 'Squat bulgare', muscles: ['quads', 'glutes'], equip: 'db', stab: 1, trend: true, inc: 2, note: 'Pied arrière surélevé, descente profonde : quadriceps et fessier très étirés.', refs: ['wolf2023'] },
-    { name: 'Goblet squat', muscles: ['quads', 'glutes'], equip: 'db', stab: 2, inc: 2, note: 'Haltère contre la poitrine, descente profonde.' },
-    { name: 'Squat barre', muscles: ['quads', 'glutes'], equip: 'gym', stab: 1, axial: true, main: true, inc: 2.5, note: 'Descends au moins à la parallèle, buste gainé. Plus profond = plus de fessiers et d\'adducteurs.', refs: ['kubo2019'] },
-    { name: 'Squat bulgare (poids du corps)', muscles: ['quads', 'glutes'], equip: 'bw', stab: 1, inc: 0, note: 'Pied arrière surélevé, tempo lent (3 s en descente). Tiens des sacs lestés pour progresser.' },
+    { name: 'Hack squat', muscles: ['quads', 'glutes'], equip: 'gym', stab: 3, inc: 5, note: 'Pieds au milieu de la plateforme. Descends le plus bas possible, genoux vers l\'avant, puis pousse sans verrouiller.' },
+    { name: 'Presse à cuisses', muscles: ['quads', 'glutes'], equip: 'gym', stab: 3, inc: 5, note: 'Pieds au milieu du plateau, largeur d\'épaules. Descends le plus bas possible sans décoller le bassin du dossier.' },
+    { name: 'Squat à la Smith', muscles: ['quads', 'glutes'], equip: 'gym', stab: 3, inc: 2.5, note: 'Pieds un peu devant la barre. Descends au moins à la parallèle, buste gainé.' },
+    { name: 'Squat bulgare', muscles: ['quads', 'glutes'], equip: 'db', stab: 1, trend: true, inc: 2, note: 'Pied arrière posé sur un banc, haltères en main. Descends jusqu\'à ce que le genou arrière frôle le sol.', refs: ['wolf2023'] },
+    { name: 'Goblet squat', muscles: ['quads', 'glutes'], equip: 'db', stab: 2, inc: 2, note: 'Haltère tenu contre la poitrine. Descends le plus bas possible en gardant le buste droit.' },
+    { name: 'Squat barre', muscles: ['quads', 'glutes'], equip: 'gym', stab: 1, axial: true, main: true, inc: 2.5, note: 'Barre sur les trapèzes, buste gainé. Descends au moins à la parallèle, plus bas si ta mobilité le permet.', refs: ['kubo2019'] },
+    { name: 'Squat bulgare (poids du corps)', muscles: ['quads', 'glutes'], equip: 'bw', stab: 1, inc: 0, note: 'Pied arrière posé sur un banc. Descends en 3 s jusqu\'à ce que le genou arrière frôle le sol. Ajoute un sac lesté pour progresser.' },
   ],
   hinge: [
-    { name: 'Soulevé de terre roumain', muscles: ['hams', 'glutes', 'back'], equip: 'gym', stab: 2, inc: 2.5, note: 'Hanches en arrière jusqu\'à l\'étirement des ischios, dos neutre, genoux à peine fléchis.' },
-    { name: 'Soulevé de terre roumain haltères', muscles: ['hams', 'glutes', 'back'], equip: 'db', stab: 2, inc: 2, note: 'Hanches en arrière jusqu\'à l\'étirement des ischios, dos neutre.' },
-    { name: 'Extension de hanche à 45°', muscles: ['hams', 'glutes'], equip: 'gym', stab: 3, inc: 2.5, note: 'Banc à lombaires, bassin au bord du coussin : le mouvement vient des hanches. Leste avec un disque ou un haltère.' },
-    { name: 'Hip thrust', muscles: ['glutes', 'hams'], equip: 'gym', stab: 2, inc: 2.5, note: 'Pause 1 s en haut, menton rentré.', refs: ['plotkin2023'] },
-    { name: 'Hip thrust haltère', muscles: ['glutes', 'hams'], equip: 'db', stab: 2, inc: 2, note: 'Dos sur le banc, pause en haut.' },
-    { name: 'Soulevé de terre', muscles: ['glutes', 'hams', 'back'], equip: 'gym', stab: 1, axial: true, main: true, inc: 2.5, note: 'Barre collée aux jambes, dos neutre.' },
-    { name: 'Soulevé de terre roumain unijambe', muscles: ['hams', 'glutes'], equip: 'bw', stab: 1, inc: 0, note: 'Contrôle l\'équilibre, étirement des ischios en bas. Tiens une charge pour progresser.' },
+    { name: 'Soulevé de terre roumain', muscles: ['hams', 'glutes', 'back'], equip: 'gym', stab: 2, inc: 2.5, note: 'Genoux à peine fléchis, dos neutre. Pousse les hanches en arrière jusqu\'à sentir l\'étirement des ischios, barre près des jambes.' },
+    { name: 'Soulevé de terre roumain haltères', muscles: ['hams', 'glutes', 'back'], equip: 'db', stab: 2, inc: 2, note: 'Genoux à peine fléchis, dos neutre. Pousse les hanches en arrière jusqu\'à sentir l\'étirement des ischios.' },
+    { name: 'Extension de hanche à 45°', muscles: ['hams', 'glutes'], equip: 'gym', stab: 3, inc: 2.5, note: 'Bassin juste au bord du coussin. Descends en pliant les hanches, puis remonte en serrant les fessiers. Tiens un disque pour progresser.' },
+    { name: 'Hip thrust', muscles: ['glutes', 'hams'], equip: 'gym', stab: 2, inc: 2.5, note: 'Haut du dos sur un banc, barre sur les hanches (avec une mousse). Monte jusqu\'à l\'alignement épaules-hanches-genoux, pause 1 s, menton rentré.', refs: ['plotkin2023'] },
+    { name: 'Hip thrust haltère', muscles: ['glutes', 'hams'], equip: 'db', stab: 2, inc: 2, note: 'Haut du dos sur un banc, haltère sur les hanches. Monte jusqu\'à l\'alignement épaules-hanches-genoux, pause 1 s.' },
+    { name: 'Soulevé de terre', muscles: ['glutes', 'hams', 'back'], equip: 'gym', stab: 1, axial: true, main: true, inc: 2.5, note: 'Barre au-dessus du milieu du pied, dos neutre. Pousse le sol avec les jambes en gardant la barre collée aux jambes.' },
+    { name: 'Soulevé de terre roumain unijambe', muscles: ['hams', 'glutes'], equip: 'bw', stab: 1, inc: 0, note: 'Une jambe tendue vers l\'arrière, dos neutre. Penche-toi jusqu\'à l\'étirement des ischios de la jambe d\'appui. Tiens une charge pour progresser.' },
   ],
   // Emplacement dédié aux fessiers (utilisé quand ils sont prioritaires)
   glute_iso: [
-    { name: 'Hip thrust', muscles: ['glutes', 'hams'], equip: 'gym', type: 'compound', stab: 2, inc: 2.5, note: 'Pause 1 s en haut, menton rentré.', refs: ['plotkin2023'] },
-    { name: 'Abduction de hanche à la machine', muscles: ['glutes'], equip: 'gym', inc: 2.5, hiRep: true, note: 'Buste penché vers l\'avant : plus de fessier (moyen et grand).' },
-    { name: 'Hip thrust haltère', muscles: ['glutes', 'hams'], equip: 'db', type: 'compound', stab: 2, inc: 2, note: 'Dos sur le banc, pause en haut.' },
-    { name: 'Pont fessier unijambe', muscles: ['glutes', 'hams'], equip: 'bw', inc: 0, note: 'Pousse dans le talon, pause 2 s en haut.' },
+    { name: 'Hip thrust', muscles: ['glutes', 'hams'], equip: 'gym', type: 'compound', stab: 2, inc: 2.5, note: 'Haut du dos sur un banc, barre sur les hanches (avec une mousse). Monte jusqu\'à l\'alignement épaules-hanches-genoux, pause 1 s, menton rentré.', refs: ['plotkin2023'] },
+    { name: 'Abduction de hanche à la machine', muscles: ['glutes'], equip: 'gym', inc: 2.5, hiRep: true, note: 'Buste penché vers l\'avant, mains sur la machine. Écarte les genoux le plus loin possible, retour contrôlé.' },
+    { name: 'Hip thrust haltère', muscles: ['glutes', 'hams'], equip: 'db', type: 'compound', stab: 2, inc: 2, note: 'Haut du dos sur un banc, haltère sur les hanches. Monte jusqu\'à l\'alignement épaules-hanches-genoux, pause 1 s.' },
+    { name: 'Pont fessier unijambe', muscles: ['glutes', 'hams'], equip: 'bw', inc: 0, note: 'Allongé sur le dos, un pied au sol. Pousse dans le talon pour monter le bassin, pause 2 s en haut.' },
   ],
   hams_iso: [
-    { name: 'Leg curl assis', muscles: ['hams'], equip: 'gym', trend: true, inc: 2.5, note: 'Assis plutôt qu\'allongé : hanche fléchie, ischios plus étirés, nettement plus d\'hypertrophie dans l\'étude.', refs: ['maeo2021'] },
-    { name: 'Leg curl allongé', muscles: ['hams'], equip: 'gym', inc: 2.5, note: 'Bassin plaqué au banc.' },
-    { name: 'Leg curl glissé', muscles: ['hams'], equip: 'bw', inc: 0, note: 'Allongé sur le dos, talons sur une serviette ou des patins, bassin levé : ramène les talons vers les fesses.' },
-    { name: 'Nordic curl (ischios)', muscles: ['hams'], equip: 'bw', lvl: 1, inc: 0, note: 'Descente excentrique la plus lente possible.' },
+    { name: 'Leg curl assis', muscles: ['hams'], equip: 'gym', trend: true, inc: 2.5, note: 'Cuisses bien bloquées sous le boudin. Plie les genoux au maximum, puis remonte lentement jusqu\'à la jambe tendue.', refs: ['maeo2021'] },
+    { name: 'Leg curl allongé', muscles: ['hams'], equip: 'gym', inc: 2.5, note: 'Bassin plaqué au banc. Ramène les talons vers les fesses, retour lent jusqu\'à la jambe tendue.' },
+    { name: 'Leg curl glissé', muscles: ['hams'], equip: 'bw', inc: 0, note: 'Allongé sur le dos, talons sur une serviette ou des patins, bassin levé. Ramène les talons vers les fesses, puis repousse lentement.' },
+    { name: 'Nordic curl (ischios)', muscles: ['hams'], equip: 'bw', lvl: 1, inc: 0, note: 'Genoux sur un tapis, chevilles bloquées. Descends le buste le plus lentement possible, rattrape-toi avec les mains.' },
   ],
   quads_iso: [
-    { name: 'Leg extension', muscles: ['quads'], equip: 'gym', trend: true, inc: 2.5, note: 'Le seul exercice courant qui développe bien le droit fémoral. Dossier incliné vers l\'arrière ; en fin de série, partielles dans la moitié basse.', refs: ['zabaleta2021', 'pedrosa2022', 'partials2025'] },
-    { name: 'Fentes arrière haltères', muscles: ['quads', 'glutes'], equip: 'db', type: 'compound', stab: 1, inc: 2, note: 'Grand pas, genou arrière proche du sol.' },
-    { name: 'Sissy squat', muscles: ['quads'], equip: 'bw', lvl: 1, inc: 0, note: 'Genoux vers l\'avant, buste en arrière : quadriceps (dont le droit fémoral) étirés.' },
-    { name: 'Fentes arrière', muscles: ['quads', 'glutes'], equip: 'bw', type: 'compound', stab: 1, inc: 0, note: 'Grand pas, genou arrière proche du sol, tempo lent.' },
+    { name: 'Leg extension', muscles: ['quads'], equip: 'gym', trend: true, inc: 2.5, note: 'Dossier incliné vers l\'arrière, genoux alignés avec l\'axe de la machine. Monte jusqu\'à la jambe tendue. En fin de série, ajoute des demi-répétitions côté genou plié.', refs: ['zabaleta2021', 'pedrosa2022', 'partials2025'] },
+    { name: 'Fentes arrière haltères', muscles: ['quads', 'glutes'], equip: 'db', type: 'compound', stab: 1, inc: 2, note: 'Haltères en main. Grand pas en arrière, descends jusqu\'à ce que le genou arrière frôle le sol.' },
+    { name: 'Sissy squat', muscles: ['quads'], equip: 'bw', lvl: 1, inc: 0, note: 'Tiens un support, monte sur la pointe des pieds. Pousse les genoux vers l\'avant et penche le buste en arrière, puis remonte.' },
+    { name: 'Fentes arrière', muscles: ['quads', 'glutes'], equip: 'bw', type: 'compound', stab: 1, inc: 0, note: 'Grand pas en arrière, descends en 3 s jusqu\'à ce que le genou arrière frôle le sol.' },
   ],
   calves: [
-    { name: 'Mollets debout à la machine', muscles: ['calves'], equip: 'gym', trend: true, inc: 5, hiRep: true, note: 'Debout, genoux tendus : les jumeaux grossissent bien plus qu\'assis. Pause 2 s en bas, en étirement complet.', refs: ['kinoshita2023', 'kassiano2023'] },
-    { name: 'Mollets à la presse', muscles: ['calves'], equip: 'gym', trend: true, inc: 5, hiRep: true, note: 'Genoux tendus, avant des pieds au bord du plateau, étirement complet en bas.', refs: ['kinoshita2023', 'kassiano2023'] },
-    { name: 'Mollets debout', muscles: ['calves'], equip: 'bw', trend: true, inc: 2.5, hiRep: true, note: 'Sur une marche, une jambe à la fois (haltère en main pour progresser). Pause 2 s en bas, en étirement complet.', refs: ['kinoshita2023', 'kassiano2023'] },
+    { name: 'Mollets debout à la machine', muscles: ['calves'], equip: 'gym', trend: true, inc: 5, hiRep: true, note: 'Genoux tendus, avant des pieds au bord de la marche. Descends talons au plus bas (pause 2 s), puis monte sur la pointe.', refs: ['kinoshita2023', 'kassiano2023'] },
+    { name: 'Mollets à la presse', muscles: ['calves'], equip: 'gym', trend: true, inc: 5, hiRep: true, note: 'Genoux tendus, avant des pieds au bas du plateau. Laisse les talons descendre au maximum, puis pousse sur la pointe.', refs: ['kinoshita2023', 'kassiano2023'] },
+    { name: 'Mollets debout', muscles: ['calves'], equip: 'bw', trend: true, inc: 2.5, hiRep: true, note: 'Sur une marche, une jambe à la fois, genou tendu. Talon au plus bas (pause 2 s), puis monte sur la pointe. Haltère en main pour progresser.', refs: ['kinoshita2023', 'kassiano2023'] },
   ],
   abs: [
-    { name: 'Crunch à la poulie', muscles: ['abs'], equip: 'gym', inc: 2.5, hiRep: true, note: 'Enroule la colonne, hanches fixes.' },
-    { name: 'Relevé de jambes suspendu', muscles: ['abs'], equip: 'bw', inc: 0, hiRep: true, note: 'Enroule le bassin, sans balancer.' },
-    { name: 'Roulette abdominale', muscles: ['abs'], equip: 'bw', lvl: 1, inc: 0, note: 'Gainage strict, ne creuse pas le dos.' },
+    { name: 'Crunch à la poulie', muscles: ['abs'], equip: 'gym', inc: 2.5, hiRep: true, note: 'À genoux face à la poulie, corde derrière la tête. Enroule la colonne vers le bassin, hanches fixes.' },
+    { name: 'Relevé de jambes suspendu', muscles: ['abs'], equip: 'bw', inc: 0, hiRep: true, note: 'Suspendu à la barre. Monte les jambes en enroulant le bassin, sans balancer.' },
+    { name: 'Roulette abdominale', muscles: ['abs'], equip: 'bw', lvl: 1, inc: 0, note: 'À genoux, bassin rentré. Avance la roue aussi loin que possible sans creuser le dos, puis reviens.' },
   ],
   hpush: [
-    { name: 'Chest press machine', muscles: ['chest', 'triceps', 'shoulders'], equip: 'gym', stab: 3, inc: 5, note: 'Siège réglé pour que les poignées arrivent au milieu des pectoraux, amplitude complète.' },
-    { name: 'Développé incliné haltères', muscles: ['chest', 'shoulders', 'triceps'], equip: 'db', stab: 2, inc: 2, note: 'Banc à ~30°, descends jusqu\'à l\'étirement des pectoraux.' },
-    { name: 'Développé couché', muscles: ['chest', 'triceps', 'shoulders'], equip: 'gym', stab: 2, main: true, inc: 2.5, note: 'Omoplates serrées, barre touche la poitrine.' },
-    { name: 'Développé couché haltères', muscles: ['chest', 'triceps', 'shoulders'], equip: 'db', stab: 2, inc: 2, note: 'Descends les haltères sous la ligne de la poitrine.' },
-    { name: 'Pompes déficit', muscles: ['chest', 'triceps', 'shoulders'], equip: 'bw', stab: 2, trend: true, bw: 0.65, inc: 0, note: 'Mains sur des poignées ou des haltères pour descendre plus bas que les mains : pectoraux plus étirés.', refs: ['wolf2023', 'ebben2011'] },
-    { name: 'Dips', muscles: ['chest', 'triceps', 'shoulders'], equip: 'bw', stab: 1, lvl: 1, bw: 1, inc: 2.5, note: 'Buste penché vers l\'avant, descente profonde. Lestable.' },
+    { name: 'Chest press machine', muscles: ['chest', 'triceps', 'shoulders'], equip: 'gym', stab: 3, inc: 5, note: 'Siège réglé pour avoir les poignées au milieu de la poitrine. Laisse les mains revenir loin vers l\'arrière, puis pousse.' },
+    { name: 'Développé incliné haltères', muscles: ['chest', 'shoulders', 'triceps'], equip: 'db', stab: 2, inc: 2, note: 'Banc à ~30°, omoplates serrées. Descends les haltères jusqu\'à l\'étirement des pectoraux, puis pousse.' },
+    { name: 'Développé couché', muscles: ['chest', 'triceps', 'shoulders'], equip: 'gym', stab: 2, main: true, inc: 2.5, note: 'Omoplates serrées, pieds au sol. Descends la barre jusqu\'à toucher le bas des pectoraux, puis pousse.' },
+    { name: 'Développé couché haltères', muscles: ['chest', 'triceps', 'shoulders'], equip: 'db', stab: 2, inc: 2, note: 'Omoplates serrées. Descends les haltères un peu sous la ligne de la poitrine, puis pousse.' },
+    { name: 'Pompes déficit', muscles: ['chest', 'triceps', 'shoulders'], equip: 'bw', stab: 2, trend: true, bw: 0.65, inc: 0, note: 'Mains sur des poignées ou des haltères, corps gainé. Descends la poitrine plus bas que les mains, puis pousse.', refs: ['wolf2023', 'ebben2011'] },
+    { name: 'Dips', muscles: ['chest', 'triceps', 'shoulders'], equip: 'bw', stab: 1, lvl: 1, bw: 1, inc: 2.5, note: 'Buste penché vers l\'avant. Descends jusqu\'à l\'étirement des pectoraux, puis pousse. Ajoute une ceinture lestée pour progresser.' },
   ],
   vpush: [
-    { name: 'Développé épaules machine', muscles: ['shoulders', 'triceps'], equip: 'gym', stab: 3, inc: 2.5, note: 'Poignées au niveau des oreilles en bas, dos contre le dossier.' },
-    { name: 'Développé épaules haltères', muscles: ['shoulders', 'triceps'], equip: 'db', stab: 2, inc: 2, note: 'Assis, dossier presque vertical, descends les haltères au niveau des oreilles.' },
-    { name: 'Développé militaire', muscles: ['shoulders', 'triceps'], equip: 'gym', stab: 1, axial: true, main: true, inc: 2.5, note: 'Debout, fessiers serrés, barre au-dessus de la tête.' },
-    { name: 'Pompes piquées (pike)', muscles: ['shoulders', 'triceps'], equip: 'bw', stab: 2, inc: 0, note: 'Hanches hautes, tête vers le sol entre les mains. Pieds surélevés pour progresser.' },
+    { name: 'Développé épaules machine', muscles: ['shoulders', 'triceps'], equip: 'gym', stab: 3, inc: 2.5, note: 'Siège réglé pour avoir les poignées à hauteur d\'oreilles. Dos contre le dossier, pousse vers le haut.' },
+    { name: 'Développé épaules haltères', muscles: ['shoulders', 'triceps'], equip: 'db', stab: 2, inc: 2, note: 'Assis, dossier presque vertical. Descends les haltères à hauteur d\'oreilles, puis pousse.' },
+    { name: 'Développé militaire', muscles: ['shoulders', 'triceps'], equip: 'gym', stab: 1, axial: true, main: true, inc: 2.5, note: 'Debout, fessiers et abdos serrés. Pousse la barre au-dessus de la tête, tête qui passe sous la barre.' },
+    { name: 'Pompes piquées (pike)', muscles: ['shoulders', 'triceps'], equip: 'bw', stab: 2, inc: 0, note: 'Hanches hautes, corps en V. Descends la tête vers le sol entre les mains, puis pousse. Surélève les pieds pour progresser.' },
   ],
   hpull: [
-    { name: 'Rowing machine appui poitrine', muscles: ['back', 'biceps'], equip: 'gym', stab: 3, inc: 5, note: 'Laisse les omoplates s\'écarter en avant (étirement), puis tire les coudes vers l\'arrière.' },
-    { name: 'Tirage horizontal poulie', muscles: ['back', 'biceps'], equip: 'gym', stab: 3, inc: 2.5, note: 'Laisse les omoplates s\'écarter en avant (étirement), puis serre.' },
-    { name: 'Rowing poitrine appuyée', muscles: ['back', 'biceps'], equip: 'db', stab: 2, inc: 2, note: 'Buste appuyé sur un banc incliné : pas d\'élan, le dos fait tout le travail.' },
-    { name: 'Rowing haltère unilatéral', muscles: ['back', 'biceps'], equip: 'db', stab: 2, inc: 2, note: 'Main et genou sur le banc. Étire bien le dos en bas, tire le coude vers la hanche.' },
-    { name: 'Rowing barre', muscles: ['back', 'biceps'], equip: 'gym', stab: 1, axial: true, main: true, inc: 2.5, note: 'Buste à ~45°, tire vers le nombril.' },
-    { name: 'Rowing inversé', muscles: ['back', 'biceps'], equip: 'bw', stab: 2, bw: 0.6, inc: 0, note: 'Corps gainé, poitrine vers la barre. Plus dur pieds surélevés.' },
-    { name: 'Rowing inversé prise large', muscles: ['back', 'shoulders'], equip: 'bw', stab: 2, bw: 0.6, inc: 0, note: 'Coudes ouverts à 90° : haut du dos et arrière d\'épaule.' },
+    { name: 'Rowing machine appui poitrine', muscles: ['back', 'biceps'], equip: 'gym', stab: 3, inc: 5, note: 'Poitrine contre l\'appui. Laisse les épaules partir vers l\'avant, puis tire les coudes vers l\'arrière.' },
+    { name: 'Tirage horizontal poulie', muscles: ['back', 'biceps'], equip: 'gym', stab: 3, inc: 2.5, note: 'Assis, dos droit. Laisse les épaules partir vers l\'avant, puis tire la poignée vers le ventre en serrant les omoplates.' },
+    { name: 'Rowing poitrine appuyée', muscles: ['back', 'biceps'], equip: 'db', stab: 2, inc: 2, note: 'Buste à plat ventre sur un banc incliné. Laisse les bras pendre, puis tire les coudes vers l\'arrière.' },
+    { name: 'Rowing haltère unilatéral', muscles: ['back', 'biceps'], equip: 'db', stab: 2, inc: 2, note: 'Main et genou sur le banc. Laisse le bras pendre, puis tire le coude vers la hanche.' },
+    { name: 'Rowing barre', muscles: ['back', 'biceps'], equip: 'gym', stab: 1, axial: true, main: true, inc: 2.5, note: 'Buste penché à ~45°, dos neutre. Tire la barre vers le nombril.' },
+    { name: 'Rowing inversé', muscles: ['back', 'biceps'], equip: 'bw', stab: 2, bw: 0.6, inc: 0, note: 'Sous une barre, corps gainé. Tire la poitrine vers la barre. Surélève les pieds pour progresser.' },
+    { name: 'Rowing inversé prise large', muscles: ['back', 'shoulders'], equip: 'bw', stab: 2, bw: 0.6, inc: 0, note: 'Sous une barre, mains écartées, coudes à 90°. Tire la poitrine vers la barre.' },
   ],
   vpull: [
-    { name: 'Tirage vertical', muscles: ['back', 'biceps'], equip: 'gym', stab: 3, inc: 2.5, note: 'Bras tendus en haut (étirement), tire les coudes vers les hanches.' },
-    { name: 'Tractions', muscles: ['back', 'biceps'], equip: 'bw', stab: 1, main: true, bw: 1, inc: 2.5, note: 'Bras tendus en bas (étirement), menton au-dessus de la barre. Moins de 5 ? Élastique ou descentes lentes. Lestables.' },
-    { name: 'Tirage vertical prise neutre', muscles: ['back', 'biceps'], equip: 'gym', stab: 3, inc: 2.5, note: 'Poignée en V ou prise neutre, buste légèrement incliné.' },
-    { name: 'Tractions supination', muscles: ['back', 'biceps'], equip: 'bw', stab: 1, bw: 1, inc: 2.5, note: 'Paumes vers soi : plus de biceps.' },
+    { name: 'Tirage vertical', muscles: ['back', 'biceps'], equip: 'gym', stab: 3, inc: 2.5, note: 'Cuisses bloquées. Laisse les bras se tendre en haut, puis tire les coudes vers les hanches.' },
+    { name: 'Tractions', muscles: ['back', 'biceps'], equip: 'bw', stab: 1, main: true, bw: 1, inc: 2.5, note: 'Pars bras tendus, monte le menton au-dessus de la barre. Moins de 5 répétitions ? Utilise un élastique ou fais des descentes lentes. Ajoute du lest pour progresser.' },
+    { name: 'Tirage vertical prise neutre', muscles: ['back', 'biceps'], equip: 'gym', stab: 3, inc: 2.5, note: 'Poignée en V, buste légèrement incliné. Laisse les bras se tendre en haut, puis tire vers le haut de la poitrine.' },
+    { name: 'Tractions supination', muscles: ['back', 'biceps'], equip: 'bw', stab: 1, bw: 1, inc: 2.5, note: 'Paumes vers toi. Pars bras tendus, monte le menton au-dessus de la barre.' },
   ],
   chest_iso: [
-    { name: 'Écarté à la poulie', muscles: ['chest'], equip: 'gym', trend: true, inc: 2.5, note: 'Contrôle la phase d\'étirement, bras légèrement fléchis.', refs: ['wolf2023'] },
-    { name: 'Pec deck', muscles: ['chest'], equip: 'gym', inc: 2.5, note: 'Amplitude complète, étirement contrôlé.' },
-    { name: 'Écarté haltères', muscles: ['chest'], equip: 'db', inc: 2, note: 'Descends jusqu\'à un étirement marqué des pectoraux.' },
+    { name: 'Écarté à la poulie', muscles: ['chest'], equip: 'gym', trend: true, inc: 2.5, note: 'Bras légèrement fléchis, figés. Ouvre jusqu\'à l\'étirement des pectoraux, puis ramène les mains devant toi.', refs: ['wolf2023'] },
+    { name: 'Pec deck', muscles: ['chest'], equip: 'gym', inc: 2.5, note: 'Siège réglé pour avoir les poignées à hauteur de poitrine. Ouvre jusqu\'à l\'étirement, puis ramène.' },
+    { name: 'Écarté haltères', muscles: ['chest'], equip: 'db', inc: 2, note: 'Allongé sur un banc, bras légèrement fléchis. Ouvre jusqu\'à l\'étirement des pectoraux, puis ramène.' },
   ],
   side_delt: [
-    { name: 'Élévations latérales poulie', muscles: ['shoulders'], equip: 'gym', trend: true, inc: 1, hiRep: true, note: 'Poulie basse, câble derrière le corps : tension maintenue même bras le long du corps.', refs: ['wolf2023'] },
-    { name: 'Élévations latérales machine', muscles: ['shoulders'], equip: 'gym', inc: 2.5, hiRep: true, note: 'Coudes contre les coussins, monte jusqu\'à l\'horizontale.' },
-    { name: 'Élévations latérales haltères', muscles: ['shoulders'], equip: 'db', inc: 1, hiRep: true, note: 'Coudes légèrement fléchis, monte jusqu\'à l\'horizontale.' },
-    { name: 'Élévations en Y (Y-raise)', muscles: ['shoulders'], equip: 'db', inc: 1, hiRep: true, note: 'Buste appuyé sur un banc incliné, bras en Y : deltoïde latéral et trapèze bas.' },
+    { name: 'Élévations latérales poulie', muscles: ['shoulders'], equip: 'gym', trend: true, inc: 1, hiRep: true, note: 'Poulie basse, câble qui passe derrière toi. Monte le bras sur le côté jusqu\'à l\'horizontale.', refs: ['wolf2023'] },
+    { name: 'Élévations latérales machine', muscles: ['shoulders'], equip: 'gym', inc: 2.5, hiRep: true, note: 'Coudes contre les coussins. Monte jusqu\'à l\'horizontale, retour contrôlé.' },
+    { name: 'Élévations latérales haltères', muscles: ['shoulders'], equip: 'db', inc: 1, hiRep: true, note: 'Coudes légèrement fléchis. Monte les bras sur les côtés jusqu\'à l\'horizontale, sans élan.' },
+    { name: 'Élévations en Y (Y-raise)', muscles: ['shoulders'], equip: 'db', inc: 1, hiRep: true, note: 'À plat ventre sur un banc incliné. Monte les bras en Y, pouces vers le haut.' },
   ],
   rear_delt: [
-    { name: 'Oiseau à la machine', muscles: ['shoulders', 'back'], equip: 'gym', inc: 2.5, hiRep: true, note: 'Pec deck inversé, bras presque tendus, écarte vers l\'arrière.' },
-    { name: 'Oiseau à la poulie', muscles: ['shoulders', 'back'], equip: 'gym', inc: 1, hiRep: true, note: 'Câbles croisés devant, écarte vers l\'arrière.' },
-    { name: 'Face pull', muscles: ['shoulders', 'back'], equip: 'gym', inc: 2.5, hiRep: true, note: 'Tire la corde vers le front, coudes hauts.' },
-    { name: 'Oiseau haltères', muscles: ['shoulders', 'back'], equip: 'db', inc: 1, hiRep: true, note: 'Buste appuyé sur un banc incliné, écarte les bras.' },
+    { name: 'Oiseau à la machine', muscles: ['shoulders', 'back'], equip: 'gym', inc: 2.5, hiRep: true, note: 'Face à la machine (pec deck réglé en arrière), bras presque tendus. Écarte vers l\'arrière.' },
+    { name: 'Oiseau à la poulie', muscles: ['shoulders', 'back'], equip: 'gym', inc: 1, hiRep: true, note: 'Câbles croisés devant toi, bras presque tendus. Écarte vers l\'arrière.' },
+    { name: 'Face pull', muscles: ['shoulders', 'back'], equip: 'gym', inc: 2.5, hiRep: true, note: 'Corde à hauteur de visage. Tire vers le front en écartant les mains, coudes hauts.' },
+    { name: 'Oiseau haltères', muscles: ['shoulders', 'back'], equip: 'db', inc: 1, hiRep: true, note: 'À plat ventre sur un banc incliné, bras presque tendus. Écarte vers l\'arrière.' },
   ],
   biceps: [
-    { name: 'Curl Bayesian à la poulie', muscles: ['biceps'], equip: 'gym', trend: true, inc: 1, note: 'Dos à la poulie, bras tiré vers l\'arrière : tension maximale en position étirée.', refs: ['wolf2023'] },
-    { name: 'Curl incliné haltères', muscles: ['biceps'], equip: 'db', trend: true, inc: 1, note: 'Banc incliné, bras derrière le corps : biceps étiré en bas du mouvement.', refs: ['wolf2023'] },
-    { name: 'Curl pupitre', muscles: ['biceps'], equip: 'gym', inc: 2.5, note: 'Machine ou barre EZ, descends jusqu\'au bras tendu en contrôlant.' },
-    { name: 'Curl barre EZ', muscles: ['biceps'], equip: 'gym', inc: 2.5, note: 'Coudes fixes, descente contrôlée.' },
-    { name: 'Curl marteau', muscles: ['biceps'], equip: 'db', inc: 1, note: 'Prise neutre : biceps + brachial.' },
-    { name: 'Tractions supination prise serrée', muscles: ['biceps', 'back'], equip: 'bw', type: 'compound', stab: 1, bw: 1, inc: 2.5, note: 'Paumes vers soi, mains à largeur d\'épaules : accent sur les biceps.' },
-    { name: 'Rowing inversé supination', muscles: ['biceps', 'back'], equip: 'bw', type: 'compound', stab: 2, bw: 0.6, inc: 0, note: 'Paumes vers soi, coudes serrés : accent sur les biceps.' },
+    { name: 'Curl Bayesian à la poulie', muscles: ['biceps'], equip: 'gym', trend: true, inc: 1, note: 'Dos à la poulie, un pas en avant, bras qui part derrière le corps. Plie le coude sans le bouger.', refs: ['wolf2023'] },
+    { name: 'Curl incliné haltères', muscles: ['biceps'], equip: 'db', trend: true, inc: 1, note: 'Assis sur un banc incliné à ~45°, bras pendants derrière le corps. Plie les coudes sans les avancer.', refs: ['wolf2023'] },
+    { name: 'Curl pupitre', muscles: ['biceps'], equip: 'gym', inc: 2.5, note: 'Bras posés sur le pupitre. Descends jusqu\'au bras presque tendu, en contrôlant.' },
+    { name: 'Curl barre EZ', muscles: ['biceps'], equip: 'gym', inc: 2.5, note: 'Coudes fixes le long du corps. Monte sans élan, descente contrôlée.' },
+    { name: 'Curl marteau', muscles: ['biceps'], equip: 'db', inc: 1, note: 'Paumes face à face, coudes fixes. Monte sans élan.' },
+    { name: 'Tractions supination prise serrée', muscles: ['biceps', 'back'], equip: 'bw', type: 'compound', stab: 1, bw: 1, inc: 2.5, note: 'Paumes vers toi, mains à largeur d\'épaules. Pars bras tendus, monte le menton au-dessus de la barre.' },
+    { name: 'Rowing inversé supination', muscles: ['biceps', 'back'], equip: 'bw', type: 'compound', stab: 2, bw: 0.6, inc: 0, note: 'Sous une barre, paumes vers toi, coudes serrés. Tire la poitrine vers la barre.' },
   ],
   triceps: [
-    { name: 'Extension triceps poulie au-dessus de la tête', muscles: ['triceps'], equip: 'gym', trend: true, inc: 2.5, note: 'Dos à la poulie, bras au-dessus de la tête : le chef long est étiré, nettement plus d\'hypertrophie que le pushdown dans l\'étude.', refs: ['maeo2023'] },
-    { name: 'Extension triceps au-dessus de la tête', muscles: ['triceps'], equip: 'db', trend: true, inc: 1, note: 'Haltère tenu à deux mains au-dessus de la tête : le chef long est étiré.', refs: ['maeo2023'] },
-    { name: 'Extension triceps à la corde', muscles: ['triceps'], equip: 'gym', inc: 2.5, note: 'Coudes collés au corps, écarte la corde en bas.' },
-    { name: 'Barre au front', muscles: ['triceps'], equip: 'gym', inc: 2.5, note: 'Descends la barre derrière la tête pour étirer le triceps.' },
-    { name: 'Pompes diamant', muscles: ['triceps', 'chest'], equip: 'bw', bw: 0.65, inc: 0, note: 'Mains rapprochées, coudes le long du corps.' },
+    { name: 'Extension triceps poulie au-dessus de la tête', muscles: ['triceps'], equip: 'gym', trend: true, inc: 2.5, note: 'Dos à la poulie, corde derrière la tête, coudes vers l\'avant. Tends les bras au-dessus de la tête.', refs: ['maeo2023'] },
+    { name: 'Extension triceps au-dessus de la tête', muscles: ['triceps'], equip: 'db', trend: true, inc: 1, note: 'Assis, un haltère tenu à deux mains derrière la tête. Tends les bras vers le haut, coudes serrés.', refs: ['maeo2023'] },
+    { name: 'Extension triceps à la corde', muscles: ['triceps'], equip: 'gym', inc: 2.5, note: 'Coudes collés au corps. Pousse la corde vers le bas en écartant les mains.' },
+    { name: 'Barre au front', muscles: ['triceps'], equip: 'gym', inc: 2.5, note: 'Allongé sur un banc. Descends la barre derrière le front, coudes fixes, puis tends les bras.' },
+    { name: 'Pompes diamant', muscles: ['triceps', 'chest'], equip: 'bw', bw: 0.65, inc: 0, note: 'Mains rapprochées sous la poitrine, coudes le long du corps. Descends la poitrine vers les mains.' },
   ],
 };
 
@@ -314,6 +315,12 @@ export function scheme(goal: Goal | string, isMain: boolean, type: ExType, hiRep
  * @returns { program, notes[] }
  */
 export const findDef = (name: string): ExDef | undefined => Object.values(EXDB).flat().find((e) => e.name === name);
+
+/** Description à jour d'un exercice : une ancienne description du générateur est remplacée, une note personnelle est gardée. */
+export function currentNote(name: string, note: string): string {
+  if (!note || !LEGACY_NOTES.has(note)) return note;
+  return findDef(name)?.note ?? note;
+}
 
 /** Note listant les exercices "position étirée" présents dans le programme. */
 export function trendNote(program: Pick<Program, 'days'>): Note | null {
