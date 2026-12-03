@@ -119,6 +119,12 @@ export const REFS: Record<string, string> = {
   moesgaard2022: 'Moesgaard et al. (2022). Périodisation à volume égal : léger plus pour la force (surtout l\'ondulatoire chez les entraînés), pas de différence nette sur l\'hypertrophie. Sports Med.',
   helms2018: 'Helms et al. (2018). Charges guidées par le RPE/RIR vs pourcentages du 1RM dans un programme périodisé : gains au moins équivalents avec le RIR. Front Physiol.',
   epley1985: 'Epley (1985). Formule d\'estimation du 1RM : charge × (1 + reps / 30) ; constante ajustée ici sur Nuzzo 2024.',
+  haugen2023: 'Haugen et al. (2023). Poids libres vs machines : méta-analyse de 13 études (1 016 personnes). Hypertrophie et force similaires ; la force progresse surtout sur l\'outil utilisé. BMC Sports Sci Med Rehabil 15:103.',
+  zabaleta2021: 'Zabaleta-Korta et al. (2021). Essai randomisé : le leg extension fait grossir le droit fémoral dans ses trois régions, le squat (Smith) surtout le vaste latéral. J Sports Sci 39(20):2298–2304.',
+  kubo2019: 'Kubo et al. (2019). Squat complet vs demi-squat (IRM) : quadriceps similaires, plus de fessiers et d\'adducteurs en descendant bas, aucune croissance des ischios. Eur J Appl Physiol 119:1933–1942.',
+  kinoshita2023: 'Kinoshita et al. (2023). Mollets debout vs assis (12 semaines, IRM) : jumeaux +9 à +12 % debout contre +1 à +2 % assis ; soléaire similaire. Front Physiol 14:1272106.',
+  kassiano2025: 'Kassiano et al. (2025). Unilatéral vs bilatéral : méta-analyse. Hypertrophie similaire ; la force progresse surtout dans la forme entraînée. Sports Med 55(4):923–936.',
+  remmert2025: 'Remmert et al. (2025, prépublication). Méta-régression du volume par séance : rendements décroissants au-delà de ~11 séries (fractionnelles) par muscle et par séance pour l\'hypertrophie, ~2 séries directes pour la force. SportRxiv.',
   nuzzo2024: 'Nuzzo et al. (2024). Reps possibles selon le % du 1RM : méta-régression de 269 études (7 289 personnes). ~5 reps à 90 %, ~15 à 70 % ; nettement plus à la presse à cuisses. Sports Med 54:303–321.',
 };
 
@@ -516,7 +522,9 @@ export function analyzeProgram(program: Pick<Program, 'days'>, settings: { daysP
         strengthFreqDone.add(ex.name);
         const times = program.days.filter((dd) => dd.exercises.some((x) => x.name === ex.name)).length;
         const perWeek = program.days.length ? times * (settings.daysPerWeek || 3) / program.days.length : 0;
-        if (perWeek < 1.5) tips.push({ level: 'info', text: `${ex.name} : ~${r1(perWeek)}×/semaine. En objectif force, refaire ce mouvement au moins 2 fois par semaine fait davantage progresser dessus (la fréquence compte surtout pour la force).`, refs: ['pelland2024', 'grgic2018'] });
+        // Soulevé de terre classique : 1×/semaine suffit (le plus fatigant, et le squat et le roumain le travaillent aussi)
+        const minFreq = /^soulevé de terre$/i.test(ex.name.trim()) ? 1 : 1.5;
+        if (perWeek < minFreq) tips.push({ level: 'info', text: `${ex.name} : ~${r1(perWeek)}×/semaine. En objectif force, refaire ce mouvement au moins ${minFreq < 1.5 ? '1 fois' : '2 fois'} par semaine fait davantage progresser dessus (la fréquence compte surtout pour la force).`, refs: ['pelland2024', 'grgic2018'] });
       }
       if (settings.goal === 'strength' && exerciseType(ex) === 'compound' && ex.repMax > 8) {
         tips.push({ level: 'info', text: `${ex.name} : objectif force, mais fourchette ${ex.repMin}–${ex.repMax}. Les charges lourdes (≤ 6–8 reps) développent davantage la force maximale.`, refs: ['schoenfeld2017load', 'lopez2021', 'currier2023'] });

@@ -124,7 +124,20 @@ const SECTIONS: [string, string, string[]][] = [
     ]
   ],
   [
-    "13. Fréquence par muscle et par mouvement",
+    "13. Choix des exercices",
+    "Pour le muscle, machines et poids libres font jeu égal (méta-analyse de 13 études). En hypertrophie, le générateur prend donc d'abord des exercices stables : machines, poulies, appuis (hack squat, chest press, tirage vertical, rowing appui poitrine). Ils demandent moins d'équilibre et de technique, fatiguent moins le dos et permettent d'aller près de l'échec en sécurité. En force, la progression est spécifique à l'outil : squat, développé couché et soulevé de terre restent à la barre. Le soulevé de terre revient une fois par semaine, jamais après un squat lourd. Le générateur complète ce que les polyarticulaires laissent de côté. Le leg extension développe le droit fémoral, que le squat fait peu grossir. Le leg curl (assis de préférence) et une charnière de hanche couvrent les ischios, que le squat ne développe pas. Les mollets se travaillent debout, nettement mieux qu'assis pour les jumeaux. Au-delà d'environ 11 séries par muscle dans une même séance, les gains plafonnent : le générateur répartit le volume au-delà. Unilatéral ou bilatéral, l'hypertrophie est la même.",
+    [
+      "haugen2023",
+      "zabaleta2021",
+      "kubo2019",
+      "maeo2021",
+      "kinoshita2023",
+      "remmert2025",
+      "kassiano2025"
+    ]
+  ],
+  [
+    "14. Fréquence par muscle et par mouvement",
     "Deux fréquences comptent. Par muscle, au moins 2 fois par semaine permet de répartir le volume. Par mouvement, la force est spécifique au geste : refaire le même squat ou le même développé couché plusieurs fois par semaine fait davantage progresser dessus, et donne à l'app plus de données pour ajuster tes charges. Le générateur garde donc par défaut un socle de mouvements identiques, placés en début de séance (là où la force progresse le plus), et ne fait varier que les accessoires : une variation réfléchie aide, une variation aléatoire nuit.",
     [
       "grgic2018",
@@ -134,7 +147,7 @@ const SECTIONS: [string, string, string[]][] = [
     ]
   ],
   [
-    "14. Échec et calibration du RIR",
+    "15. Échec et calibration du RIR",
     "Aller à l'échec sur la dernière série est compatible avec l'app : cette série est comptée comme volontaire et ne fait pas baisser tes charges. Elle sert même à mesurer ton 1RM plus précisément. On se trompe tous un peu sur son RIR, surtout loin de l'échec. En estimant ton RIR puis en continuant jusqu'à l'échec, l'app mesure ton écart personnel et corrige tous ses calculs.",
     [
       "halperin2022",
@@ -143,7 +156,7 @@ const SECTIONS: [string, string, string[]][] = [
     ]
   ],
   [
-    "15. Cycles d'entraînement (optionnel)",
+    "16. Cycles d'entraînement (optionnel)",
     "Périodiser, c'est faire varier les fourchettes de reps et l'effort au fil des semaines. À volume égal, cela donne un léger avantage pour la force, surtout en ondulatoire chez les pratiquants entraînés, mais pas de différence nette pour la masse musculaire : c'est donc un choix, pas une obligation. Par blocs, l'app enchaîne volume (8–12 reps), force (4–6), pic (2–4, en objectif force) et décharge, avec un RIR qui baisse chaque semaine. En ondulatoire, chaque exercice alterne lourd, moyen et léger. À chaque changement de phase, la charge est recalculée depuis ton 1RM estimé ; ensuite, le RIR noté ajuste les charges, plutôt qu'un pourcentage figé.",
     [
       "williams2017",
@@ -153,7 +166,7 @@ const SECTIONS: [string, string, string[]][] = [
     ]
   ],
   [
-    "16. Exécution : amplitude, tempo, position étirée",
+    "17. Exécution : amplitude, tempo, position étirée",
     "Pas besoin de tempo lent : de 0,5 à 8 s par répétition, le gain musculaire est similaire (au-delà de 10 s, c'est moins bon). Descends en contrôle et utilise toute l'amplitude utile. Les exercices qui chargent le muscle en position étirée (leg curl assis, extension triceps au-dessus de la tête, mollets avec pause en bas) donnent un léger avantage ; les partielles en position étirée sont au moins aussi efficaces que l'amplitude complète.",
     [
       "schoenfeld2015tempo",
@@ -165,7 +178,7 @@ const SECTIONS: [string, string, string[]][] = [
     ]
   ],
   [
-    "17. Pour qui ?",
+    "18. Pour qui ?",
     "Les mêmes règles valent pour les femmes et les hommes : gains relatifs de muscle similaires, et souvent plus de force relative gagnée sur le haut du corps chez les femmes. Faire du cardio à côté ne freine ni la masse musculaire ni la force maximale. Chez les seniors, les meilleurs gains de force se font vers 7–9 reps à 70–79 % du 1RM, 2–3 séries : proche des réglages par défaut de l'app.",
     [
       "roberts2020",

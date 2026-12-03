@@ -2,18 +2,32 @@ import { MUSCLES, MAJOR_MUSCLES, VOLUME_TARGETS, estimateMinutes, fitToTime, pla
 import { uid, isNum } from './util';
 import type { Exercise, Program, GenParams, Note, MuscleId, Goal, Equipment, ExType, Variation, Level, Day } from './types';
 
+/**
+ * Stabilité d'un exercice :
+ * 1 = libre (équilibre et gainage limitent la charge : squat barre, développé debout, tractions…)
+ * 2 = appuyé (banc, appui poitrine, haltères assis)
+ * 3 = guidé (machine, poulie, Smith)
+ */
+export type Stability = 1 | 2 | 3;
+
 /** Exercice de la base du générateur. */
 export interface ExDef {
   name: string;
   muscles: MuscleId[];
   equip: Equipment;
   type?: ExType;
+  /** Mouvement de force de référence (barre), mis en avant en objectif force. */
   main?: boolean;
+  /** Charge le muscle en position étirée. */
   trend?: boolean;
   lvl?: number;
   inc: number;
   bw?: number;
   hiRep?: boolean;
+  /** Stabilité (3 par défaut pour l'isolation). */
+  stab?: Stability;
+  /** Forte charge sur la colonne et fatigue générale élevée. */
+  axial?: boolean;
   note?: string;
   refs?: string[];
 }
@@ -21,121 +35,144 @@ type Slot = string;
 type GenExercise = Exercise & { trend?: boolean; refs?: string[] };
 
 /* ============================================================
-   Générateur de programmes "science-based".
-   Dépend de science.js (MUSCLES, estimateMinutes, fitToTime, plannedVolume,
-   VOLUME_TARGETS, MAJOR_MUSCLES). Fonctions pures : renvoie un programme.
+   Générateur de programmes "science-based". Fonctions pures.
 
    Principes :
-   - chaque muscle travaillé ≥ 2×/semaine (Schoenfeld 2016) → full body, haut/bas, PPL ;
-   - fourchettes de reps selon l'objectif (Schoenfeld 2017 charges lourdes/légères) ;
-   - volume ajusté à la cible choisie (efficace / optimale / élevée) ;
-   - exercices qui chargent le muscle en position étirée quand c'est pertinent
-     (Maeo 2021, Maeo 2023, Pedrosa 2022, Kassiano 2023, Wolf 2023) ;
-   - variantes différentes d'une séance à l'autre (Kassiano 2022) ;
-   - supersets alternés sur les bras pour gagner du temps (Weakley 2017).
+   - chaque muscle travaillé ≥ 2×/semaine (Schoenfeld 2016/2019, Pelland 2024) ;
+   - choix des polyarticulaires selon l'objectif. Hypertrophie : machines, poulies et
+     exercices appuyés d'abord. Ils font jeu égal avec les poids libres pour le muscle
+     (Haugen 2023), avec moins de fatigue et de technique. Force : les mouvements à la
+     barre, car la force est spécifique à l'outil (Haugen 2023) ;
+   - couverture régionale : leg extension pour le droit fémoral, que le squat développe peu
+     (Zabaleta-Korta 2021). Flexion de genou et charnière de hanche pour les ischios, que le
+     squat ne développe pas (Kubo 2019, Maeo 2021). Mollets debout (Kinoshita 2023) ;
+   - fourchettes de reps selon l'objectif (Schoenfeld 2017, Currier 2023) ;
+   - volume ajusté à la cible, plafonné à ~11 séries par muscle et par séance (Remmert 2025) ;
+   - variantes différentes d'une séance à l'autre pour les accessoires (Kassiano 2022) ;
+   - supersets sur l'isolation pour gagner du temps (Weakley 2017).
    ============================================================ */
 
 // equip : 'gym' = salle complète, 'db' = haltères + banc (+ barre de traction), 'bw' = poids du corps (+ barre de traction)
 // lvl : 0 = accessible débutant, 1 = plutôt intermédiaire/avancé
-// main : mouvement de force de référence (barre)
-// trend : exercice "science-based" récent (position étirée, etc.)
+// Ordre dans chaque liste = ordre de préférence en hypertrophie, à pénalités égales.
 export const EXDB: Record<Slot, ExDef[]> = {
   squat: [
-    { name: 'Squat barre', muscles: ['quads', 'glutes'], equip: 'gym', main: true, inc: 2.5, note: 'Descends au moins à la parallèle, buste gainé.' },
-    { name: 'Squat bulgare', muscles: ['quads', 'glutes'], equip: 'db', trend: true, inc: 2, note: 'Pied arrière surélevé, descente profonde : quadriceps et fessier très étirés.', refs: ['wolf2023'] },
-    { name: 'Hack squat', muscles: ['quads', 'glutes'], equip: 'gym', inc: 5, note: 'Amplitude maximale, genoux vers l\'avant.' },
-    { name: 'Presse à cuisses', muscles: ['quads', 'glutes'], equip: 'gym', inc: 5, note: 'Descends le plus bas possible sans décoller le bassin.' },
-    { name: 'Goblet squat', muscles: ['quads', 'glutes'], equip: 'db', inc: 2, note: 'Haltère contre la poitrine, descente profonde.' },
-    { name: 'Squat bulgare (poids du corps)', muscles: ['quads', 'glutes'], equip: 'bw', inc: 0, note: 'Pied arrière surélevé, tempo lent (3 s en descente).' },
+    { name: 'Hack squat', muscles: ['quads', 'glutes'], equip: 'gym', stab: 3, inc: 5, note: 'Descends le plus bas possible, genoux vers l\'avant : quadriceps et fessiers étirés en bas.' },
+    { name: 'Presse à cuisses', muscles: ['quads', 'glutes'], equip: 'gym', stab: 3, inc: 5, note: 'Pieds au milieu du plateau, descends le plus bas possible sans décoller le bassin.' },
+    { name: 'Squat à la Smith', muscles: ['quads', 'glutes'], equip: 'gym', stab: 3, inc: 2.5, note: 'Pieds légèrement devant la barre, descente profonde.' },
+    { name: 'Squat bulgare', muscles: ['quads', 'glutes'], equip: 'db', stab: 1, trend: true, inc: 2, note: 'Pied arrière surélevé, descente profonde : quadriceps et fessier très étirés.', refs: ['wolf2023'] },
+    { name: 'Goblet squat', muscles: ['quads', 'glutes'], equip: 'db', stab: 2, inc: 2, note: 'Haltère contre la poitrine, descente profonde.' },
+    { name: 'Squat barre', muscles: ['quads', 'glutes'], equip: 'gym', stab: 1, axial: true, main: true, inc: 2.5, note: 'Descends au moins à la parallèle, buste gainé. Plus profond = plus de fessiers et d\'adducteurs.', refs: ['kubo2019'] },
+    { name: 'Squat bulgare (poids du corps)', muscles: ['quads', 'glutes'], equip: 'bw', stab: 1, inc: 0, note: 'Pied arrière surélevé, tempo lent (3 s en descente). Tiens des sacs lestés pour progresser.' },
   ],
   hinge: [
-    { name: 'Soulevé de terre roumain', muscles: ['hams', 'glutes', 'back'], equip: 'gym', inc: 2.5, note: 'Hanches en arrière jusqu\'à l\'étirement des ischios, dos neutre.' },
-    { name: 'Soulevé de terre', muscles: ['glutes', 'hams', 'back'], equip: 'gym', main: true, inc: 2.5, note: 'Barre collée aux jambes, dos neutre.' },
-    { name: 'Hip thrust', muscles: ['glutes', 'hams'], equip: 'gym', inc: 2.5, note: 'Pause 1 s en haut, menton rentré.', refs: ['plotkin2023'] },
-    { name: 'Soulevé de terre roumain haltères', muscles: ['hams', 'glutes', 'back'], equip: 'db', inc: 2, note: 'Hanches en arrière jusqu\'à l\'étirement des ischios.' },
-    { name: 'Hip thrust haltère', muscles: ['glutes', 'hams'], equip: 'db', inc: 2, note: 'Dos sur le banc, pause en haut.' },
-    { name: 'Soulevé de terre roumain unijambe', muscles: ['hams', 'glutes'], equip: 'bw', inc: 0, note: 'Contrôle l\'équilibre, étirement des ischios en bas.' },
+    { name: 'Soulevé de terre roumain', muscles: ['hams', 'glutes', 'back'], equip: 'gym', stab: 2, inc: 2.5, note: 'Hanches en arrière jusqu\'à l\'étirement des ischios, dos neutre, genoux à peine fléchis.' },
+    { name: 'Soulevé de terre roumain haltères', muscles: ['hams', 'glutes', 'back'], equip: 'db', stab: 2, inc: 2, note: 'Hanches en arrière jusqu\'à l\'étirement des ischios, dos neutre.' },
+    { name: 'Extension de hanche à 45°', muscles: ['hams', 'glutes'], equip: 'gym', stab: 3, inc: 2.5, note: 'Banc à lombaires, bassin au bord du coussin : le mouvement vient des hanches. Leste avec un disque ou un haltère.' },
+    { name: 'Hip thrust', muscles: ['glutes', 'hams'], equip: 'gym', stab: 2, inc: 2.5, note: 'Pause 1 s en haut, menton rentré.', refs: ['plotkin2023'] },
+    { name: 'Hip thrust haltère', muscles: ['glutes', 'hams'], equip: 'db', stab: 2, inc: 2, note: 'Dos sur le banc, pause en haut.' },
+    { name: 'Soulevé de terre', muscles: ['glutes', 'hams', 'back'], equip: 'gym', stab: 1, axial: true, main: true, inc: 2.5, note: 'Barre collée aux jambes, dos neutre.' },
+    { name: 'Soulevé de terre roumain unijambe', muscles: ['hams', 'glutes'], equip: 'bw', stab: 1, inc: 0, note: 'Contrôle l\'équilibre, étirement des ischios en bas. Tiens une charge pour progresser.' },
   ],
   // Emplacement dédié aux fessiers (utilisé quand ils sont prioritaires)
   glute_iso: [
-    { name: 'Hip thrust', muscles: ['glutes', 'hams'], equip: 'gym', type: 'compound', inc: 2.5, note: 'Pause 1 s en haut, menton rentré.', refs: ['plotkin2023'] },
+    { name: 'Hip thrust', muscles: ['glutes', 'hams'], equip: 'gym', type: 'compound', stab: 2, inc: 2.5, note: 'Pause 1 s en haut, menton rentré.', refs: ['plotkin2023'] },
     { name: 'Abduction de hanche à la machine', muscles: ['glutes'], equip: 'gym', inc: 2.5, hiRep: true, note: 'Buste penché vers l\'avant : plus de fessier (moyen et grand).' },
-    { name: 'Hip thrust haltère', muscles: ['glutes', 'hams'], equip: 'db', type: 'compound', inc: 2, note: 'Dos sur le banc, pause en haut.' },
+    { name: 'Hip thrust haltère', muscles: ['glutes', 'hams'], equip: 'db', type: 'compound', stab: 2, inc: 2, note: 'Dos sur le banc, pause en haut.' },
     { name: 'Pont fessier unijambe', muscles: ['glutes', 'hams'], equip: 'bw', inc: 0, note: 'Pousse dans le talon, pause 2 s en haut.' },
   ],
   hams_iso: [
-    { name: 'Leg curl assis', muscles: ['hams'], equip: 'gym', trend: true, inc: 2.5, note: 'Assis plutôt qu\'allongé : hanche fléchie, ischios plus étirés, plus d\'hypertrophie.', refs: ['maeo2021'] },
+    { name: 'Leg curl assis', muscles: ['hams'], equip: 'gym', trend: true, inc: 2.5, note: 'Assis plutôt qu\'allongé : hanche fléchie, ischios plus étirés, nettement plus d\'hypertrophie dans l\'étude.', refs: ['maeo2021'] },
     { name: 'Leg curl allongé', muscles: ['hams'], equip: 'gym', inc: 2.5, note: 'Bassin plaqué au banc.' },
+    { name: 'Leg curl glissé', muscles: ['hams'], equip: 'bw', inc: 0, note: 'Allongé sur le dos, talons sur une serviette ou des patins, bassin levé : ramène les talons vers les fesses.' },
     { name: 'Nordic curl (ischios)', muscles: ['hams'], equip: 'bw', lvl: 1, inc: 0, note: 'Descente excentrique la plus lente possible.' },
   ],
   quads_iso: [
-    { name: 'Leg extension', muscles: ['quads'], equip: 'gym', trend: true, inc: 2.5, note: 'Dossier incliné vers l\'arrière. En fin de série, ajoute des partielles dans la moitié basse (genou très fléchi).', refs: ['pedrosa2022', 'wolf2023', 'partials2025'] },
-    { name: 'Fentes arrière haltères', muscles: ['quads', 'glutes'], equip: 'db', type: 'compound', inc: 2, note: 'Grand pas, genou arrière proche du sol.' },
-    { name: 'Sissy squat', muscles: ['quads'], equip: 'bw', lvl: 1, inc: 0, note: 'Genoux vers l\'avant, quadriceps étirés.' },
+    { name: 'Leg extension', muscles: ['quads'], equip: 'gym', trend: true, inc: 2.5, note: 'Le seul exercice courant qui développe bien le droit fémoral. Dossier incliné vers l\'arrière ; en fin de série, partielles dans la moitié basse.', refs: ['zabaleta2021', 'pedrosa2022', 'partials2025'] },
+    { name: 'Fentes arrière haltères', muscles: ['quads', 'glutes'], equip: 'db', type: 'compound', stab: 1, inc: 2, note: 'Grand pas, genou arrière proche du sol.' },
+    { name: 'Sissy squat', muscles: ['quads'], equip: 'bw', lvl: 1, inc: 0, note: 'Genoux vers l\'avant, buste en arrière : quadriceps (dont le droit fémoral) étirés.' },
+    { name: 'Fentes arrière', muscles: ['quads', 'glutes'], equip: 'bw', type: 'compound', stab: 1, inc: 0, note: 'Grand pas, genou arrière proche du sol, tempo lent.' },
   ],
   calves: [
-    { name: 'Mollets debout', muscles: ['calves'], equip: 'bw', trend: true, inc: 2.5, hiRep: true, note: 'Pause 2 s en bas en étirement complet ; en fin de série, partielles dans la moitié basse.', refs: ['kassiano2023'] },
+    { name: 'Mollets debout à la machine', muscles: ['calves'], equip: 'gym', trend: true, inc: 5, hiRep: true, note: 'Debout, genoux tendus : les jumeaux grossissent bien plus qu\'assis. Pause 2 s en bas, en étirement complet.', refs: ['kinoshita2023', 'kassiano2023'] },
+    { name: 'Mollets à la presse', muscles: ['calves'], equip: 'gym', trend: true, inc: 5, hiRep: true, note: 'Genoux tendus, avant des pieds au bord du plateau, étirement complet en bas.', refs: ['kinoshita2023', 'kassiano2023'] },
+    { name: 'Mollets debout', muscles: ['calves'], equip: 'bw', trend: true, inc: 2.5, hiRep: true, note: 'Sur une marche, une jambe à la fois (haltère en main pour progresser). Pause 2 s en bas, en étirement complet.', refs: ['kinoshita2023', 'kassiano2023'] },
   ],
   abs: [
-    { name: 'Relevé de jambes suspendu', muscles: ['abs'], equip: 'bw', inc: 0, hiRep: true, note: 'Enroule le bassin, sans balancer.' },
     { name: 'Crunch à la poulie', muscles: ['abs'], equip: 'gym', inc: 2.5, hiRep: true, note: 'Enroule la colonne, hanches fixes.' },
+    { name: 'Relevé de jambes suspendu', muscles: ['abs'], equip: 'bw', inc: 0, hiRep: true, note: 'Enroule le bassin, sans balancer.' },
     { name: 'Roulette abdominale', muscles: ['abs'], equip: 'bw', lvl: 1, inc: 0, note: 'Gainage strict, ne creuse pas le dos.' },
   ],
   hpush: [
-    { name: 'Développé couché', muscles: ['chest', 'triceps', 'shoulders'], equip: 'gym', main: true, inc: 2.5, note: 'Omoplates serrées, barre touche la poitrine.' },
-    { name: 'Développé incliné haltères', muscles: ['chest', 'shoulders', 'triceps'], equip: 'db', inc: 2, note: 'Banc à ~30°, descends jusqu\'à l\'étirement des pectoraux.' },
-    { name: 'Dips', muscles: ['chest', 'triceps', 'shoulders'], equip: 'bw', lvl: 1, bw: 1, inc: 2.5, note: 'Buste penché vers l\'avant, descente profonde. Lestable.' },
-    { name: 'Pompes déficit', muscles: ['chest', 'triceps', 'shoulders'], equip: 'bw', trend: true, bw: 0.65, inc: 0, note: 'Mains sur des poignées ou des haltères pour descendre plus bas que les mains : pectoraux plus étirés.', refs: ['wolf2023', 'ebben2011'] },
-    { name: 'Chest press machine', muscles: ['chest', 'triceps', 'shoulders'], equip: 'gym', inc: 5, note: 'Amplitude complète, coudes à ~45°.' },
+    { name: 'Chest press machine', muscles: ['chest', 'triceps', 'shoulders'], equip: 'gym', stab: 3, inc: 5, note: 'Siège réglé pour que les poignées arrivent au milieu des pectoraux, amplitude complète.' },
+    { name: 'Développé incliné haltères', muscles: ['chest', 'shoulders', 'triceps'], equip: 'db', stab: 2, inc: 2, note: 'Banc à ~30°, descends jusqu\'à l\'étirement des pectoraux.' },
+    { name: 'Développé couché', muscles: ['chest', 'triceps', 'shoulders'], equip: 'gym', stab: 2, main: true, inc: 2.5, note: 'Omoplates serrées, barre touche la poitrine.' },
+    { name: 'Développé couché haltères', muscles: ['chest', 'triceps', 'shoulders'], equip: 'db', stab: 2, inc: 2, note: 'Descends les haltères sous la ligne de la poitrine.' },
+    { name: 'Pompes déficit', muscles: ['chest', 'triceps', 'shoulders'], equip: 'bw', stab: 2, trend: true, bw: 0.65, inc: 0, note: 'Mains sur des poignées ou des haltères pour descendre plus bas que les mains : pectoraux plus étirés.', refs: ['wolf2023', 'ebben2011'] },
+    { name: 'Dips', muscles: ['chest', 'triceps', 'shoulders'], equip: 'bw', stab: 1, lvl: 1, bw: 1, inc: 2.5, note: 'Buste penché vers l\'avant, descente profonde. Lestable.' },
   ],
   vpush: [
-    { name: 'Développé militaire', muscles: ['shoulders', 'triceps'], equip: 'gym', main: true, inc: 2.5, note: 'Debout, fessiers serrés, barre au-dessus de la tête.' },
-    { name: 'Développé épaules haltères', muscles: ['shoulders', 'triceps'], equip: 'db', inc: 2, note: 'Assis, descends les haltères au niveau des oreilles.' },
-    { name: 'Pompes piquées (pike)', muscles: ['shoulders', 'triceps'], equip: 'bw', inc: 0, note: 'Hanches hautes, tête vers le sol entre les mains.' },
+    { name: 'Développé épaules machine', muscles: ['shoulders', 'triceps'], equip: 'gym', stab: 3, inc: 2.5, note: 'Poignées au niveau des oreilles en bas, dos contre le dossier.' },
+    { name: 'Développé épaules haltères', muscles: ['shoulders', 'triceps'], equip: 'db', stab: 2, inc: 2, note: 'Assis, dossier presque vertical, descends les haltères au niveau des oreilles.' },
+    { name: 'Développé militaire', muscles: ['shoulders', 'triceps'], equip: 'gym', stab: 1, axial: true, main: true, inc: 2.5, note: 'Debout, fessiers serrés, barre au-dessus de la tête.' },
+    { name: 'Pompes piquées (pike)', muscles: ['shoulders', 'triceps'], equip: 'bw', stab: 2, inc: 0, note: 'Hanches hautes, tête vers le sol entre les mains. Pieds surélevés pour progresser.' },
   ],
   hpull: [
-    { name: 'Rowing poitrine appuyée', muscles: ['back', 'biceps'], equip: 'db', trend: true, inc: 2, note: 'Buste appuyé sur un banc incliné : pas de triche, le dos fait tout le travail.' },
-    { name: 'Rowing barre', muscles: ['back', 'biceps'], equip: 'gym', main: true, inc: 2.5, note: 'Buste à ~45°, tire vers le nombril.' },
-    { name: 'Tirage horizontal poulie', muscles: ['back', 'biceps'], equip: 'gym', inc: 2.5, note: 'Laisse les omoplates s\'écarter en avant (étirement), puis serre.' },
-    { name: 'Rowing haltère unilatéral', muscles: ['back', 'biceps'], equip: 'db', inc: 2, note: 'Étire bien le dos en bas, tire le coude vers la hanche.' },
-    { name: 'Rowing inversé', muscles: ['back', 'biceps'], equip: 'bw', bw: 0.6, inc: 0, note: 'Corps gainé, poitrine vers la barre. Plus dur pieds surélevés.' },
-    { name: 'Rowing inversé prise large', muscles: ['back', 'shoulders'], equip: 'bw', bw: 0.6, inc: 0, note: 'Coudes ouverts à 90° : haut du dos et arrière d\'épaule.' },
+    { name: 'Rowing machine appui poitrine', muscles: ['back', 'biceps'], equip: 'gym', stab: 3, inc: 5, note: 'Laisse les omoplates s\'écarter en avant (étirement), puis tire les coudes vers l\'arrière.' },
+    { name: 'Tirage horizontal poulie', muscles: ['back', 'biceps'], equip: 'gym', stab: 3, inc: 2.5, note: 'Laisse les omoplates s\'écarter en avant (étirement), puis serre.' },
+    { name: 'Rowing poitrine appuyée', muscles: ['back', 'biceps'], equip: 'db', stab: 2, inc: 2, note: 'Buste appuyé sur un banc incliné : pas d\'élan, le dos fait tout le travail.' },
+    { name: 'Rowing haltère unilatéral', muscles: ['back', 'biceps'], equip: 'db', stab: 2, inc: 2, note: 'Main et genou sur le banc. Étire bien le dos en bas, tire le coude vers la hanche.' },
+    { name: 'Rowing barre', muscles: ['back', 'biceps'], equip: 'gym', stab: 1, axial: true, main: true, inc: 2.5, note: 'Buste à ~45°, tire vers le nombril.' },
+    { name: 'Rowing inversé', muscles: ['back', 'biceps'], equip: 'bw', stab: 2, bw: 0.6, inc: 0, note: 'Corps gainé, poitrine vers la barre. Plus dur pieds surélevés.' },
+    { name: 'Rowing inversé prise large', muscles: ['back', 'shoulders'], equip: 'bw', stab: 2, bw: 0.6, inc: 0, note: 'Coudes ouverts à 90° : haut du dos et arrière d\'épaule.' },
   ],
   vpull: [
-    { name: 'Tractions', muscles: ['back', 'biceps'], equip: 'bw', bw: 1, inc: 2.5, note: 'Bras tendus en bas (étirement), menton au-dessus de la barre. Lestables.' },
-    { name: 'Tirage vertical', muscles: ['back', 'biceps'], equip: 'gym', inc: 2.5, note: 'Bras tendus en haut, tire les coudes vers les hanches.' },
-    { name: 'Tractions supination', muscles: ['back', 'biceps'], equip: 'bw', bw: 1, inc: 2.5, note: 'Paumes vers soi : plus de biceps.' },
+    { name: 'Tirage vertical', muscles: ['back', 'biceps'], equip: 'gym', stab: 3, inc: 2.5, note: 'Bras tendus en haut (étirement), tire les coudes vers les hanches.' },
+    { name: 'Tractions', muscles: ['back', 'biceps'], equip: 'bw', stab: 1, main: true, bw: 1, inc: 2.5, note: 'Bras tendus en bas (étirement), menton au-dessus de la barre. Moins de 5 ? Élastique ou descentes lentes. Lestables.' },
+    { name: 'Tirage vertical prise neutre', muscles: ['back', 'biceps'], equip: 'gym', stab: 3, inc: 2.5, note: 'Poignée en V ou prise neutre, buste légèrement incliné.' },
+    { name: 'Tractions supination', muscles: ['back', 'biceps'], equip: 'bw', stab: 1, bw: 1, inc: 2.5, note: 'Paumes vers soi : plus de biceps.' },
   ],
   chest_iso: [
     { name: 'Écarté à la poulie', muscles: ['chest'], equip: 'gym', trend: true, inc: 2.5, note: 'Contrôle la phase d\'étirement, bras légèrement fléchis.', refs: ['wolf2023'] },
+    { name: 'Pec deck', muscles: ['chest'], equip: 'gym', inc: 2.5, note: 'Amplitude complète, étirement contrôlé.' },
     { name: 'Écarté haltères', muscles: ['chest'], equip: 'db', inc: 2, note: 'Descends jusqu\'à un étirement marqué des pectoraux.' },
-    { name: 'Pec deck', muscles: ['chest'], equip: 'gym', inc: 2.5, note: 'Amplitude complète.' },
   ],
   side_delt: [
     { name: 'Élévations latérales poulie', muscles: ['shoulders'], equip: 'gym', trend: true, inc: 1, hiRep: true, note: 'Poulie basse, câble derrière le corps : tension maintenue même bras le long du corps.', refs: ['wolf2023'] },
+    { name: 'Élévations latérales machine', muscles: ['shoulders'], equip: 'gym', inc: 2.5, hiRep: true, note: 'Coudes contre les coussins, monte jusqu\'à l\'horizontale.' },
     { name: 'Élévations latérales haltères', muscles: ['shoulders'], equip: 'db', inc: 1, hiRep: true, note: 'Coudes légèrement fléchis, monte jusqu\'à l\'horizontale.' },
-    { name: 'Élévations en Y (Y-raise)', muscles: ['shoulders'], equip: 'db', trend: true, inc: 1, hiRep: true, note: 'Buste penché sur banc incliné, bras en Y : deltoïde latéral et trapèze bas.' },
+    { name: 'Élévations en Y (Y-raise)', muscles: ['shoulders'], equip: 'db', inc: 1, hiRep: true, note: 'Buste appuyé sur un banc incliné, bras en Y : deltoïde latéral et trapèze bas.' },
   ],
   rear_delt: [
-    { name: 'Oiseau à la poulie', muscles: ['shoulders', 'back'], equip: 'gym', inc: 1, hiRep: true, note: 'Bras croisés devant, écarte vers l\'arrière.' },
+    { name: 'Oiseau à la machine', muscles: ['shoulders', 'back'], equip: 'gym', inc: 2.5, hiRep: true, note: 'Pec deck inversé, bras presque tendus, écarte vers l\'arrière.' },
+    { name: 'Oiseau à la poulie', muscles: ['shoulders', 'back'], equip: 'gym', inc: 1, hiRep: true, note: 'Câbles croisés devant, écarte vers l\'arrière.' },
     { name: 'Face pull', muscles: ['shoulders', 'back'], equip: 'gym', inc: 2.5, hiRep: true, note: 'Tire la corde vers le front, coudes hauts.' },
-    { name: 'Oiseau haltères', muscles: ['shoulders', 'back'], equip: 'db', inc: 1, hiRep: true, note: 'Buste penché, écarte les bras.' },
+    { name: 'Oiseau haltères', muscles: ['shoulders', 'back'], equip: 'db', inc: 1, hiRep: true, note: 'Buste appuyé sur un banc incliné, écarte les bras.' },
   ],
   biceps: [
-    { name: 'Curl incliné haltères', muscles: ['biceps'], equip: 'db', trend: true, inc: 1, note: 'Banc incliné, bras derrière le corps : biceps étiré en bas du mouvement.', refs: ['wolf2023'] },
     { name: 'Curl Bayesian à la poulie', muscles: ['biceps'], equip: 'gym', trend: true, inc: 1, note: 'Dos à la poulie, bras tiré vers l\'arrière : tension maximale en position étirée.', refs: ['wolf2023'] },
+    { name: 'Curl incliné haltères', muscles: ['biceps'], equip: 'db', trend: true, inc: 1, note: 'Banc incliné, bras derrière le corps : biceps étiré en bas du mouvement.', refs: ['wolf2023'] },
+    { name: 'Curl pupitre', muscles: ['biceps'], equip: 'gym', inc: 2.5, note: 'Machine ou barre EZ, descends jusqu\'au bras tendu en contrôlant.' },
     { name: 'Curl barre EZ', muscles: ['biceps'], equip: 'gym', inc: 2.5, note: 'Coudes fixes, descente contrôlée.' },
     { name: 'Curl marteau', muscles: ['biceps'], equip: 'db', inc: 1, note: 'Prise neutre : biceps + brachial.' },
-    { name: 'Tractions supination', muscles: ['back', 'biceps'], equip: 'bw', type: 'compound', bw: 1, inc: 2.5, note: 'Paumes vers soi : plus de biceps.' },
-    { name: 'Rowing inversé supination', muscles: ['biceps', 'back'], equip: 'bw', type: 'compound', bw: 0.6, inc: 0, note: 'Paumes vers soi, coudes serrés : accent sur les biceps.' },
+    { name: 'Tractions supination prise serrée', muscles: ['biceps', 'back'], equip: 'bw', type: 'compound', stab: 1, bw: 1, inc: 2.5, note: 'Paumes vers soi, mains à largeur d\'épaules : accent sur les biceps.' },
+    { name: 'Rowing inversé supination', muscles: ['biceps', 'back'], equip: 'bw', type: 'compound', stab: 2, bw: 0.6, inc: 0, note: 'Paumes vers soi, coudes serrés : accent sur les biceps.' },
   ],
   triceps: [
-    { name: 'Extension triceps au-dessus de la tête', muscles: ['triceps'], equip: 'db', trend: true, inc: 1, note: 'Bras au-dessus de la tête : le chef long est étiré, ~40 % d\'hypertrophie en plus que le pushdown dans l\'étude.', refs: ['maeo2023'] },
-    { name: 'Barre au front', muscles: ['triceps'], equip: 'gym', inc: 2.5, note: 'Descends la barre derrière la tête pour étirer le triceps.' },
+    { name: 'Extension triceps poulie au-dessus de la tête', muscles: ['triceps'], equip: 'gym', trend: true, inc: 2.5, note: 'Dos à la poulie, bras au-dessus de la tête : le chef long est étiré, nettement plus d\'hypertrophie que le pushdown dans l\'étude.', refs: ['maeo2023'] },
+    { name: 'Extension triceps au-dessus de la tête', muscles: ['triceps'], equip: 'db', trend: true, inc: 1, note: 'Haltère tenu à deux mains au-dessus de la tête : le chef long est étiré.', refs: ['maeo2023'] },
     { name: 'Extension triceps à la corde', muscles: ['triceps'], equip: 'gym', inc: 2.5, note: 'Coudes collés au corps, écarte la corde en bas.' },
+    { name: 'Barre au front', muscles: ['triceps'], equip: 'gym', inc: 2.5, note: 'Descends la barre derrière la tête pour étirer le triceps.' },
     { name: 'Pompes diamant', muscles: ['triceps', 'chest'], equip: 'bw', bw: 0.65, inc: 0, note: 'Mains rapprochées, coudes le long du corps.' },
   ],
 };
+
+const isStrengthGoal = (g: Goal | string) => g === 'strength' || g === 'powerbuilding';
+/** Au-delà de ~11 séries (fractionnelles) par muscle et par séance, les gains plafonnent (Remmert 2025, prépublication). */
+export const SESSION_SET_CAP = 11;
+/** Séries d'une séance pour un muscle : directes ×1, secondaires ×½ (méthode fractionnelle). */
+export const sessionSets = (exs: Pick<Exercise, 'sets' | 'muscles'>[], m: MuscleId): number =>
+  exs.reduce((a, e) => { const i = (e.muscles || []).indexOf(m); return a + (i < 0 ? 0 : (e.sets || 0) * (i === 0 ? 1 : 0.5)); }, 0);
 
 export const COMPOUND_SLOTS = new Set<Slot>(['squat', 'hinge', 'hpush', 'vpush', 'hpull', 'vpull']);
 export const PRIORITY_SLOT: Record<MuscleId, Slot> = { chest: 'chest_iso', back: 'hpull', shoulders: 'side_delt', biceps: 'biceps', triceps: 'triceps', quads: 'quads_iso', hams: 'hams_iso', glutes: 'glute_iso', calves: 'calves', abs: 'abs' };
@@ -150,7 +187,7 @@ export const TEMPLATES: Record<string, { name: string; slots: Slot[] }> = {
   L2: { name: 'Bas', slots: ['hinge', 'squat', 'hams_iso', 'quads_iso', 'calves', 'abs'] },
   PUSH: { name: 'Push', slots: ['hpush', 'vpush', 'chest_iso', 'side_delt', 'triceps'] },
   PULL: { name: 'Pull', slots: ['vpull', 'hpull', 'rear_delt', 'biceps', 'biceps'] },
-  LEGS: { name: 'Jambes', slots: ['squat', 'hinge', 'quads_iso', 'hams_iso', 'calves', 'abs'] },
+  LEGS: { name: 'Jambes', slots: ['hinge', 'squat', 'hams_iso', 'quads_iso', 'calves', 'abs'] },
 };
 export const SPLITS: Record<number, { name: string; days: [string, number][] }> = {
   2: { name: 'Full body', days: [['FB_A', 0], ['FB_B', 0]] },
@@ -181,10 +218,14 @@ export function fullBodyDays(nDays: number, variation: Variation, goal: Goal): {
   const tails = nDays === 2
     ? [['hinge', 'hams_iso', 'side_delt', 'triceps'], ['hpull', 'vpush', 'quads_iso', 'biceps']]
     : [['hinge', 'side_delt', 'triceps'], ['hpull', 'hams_iso', 'biceps', 'chest_iso'], ['vpush', 'quads_iso', 'rear_delt', 'calves']];
-  const strength = goal === 'strength' || goal === 'powerbuilding';
+  const strength = isStrengthGoal(goal);
   return tails.map((tail, k) => {
-    const c = strength && k % 2 === 1 ? ['hpush', 'squat', 'vpull'] : core;
-    return { t: { name: 'Full body', slots: [...c, ...tail] }, v: k };
+    let c = strength && k % 2 === 1 ? ['hpush', 'squat', 'vpull'] : core;
+    let t = tail;
+    // Force, 3 séances : le 3e jour commence par le soulevé de terre (1×/semaine, le plus fatigant),
+    // le squat reste 2×/semaine et le développé couché 3×.
+    if (goal === 'strength' && nDays === 3 && k === 2) { c = ['hinge', 'hpush', 'vpull']; t = tail.filter((x) => x !== 'hinge'); }
+    return { t: { name: 'Full body', slots: [...c, ...t] }, v: k };
   });
 }
 
@@ -203,18 +244,50 @@ export function equipOk(exEquip: Equipment, userEquip: Equipment): boolean {
   return exEquip === 'bw';
 }
 
+export const stabOf = (e: ExDef, slot?: Slot): Stability => e.stab ?? (e.type === 'compound' || (slot && COMPOUND_SLOTS.has(slot)) ? 2 : 3);
+
+/**
+ * Score d'un exercice pour un emplacement (plus bas = préféré).
+ * - Force : les mouvements de référence à la barre, car la force est spécifique à l'outil
+ *   (Haugen 2023). Le soulevé de terre classique seulement en tête de séance, ou s'il n'y a
+ *   pas déjà un squat barre ce jour-là (fatigue).
+ * - Force + muscle : barre sur le mouvement de tête, le squat et le développé couché ; le
+ *   reste comme en hypertrophie.
+ * - Hypertrophie / forme : à hypertrophie égale entre machines et poids libres (Haugen 2023),
+ *   on préfère ce qui est stable et peu fatigant pour le dos. On s'approche ainsi de l'échec
+ *   en sécurité, avec une technique simple et une progression de charge régulière.
+ *   Débutant : encore plus de guidé.
+ */
+export function exerciseScore(e: ExDef, slot: Slot, p: Pick<GenParams, 'goal' | 'level' | 'trend' | 'equipment'>, usedToday: Set<string>, wantMain: boolean): number {
+  const compound = COMPOUND_SLOTS.has(slot);
+  let s = 0;
+  if (wantMain && e.main) s -= 10;
+  if (compound && e.main && p.equipment === 'gym') {
+    if (p.goal === 'strength' && (slot !== 'hinge' || wantMain || !usedToday.has('Squat barre'))) s -= 3;
+    else if (p.goal === 'powerbuilding' && (slot === 'squat' || slot === 'hpush')) s -= 3;
+  }
+  if (!isStrengthGoal(p.goal) || (!wantMain && !(e.main && s < 0))) {
+    const st = stabOf(e, slot);
+    if (compound || e.type === 'compound') {
+      if (st === 1) s += 1;
+      if (e.axial) s += 2;
+      if (p.level === 'beginner' && st === 3) s -= 1;
+    }
+  }
+  if (p.trend && e.trend) s -= compound ? 1 : 2;
+  return s;
+}
+
 /** Choisit un exercice pour un emplacement, en évitant les doublons dans la journée. */
 export function pickExercise(slot: Slot, variant: number, p: Pick<GenParams, 'equipment' | 'level' | 'trend' | 'seed' | 'goal'>, usedToday: Set<string>, wantMain: boolean): ExDef | null {
   let cands = (EXDB[slot] || []).filter((e) => equipOk(e.equip, p.equipment) && (p.level !== 'beginner' || !e.lvl));
   if (!cands.length) cands = (EXDB[slot] || []).filter((e) => equipOk(e.equip, p.equipment));
   if (!cands.length) return null;
-  const compound = COMPOUND_SLOTS.has(slot);
-  // Polyarticulaires en salle : les grands classiques à la barre d'abord (socle stable, facile à suivre).
-  // Les exercices "science-based" sont surtout privilégiés sur les accessoires.
-  const score = (e: ExDef) => (wantMain && e.main ? -10 : 0)
-    + (compound && e.main && p.equipment === 'gym' && (slot !== 'hinge' || p.goal === 'strength' || p.goal === 'powerbuilding') ? -3 : 0)
-    + (p.trend && e.trend ? (compound ? -1 : -2) : 0);
-  cands = cands.map((e, i) => ({ e, i })).sort((a, b) => score(a.e) - score(b.e) || a.i - b.i).map((x) => x.e);
+  // Matériel complet : on préfère les exercices faits pour ce matériel (une machine plutôt que sa version maison)
+  // Avec une salle, les exercices au poids du corps se chargent mal (sauf s'ils sont lestables, comme les tractions)
+  const equipRank = (e: ExDef) => (e.equip === p.equipment ? 0 : e.equip === 'db' ? 0.5 : (e.bw || 0) >= 1 ? 0.5 : p.equipment === 'gym' ? 1.5 : 1);
+  const score = (e: ExDef) => exerciseScore(e, slot, p, usedToday, wantMain) + equipRank(e);
+  cands = cands.map((e, i) => ({ e, i, sc: score(e) })).sort((a, b) => a.sc - b.sc || a.i - b.i).map((x) => x.e);
   const free = cands.filter((e) => !usedToday.has(e.name));
   if (!free.length) return null; // pas de doublon dans une même séance
   // Le mouvement principal (force) reste le grand classique à la barre, quelle que soit la variante
@@ -222,7 +295,7 @@ export function pickExercise(slot: Slot, variant: number, p: Pick<GenParams, 'eq
   return free[(variant + (p.seed || 0)) % free.length];
 }
 
-export function scheme(goal: Goal | string, isMain: boolean, type: ExType, hiRep?: boolean): { repMin: number; repMax: number; rest: number; rir?: number } {
+export function scheme(goal: Goal | string, isMain: boolean, type: ExType, hiRep?: boolean, stab?: Stability): { repMin: number; repMax: number; rest: number; rir?: number } {
   if (hiRep) return { repMin: 12, repMax: 20, rest: 75 };
   if (type === 'isolation') {
     if (goal === 'strength') return { repMin: 8, repMax: 12, rest: 90 };
@@ -232,7 +305,8 @@ export function scheme(goal: Goal | string, isMain: boolean, type: ExType, hiRep
   if (goal === 'strength') return isMain ? { repMin: 3, repMax: 5, rest: 210 } : { repMin: 5, repMax: 8, rest: 180 };
   if (goal === 'powerbuilding') return isMain ? { repMin: 4, repMax: 6, rest: 180 } : { repMin: 6, repMax: 10, rest: 150 };
   if (goal === 'general') return { repMin: 8, repMax: 12, rest: 120, rir: 3 };
-  return { repMin: 6, repMax: 10, rest: 150 };
+  // Hypertrophie : 8–12 sur les machines (charge fine, peu de stress articulaire), 6–10 sur les poids libres
+  return stab === 3 ? { repMin: 8, repMax: 12, rest: 150 } : { repMin: 6, repMax: 10, rest: 150 };
 }
 
 /**
@@ -249,8 +323,8 @@ export function trendNote(program: Pick<Program, 'days'>): Note | null {
     if (def && def.trend) used.set(e.name, def.refs || []);
   }
   if (!used.size) return null;
-  return { kind: 'trend', text: `Exercices choisis pour charger le muscle en position étirée, là où les études récentes montrent plus d'hypertrophie : ${[...used.keys()].join(', ')}.`,
-    refs: [...new Set([...used.values()].flat())] };
+  return { kind: 'trend', text: `Exercices qui chargent le muscle en position étirée, au moins aussi efficaces que les autres (avantage léger dans certaines études) : ${[...used.keys()].join(', ')}.`,
+    refs: [...new Set([...[...used.values()].flat(), 'lml2025'])] };
 }
 
 /** Alternatives à un exercice : même mouvement d'abord, puis autres exercices du même muscle principal. */
@@ -279,7 +353,7 @@ export function swapExercise(ex: Exercise, p: { goal: Goal | string }, def: ExDe
   const hiRep = !custom && !!def.hiRep;
   const wasHi = ex.repMin >= 12;
   const keepScheme = type === ex.type && hiRep === wasHi;
-  const sc = keepScheme ? { repMin: ex.repMin, repMax: ex.repMax, rest: ex.rest, rir: ex.rir } : scheme(p.goal, false, type, hiRep);
+  const sc = keepScheme ? { repMin: ex.repMin, repMax: ex.repMax, rest: ex.rest, rir: ex.rir } : scheme(p.goal, false, type, hiRep, def ? stabOf(def, slot) : undefined);
   const bwf = custom ? inferBodyweight(name) : (def.bw || 0);
   return { ...ex, id: uid(), name, type, repMin: sc.repMin, repMax: sc.repMax, rest: ex.superset || keepScheme ? ex.rest ?? sc.rest : sc.rest, rir: sc.rir ?? null,
     muscles: custom ? (inf?.muscles?.length ? inf.muscles : ex.muscles) : [...def.muscles],
@@ -297,22 +371,25 @@ export function generateProgram(p: GenParams): { program: Program; notes: Note[]
   const variation = p.variation || 'core';
   let dayDefs = split.days.map(([tpl, v]) => ({ t: TEMPLATES[tpl], v }));
   if (p.days <= 3 && variation !== 'varied') dayDefs = fullBodyDays(p.days, variation, p.goal);
-  const days = dayDefs.map(({ t, v: variant }) => {
+  const weekSeen: Record<string, number> = {};
+  const days = dayDefs.map(({ t }) => {
     letterCount[t.name] = (letterCount[t.name] || 0) + 1;
     const used = new Set<string>();
-    const slotSeen: Record<string, number> = {};
     const exercises: GenExercise[] = [];
     t.slots.forEach((slot, k) => {
-      slotSeen[slot] = (slotSeen[slot] || 0) + 1;
+      const nth = weekSeen[slot] || 0;
+      weekSeen[slot] = nth + 1;
       const wantMain = (p.goal === 'strength' || p.goal === 'powerbuilding') && k === 0 && COMPOUND_SLOTS.has(slot);
       // Socle identique d'une séance à l'autre : même variante pour les polyarticulaires (ou pour tout en mode "same")
-      const base = variation === 'varied' ? variant : (variation === 'same' || COMPOUND_SLOTS.has(slot)) ? 0 : variant;
-      const def = pickExercise(slot, base + slotSeen[slot] - 1, p, used, wantMain);
+      // Socle : même exercice à chaque séance. Ailleurs, la 1re apparition de l'emplacement dans la semaine
+      // prend le meilleur exercice, les suivantes les variantes.
+      const rank = variation === 'varied' ? nth : (variation === 'same' || COMPOUND_SLOTS.has(slot)) ? 0 : nth;
+      const def = pickExercise(slot, rank, p, used, wantMain);
       if (!def) return;
       used.add(def.name);
       const type = def.type || (COMPOUND_SLOTS.has(slot) ? 'compound' : 'isolation');
       const isMain = wantMain && !!def.main;
-      const sc = scheme(p.goal, isMain, type, def.hiRep);
+      const sc = scheme(p.goal, isMain, type, def.hiRep, stabOf(def, slot));
       let sets = type === 'compound' ? baseSets : Math.max(2, baseSets - (p.volume === 'high' ? 1 : 0));
       if (isMain && p.goal !== 'hypertrophy') sets += 1;
       if (p.level === 'beginner') sets = Math.min(sets, 3);
@@ -329,21 +406,59 @@ export function generateProgram(p: GenParams): { program: Program; notes: Note[]
     return { id: uid(), name: sameName ? `${t.name} ${String.fromCharCode(64 + n)}` : t.name, exercises };
   });
 
+  /** Ajoute un exercice d'un emplacement à une séance (variante suivante si l'emplacement existe déjà dans la semaine). */
+  const addTo = (d: (typeof days)[number], slot: Slot): boolean => {
+    const def = pickExercise(slot, days.flatMap((x) => x.exercises).filter((e) => e.slot === slot).length, p, new Set(d.exercises.map((e) => e.name)), false);
+    if (!def) return false;
+    const type = def.type || (COMPOUND_SLOTS.has(slot) ? 'compound' : 'isolation');
+    const sc = scheme(p.goal, false, type, def.hiRep, stabOf(def, slot));
+    d.exercises.push({ id: uid(), name: def.name, sets: baseSets, repMin: sc.repMin, repMax: sc.repMax, increment: def.inc, startWeight: 0,
+      rest: sc.rest, rir: sc.rir ?? null, note: def.note || '', muscles: [...def.muscles], type, autoMuscles: false, superset: false,
+      bw: !!def.bw, bwFactor: def.bw || 1, trend: !!def.trend, refs: def.refs || [], slot });
+    return true;
+  };
+  // Séances qui travaillent déjà le muscle d'abord (un exercice de fessiers va sur une séance de jambes), puis les plus courtes
+  const byRoom = (list: typeof days, m: MuscleId) => {
+    const hits = (d: (typeof days)[number]) => (d.exercises.some((e) => e.muscles.includes(m)) ? 0 : 1);
+    return [...list].sort((a, b) => hits(a) - hits(b) || estimateMinutes(a.exercises) - estimateMinutes(b.exercises));
+  };
+
   // Priorités : un exercice en plus sur les séances qui ont le plus de marge de temps
   for (const m of p.priorities || []) {
     const slot = PRIORITY_SLOT[m];
     // Séances qui n'ont pas encore d'exercice de ce type, les plus courtes en durée d'abord (la moitié des séances, au moins une)
-    const candidates = days.filter((d) => !d.exercises.some((e) => e.slot === slot)).sort((a, b) => estimateMinutes(a.exercises) - estimateMinutes(b.exercises));
-    for (const d of candidates.slice(0, Math.max(1, Math.floor(days.length / 2)))) {
-      // Pas plus qu'utile : on s'arrête quand le muscle atteint le haut de sa cible
-      if (plannedVolume({ days }, p.days).vol[m] >= T.max) break;
-      const def = pickExercise(slot, 1, p, new Set(d.exercises.map((e) => e.name)), false);
-      if (!def) continue;
-      const type = def.type || (COMPOUND_SLOTS.has(slot) ? 'compound' : 'isolation');
-      const sc = scheme(p.goal, false, type, def.hiRep);
-      d.exercises.push({ id: uid(), name: def.name, sets: baseSets, repMin: sc.repMin, repMax: sc.repMax, increment: def.inc, startWeight: 0,
-        rest: sc.rest, rir: sc.rir ?? null, note: def.note || '', muscles: [...def.muscles], type, autoMuscles: false, superset: false,
-        bw: !!def.bw, bwFactor: def.bw || 1, trend: !!def.trend, refs: def.refs || [], slot });
+    const candidates = byRoom(days.filter((d) => !d.exercises.some((e) => e.slot === slot)), m);
+    const half = Math.max(1, Math.floor(days.length / 2));
+    for (const [i, d] of candidates.entries()) {
+      // Pas plus qu'utile : on s'arrête quand le muscle atteint le haut de sa cible ;
+      // au-delà de la moitié des séances, seulement s'il reste sous l'objectif des priorités
+      const v = plannedVolume({ days }, p.days).vol[m];
+      if (v >= T.max || (i >= half && v >= Math.min(T.max, T.min + 4))) break;
+      if (sessionSets(d.exercises, m) + baseSets > SESSION_SET_CAP) continue;
+      addTo(d, slot);
+    }
+  }
+
+  // Muscle majeur sous sa cible sans aucun exercice direct (ex. fessiers en full body) : un exercice dédié,
+  // sur la séance la plus courte. Le réglage de durée pourra le retirer si le temps manque.
+  for (const m of MAJOR_MUSCLES) {
+    if ((p.priorities || []).includes(m)) continue;
+    if (days.some((d) => d.exercises.some((e) => e.muscles[0] === m))) continue;
+    if (plannedVolume({ days }, p.days).vol[m] >= T.min) continue;
+    const slot = PRIORITY_SLOT[m];
+    const d = byRoom(days.filter((x) => !x.exercises.some((e) => e.slot === slot)), m)[0];
+    if (d) addTo(d, slot);
+  }
+
+  // Plafond par séance : on retire des séries là où un muscle dépasse ~11 séries (fractionnelles)
+  for (const d of days) {
+    for (let guard = 0; guard < 60; guard++) {
+      const m = (Object.keys(MUSCLES) as MuscleId[]).find((mm) => sessionSets(d.exercises, mm) > SESSION_SET_CAP);
+      if (!m) break;
+      const e = d.exercises.filter((x) => x.muscles.includes(m) && x.sets > 2)
+        .sort((a, b) => (a.muscles[0] === m ? 0 : 1) - (b.muscles[0] === m ? 0 : 1) || b.sets - a.sets)[0];
+      if (!e) break;
+      e.sets--;
     }
   }
 
@@ -354,15 +469,19 @@ export function generateProgram(p: GenParams): { program: Program; notes: Note[]
     let changed = false;
     for (const m of MAJOR_MUSCLES) {
       const prio = (p.priorities || []).includes(m);
-      const lo = T.min + (prio ? 2 : 0);
+      const lo = prio ? Math.min(T.max, T.min + 4) : T.min; // même objectif que le réglage de durée (prioFloor)
       const hi = T.max + (prio ? 2 : 0);
-      const own = days.flatMap((d) => d.exercises).filter((e) => e.muscles[0] === m);
+      const own = days.flatMap((d) => d.exercises.map((e) => ({ e, d }))).filter((x) => x.e.muscles[0] === m);
       if (!own.length) continue;
       if (vol[m] < lo) {
-        const e = own.filter((x) => x.sets < 5).sort((a, b) => a.sets - b.sets)[0];
+        // Une série de plus là où le muscle (et ses autres muscles) restent sous le plafond par séance
+        const ok = ({ e, d }: { e: Exercise; d: Day }) => e.sets < 5 && e.muscles.every((mm, i) => sessionSets(d.exercises, mm) + (i === 0 ? 1 : 0.5) <= SESSION_SET_CAP);
+        // …sur la séance qui a le plus de marge de temps, puis l'exercice qui a le moins de séries
+        const room = (x: { e: Exercise; d: Day }) => estimateMinutes(x.d.exercises) - p.duration;
+        const e = own.filter(ok).sort((a, b) => Math.sign(room(a)) - Math.sign(room(b)) || a.e.sets - b.e.sets)[0]?.e;
         if (e) { e.sets++; changed = true; }
       } else if (vol[m] > hi + 1) {
-        const e = own.filter((x) => x.sets > 2).sort((a, b) => b.sets - a.sets)[0];
+        const e = own.map((x) => x.e).filter((x) => x.sets > 2).sort((a, b) => b.sets - a.sets)[0];
         if (e) { e.sets--; changed = true; }
       }
     }
@@ -394,7 +513,7 @@ export function generateProgram(p: GenParams): { program: Program; notes: Note[]
   // Durée : on retire des séries là où le muscle a le plus de marge au-dessus de sa cible
   // (muscles prioritaires en dernier), puis, si ça ne suffit pas, un exercice entier.
   const isPrio = (e: Partial<Exercise>) => !!e.muscles && (p.priorities || []).includes(e.muscles[0]);
-  const floorOf = (e: Exercise) => (e.type === 'compound' ? 2 : 1);
+  const floorOf = (_e: Exercise) => 2; // une série isolée apporte peu : mieux vaut retirer l'exercice
   /** Marge d'un exercice : séries que son muscle principal peut perdre avant de passer sous sa cible. */
   // Un muscle prioritaire vise ~4 séries de plus que le minimum de la cible : au-delà, c'est lui qui cède du temps
   const prioFloor = Math.min(T.max, T.min + 4);
@@ -442,13 +561,31 @@ export function generateProgram(p: GenParams): { program: Program; notes: Note[]
   const notes: Note[] = [];
   notes.push({ text: `${split.name} sur ${p.days} jours : chaque muscle est travaillé environ 2 fois par semaine, ce qui répartit le volume et garde des séries de qualité.`, refs: ['schoenfeld2016freq', 'pelland2024'] });
   const g = {
-    hypertrophy: 'Polyarticulaires en 6–10 reps, isolation en 10–20 reps, à 1–2 reps de l\'échec : toutes ces fourchettes construisent du muscle si on s\'approche de l\'échec.',
+    hypertrophy: 'Polyarticulaires en 6–10 reps (8–12 sur machine), isolation en 10–20 reps, à 1–2 reps de l\'échec : toutes ces fourchettes construisent du muscle si on s\'approche de l\'échec.',
     strength: 'Mouvement principal lourd (3–5 reps, 3–3:30 de repos), secondaires en 5–8 : les charges lourdes développent davantage la force maximale.',
     powerbuilding: 'Un mouvement lourd en début de séance (4–6 reps) pour la force, puis du travail en 6–15 reps pour le muscle.',
     general: 'Fourchettes modérées (8–15 reps) en gardant ~3 reps en réserve : progression régulière, peu de fatigue.',
   }[p.goal];
   notes.push({ text: g, refs: ['schoenfeld2017load', 'refalo2023'] });
-  notes.push({ text: `Volume réglé sur ta cible ${T.label.toLowerCase()} (${T.range} séries dures / muscle / semaine)${(p.priorities || []).length ? `, avec un bonus pour tes priorités (${p.priorities.map((m) => MUSCLES[m]).join(', ')})` : ''}.`, refs: p.volume === 'efficient' ? ['iversen2021', 'pelland2024'] : ['schoenfeld2017vol', 'pelland2024'] });
+  const all = days.flatMap((d) => d.exercises);
+  const has = (re: RegExp) => all.some((e) => re.test(e.name));
+  if (p.equipment !== 'bw') {
+    const sel = {
+      hypertrophy: 'Polyarticulaires sur machines, poulies ou avec appui quand c\'est possible. Pour le muscle, machines et poids libres font jeu égal. Les machines demandent moins d\'équilibre et de technique, chargent moins le dos et permettent d\'aller près de l\'échec en sécurité. Squat barre, soulevé de terre et rowing barre restent disponibles via « Changer ».',
+      general: 'Exercices stables (machines, poulies, appuis) en priorité : aussi efficaces que les poids libres, plus simples à apprendre et moins fatigants pour le dos.',
+      strength: 'Squat, développé couché et soulevé de terre à la barre : la force progresse surtout sur le geste et l\'outil entraînés. Le soulevé de terre revient une fois par semaine, car c\'est le plus fatigant. Les accessoires restent stables.',
+      powerbuilding: 'Barre sur les mouvements de force (squat, développé couché, mouvement de tête de séance), car la force est spécifique à l\'outil. Le reste sur machines et poulies : même hypertrophie, moins de fatigue.',
+    }[p.goal];
+    notes.push({ text: sel, refs: ['haugen2023'] });
+  }
+  // Couverture des régions que les polyarticulaires laissent de côté
+  const cover: string[] = [];
+  const coverRefs: string[] = [];
+  if (has(/^Leg extension|Sissy/)) { cover.push('leg extension pour le droit fémoral, que le squat développe peu'); coverRefs.push('zabaleta2021'); }
+  if (has(/[Ll]eg curl|Nordic/) && has(/roumain|Extension de hanche|Soulevé de terre/)) { cover.push('flexion de genou et charnière de hanche pour les ischios, que le squat ne fait pas grossir'); coverRefs.push('kubo2019', 'maeo2021'); }
+  if (has(/^Mollets/)) { cover.push('mollets debout, nettement plus efficaces qu\'assis pour les jumeaux'); coverRefs.push('kinoshita2023'); }
+  if (cover.length) notes.push({ text: `Jambes complètes : ${cover.join(' ; ')}.`, refs: coverRefs });
+  notes.push({ text: `Volume réglé sur ta cible ${T.label.toLowerCase()} (${T.range} séries dures / muscle / semaine, ${SESSION_SET_CAP} au plus par séance)${(p.priorities || []).length ? `, avec un bonus pour tes priorités (${p.priorities.map((m) => MUSCLES[m]).join(', ')})` : ''}.`, refs: p.volume === 'efficient' ? ['iversen2021', 'pelland2024', 'remmert2025'] : ['schoenfeld2017vol', 'pelland2024', 'remmert2025'] });
   const tn = trendNote({ days });
   if (tn) notes.push(tn);
   if (variation === 'varied') {

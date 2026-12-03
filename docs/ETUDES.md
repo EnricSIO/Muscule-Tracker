@@ -54,6 +54,7 @@ Les clés entre crochets renvoient à `REFS` dans `src/engine/science.ts`. Elles
 |---|---|---|---|
 | Cibles de 5–10, 10–20 ou 15–24 séries par muscle et par semaine | Dose-réponse avec des rendements décroissants [schoenfeld2017vol, pelland2024]. Repère de 12–20 séries chez les entraînés [bazvalle2022]. Version « efficace » : minimum utile [iversen2021]. | ★★★ | ✅ |
 | Série secondaire comptée ½ | Méthode « fractionnelle », la mieux soutenue par les données [pelland2024]. | ★★★ | ✅ |
+| Au plus ~11 séries (fractionnelles) par muscle et par séance ; au-delà, le générateur répartit sur d'autres séances | Rendements décroissants par séance au-delà de ~11 séries pour l'hypertrophie, ~2 séries directes pour la force [remmert2025]. Prépublication, peu de données à très haut volume. | ★ | ✅ (plafond prudent) |
 | Au moins 2 fois par semaine par muscle | À volume égal, la fréquence change peu l'hypertrophie [schoenfeld2019freq] (2×/semaine meilleur qu'1× dans l'analyse de 2016 [schoenfeld2016freq]). | ★★★ | ✅ (conseil, pas une obligation) |
 | Objectif force : chaque mouvement principal au moins 2×/semaine | La fréquence n'a un effet net que sur la force [pelland2024, grgic2018]. | ★★★ | ✅ |
 
@@ -72,6 +73,16 @@ Les clés entre crochets renvoient à `REFS` dans `src/engine/science.ts`. Elles
 
 | Règle de l'app | Preuves | Niveau | Statut |
 |---|---|---|---|
+| Hypertrophie / forme : polyarticulaires stables d'abord (machines, poulies, appuis) ; pas de squat barre, soulevé de terre, rowing barre ni développé debout imposés | Machines et poids libres : hypertrophie similaire (13 études, 1 016 personnes) [haugen2023]. Choix pratique en plus : moins de technique, de charge sur la colonne et de fatigue, échec approché en sécurité. Les machines ne sont pas « supérieures », elles sont équivalentes et plus simples. | ★★★ | ✅ |
+| Force : squat, développé couché, soulevé de terre à la barre ; soulevé de terre 1×/semaine, jamais après un squat lourd | La force progresse surtout sur l'outil entraîné [haugen2023] et sur le geste [grgic2018]. Fréquence d'1×/semaine pour le soulevé de terre : choix pratique (fatigue), sans étude directe. | ★★★ / ★ | ✅ |
+| Force + muscle : barre sur squat, développé couché et mouvement de tête ; machines ailleurs | Même logique que les deux lignes précédentes [haugen2023]. | ★★★ | ✅ |
+| Leg extension systématique (≥ 3 séances/sem.) | Le leg extension fait grossir le droit fémoral, le squat surtout les vastes [zabaleta2021]. | ★★ | ✅ |
+| Ischios : leg curl (assis d'abord) + charnière de hanche | Le squat ne fait pas grossir les ischios [kubo2019]. Leg curl assis > allongé [maeo2021]. | ★★ | ✅ |
+| Mollets debout uniquement | Jumeaux +9 à +12 % debout, +1 à +2 % assis ; soléaire similaire [kinoshita2023]. | ★★ | ✅ |
+| Squat profond (au moins à la parallèle) | Plus de fessiers et d'adducteurs en descendant bas, quadriceps similaires [kubo2019]. | ★★ | ✅ (consigne) |
+| Unilatéral et bilatéral interchangeables | Hypertrophie similaire ; force spécifique à la forme entraînée [kassiano2025]. | ★★★ | ✅ |
+| Rotation des accessoires : la 1re apparition de la semaine prend le meilleur exercice, les suivantes les variantes | Variation réfléchie [kassiano2022]. | ★★ | ✅ |
+| Muscle majeur sans exercice direct et sous sa cible (ex. fessiers en full body) : un exercice dédié est ajouté | Dose-réponse du volume [pelland2024]. | ★★★ | ✅ |
 | Exercices en position étirée privilégiés (option du générateur) | Leg curl assis [maeo2021], extension triceps au-dessus de la tête [maeo2023]. Méta-analyses 2025 : léger avantage, effets faibles [lml2025]. Les partielles en position étirée valent l'amplitude complète [partials2025, wolf2023, pedrosa2022, kassiano2023]. | ★★ | ✅ (présenté comme « au moins aussi efficace ») |
 | Hip thrust / squat équivalents pour les fessiers | [plotkin2023] | ★★ | ✅ |
 | Pompes ≈ 64 % du poids du corps | [ebben2011] | ★★ | ✅ |
