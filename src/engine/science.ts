@@ -67,7 +67,15 @@ export const REFS: Record<string, string> = {
   refalo2023: 'Refalo et al. (2023). Proximité de l\'échec et hypertrophie : revue systématique et méta-analyse. Sports Med.',
   robinson2024: 'Robinson et al. (2024). Dose-réponse entre proximité de l\'échec, force et hypertrophie : méta-régressions. Sports Med.',
   schoenfeld2017vol: 'Schoenfeld, Ogborn & Krieger (2017). Dose-réponse du volume hebdomadaire sur l\'hypertrophie : méta-analyse. J Sports Sci.',
-  pelland2024: 'Pelland et al. (2024). Volume et fréquence d\'entraînement : méta-régressions (rendements décroissants). SportRxiv.',
+  pelland2024: 'Pelland et al. (2026). Dose-réponse de l\'entraînement : volume et fréquence hebdomadaires, méta-régressions (rendements décroissants ; la fréquence compte surtout pour la force). Sports Med 56:481–505.',
+  coleman2024: 'Coleman et al. (2024). Une semaine de décharge (arrêt complet) en milieu de programme : un peu moins de force, pas plus de muscle. PeerJ.',
+  halonen2024: 'Halonen et al. (2024). Une pause de 10 semaines : les pertes sont rattrapées en ~5 semaines, même résultat final qu\'en continu. Scand J Med Sci Sports.',
+  russo2025: 'Russo et al. (2025). Précision de l\'échelle RIR : meilleure près de l\'échec et à charge lourde, moins bonne quand les reps augmentent. Revue systématique.',
+  senna2011: 'Senna et al. (2011). Durée du repos et performance : à charge égale, les reps baissent dès la 2e série avec 1 min de repos, dès la 3e avec 3–5 min. J Strength Cond Res.',
+  refalo2024: 'Refalo et al. (2024). Échec ou 1–2 RIR : hypertrophie similaire chez des pratiquants entraînés, plus de fatigue à l\'échec. J Sports Sci.',
+  hickmott2022: 'Hickmott et al. (2022). Autorégulation de la charge et du volume : gains de force au moins équivalents à une prescription en pourcentage. Sports Med Open.',
+  ribeiro2021: 'Ribeiro et al. (2021). Un échauffement spécifique court (2 séries à ~40 % et ~80 % de la charge) améliore la vitesse des premières reps. J Men\'s Health.',
+  partials2025: 'Essai randomisé (PeerJ, 2025). Partielles en position étirée vs amplitude complète : adaptations similaires chez des pratiquants entraînés.',
   schoenfeld2017load: 'Schoenfeld et al. (2017). Charges lourdes vs légères sur la force et l\'hypertrophie : méta-analyse. J Strength Cond Res.',
   schoenfeld2016freq: 'Schoenfeld, Ogborn & Krieger (2016). Fréquence d\'entraînement et hypertrophie : méta-analyse. Sports Med.',
   schoenfeld2016rest: 'Schoenfeld et al. (2016). Des repos plus longs (3 min vs 1 min) augmentent force et hypertrophie. J Strength Cond Res.',
@@ -252,7 +260,10 @@ export function scienceCore(ex: Exercise, hist: HistItem[], settings: Pick<Setti
   const reported = effort.some((s) => isNum(s.rir));
   const avgRir = effort.length ? sci.mean(effort.map((s) => setRir(s, q))) : q;
   const allTop = work.length >= n && work.every((s) => s.reps >= ex.repMax);
-  const failed = work.length < n || work.some((s) => s.reps < ex.repMin);
+  // À charge égale, perdre 1 rep sur les séries suivantes est normal (fatigue, Senna 2011) : seule la 1re série doit atteindre le bas de la fourchette
+  const failed = work.length < n || work.some((s, i) => s.reps < ex.repMin - (i > 0 ? 1 : 0));
+  // Au-delà de 12 reps, le RIR estimé est moins fiable (Halperin 2022, Russo 2025) : il faut plus d'écart pour conclure
+  const easyGap = sci.mean(reps) > 12 ? 3 : 2;
   const rirTxt = reported ? `RIR moyen ${sci.fmt(Math.round(avgRir * 10) / 10)}` : 'RIR non noté';
 
   // Poids du corps / pas d'incrément : progression par reps uniquement
@@ -263,7 +274,7 @@ export function scienceCore(ex: Exercise, hist: HistItem[], settings: Pick<Setti
         why: 'Au poids du corps, la surcharge progressive passe par plus de reps jusqu\'au haut de la fourchette, puis par du lest ou une variante plus dure.',
         refs: ['schoenfeld2017load'] };
     }
-    const add = reported && avgRir >= q + 2 ? 2 : 1;
+    const add = reported && avgRir >= q + easyGap ? 2 : 1;
     return { ...base, weight: w, reps: Array.from({ length: n }, (_, i) => Math.min(ex.repMax, (reps[i] ?? ex.repMin) + (failed ? 0 : add))),
       kind: failed ? 'retry' : 'reps',
       msg: failed ? 'Pas encore le bas de la fourchette partout : on consolide.' : `+${add} rep${add > 1 ? 's' : ''} par série (${rirTxt}).`,
@@ -284,14 +295,14 @@ export function scienceCore(ex: Exercise, hist: HistItem[], settings: Pick<Setti
   }
 
   // 1. Trop facile : loin de l'échec → charge recalculée sur le 1RM estimé
-  if (!failed && reported && avgRir >= q + 2) {
+  if (!failed && reported && avgRir >= q + easyGap) {
     const r = allTop ? ex.repMin : sci.clamp(Math.round(sci.mean(reps)), ex.repMin, ex.repMax);
     let nw = R(sci.loadFor(lastE1, r, q));
     nw = Math.max(w + step, Math.min(nw, R(w * 1.1)));
     return { ...base, weight: nw, reps: fill(r), kind: 'up',
       msg: `Trop facile (${rirTxt} pour ${q} visé) → ${kg(nw)} × ${r}.`,
       why: `Tes séries ont fini loin de l'échec. Les études montrent que les séries efficaces finissent à environ 0–3 reps de l'échec. La nouvelle charge est calculée depuis ton 1RM estimé (${sci.fmt(Math.round(lastE1))} kg${rmNote}, en comptant les reps en réserve) pour ${r} reps à ${q} RIR, avec une hausse plafonnée à +10 %.`,
-      refs: ['refalo2023', 'robinson2024', 'epley1985'] };
+      refs: ['refalo2023', 'robinson2024', 'epley1985', ...(easyGap > 2 ? ['halperin2022'] : [])] };
   }
 
   // 2. Haut de fourchette atteint à l'effort visé → charge recalculée (pas un incrément fixe)
@@ -318,7 +329,7 @@ export function scienceCore(ex: Exercise, hist: HistItem[], settings: Pick<Setti
     for (const h of hist) {
       const ws = workSets(h.entry);
       if (ws.w !== w) break;
-      const f = ws.sets.length < n || ws.sets.some((s) => s.reps < ex.repMin) || (ws.sets.some((s) => !s.fail && isNum(s.rir)) && sci.mean(ws.sets.filter((s) => !s.fail).map((s) => setRir(s, q))) < q - 1);
+      const f = ws.sets.length < n || ws.sets.some((s, i) => s.reps < ex.repMin - (i > 0 ? 1 : 0)) || (ws.sets.some((s) => !s.fail && isNum(s.rir)) && sci.mean(ws.sets.filter((s) => !s.fail).map((s) => setRir(s, q))) < q - 1);
       if (!f) break;
       struggles++;
     }
@@ -340,7 +351,7 @@ export function scienceCore(ex: Exercise, hist: HistItem[], settings: Pick<Setti
   }
 
   // 4. Dans la fourchette, effort conforme → +reps à charge constante
-  const add = reported && avgRir >= q + 1 ? 2 : 1;
+  const add = reported && avgRir >= q + easyGap - 1 ? 2 : 1;
   return { ...base, weight: w, reps: Array.from({ length: n }, (_, i) => Math.min(ex.repMax, (reps[i] ?? ex.repMin) + add)),
     kind: 'reps',
     msg: `Même charge, +${add} rep${add > 1 ? 's' : ''} par série (${rirTxt}).`,
@@ -359,7 +370,7 @@ export function liveAdjust(ex: Exercise | null | undefined, set: SetLog & { rir?
   const kg = (x: number) => (off ? `${sci.fmt(x - off)} kg de lest` : `${sci.fmt(x)} kg`);
   const e1 = sci.e1rm(W, set.reps, setRir(set, q));
   const fit = R(sci.loadFor(e1, targetReps, q));
-  if (set.rir >= q + 2 && set.reps >= targetReps) {
+  if (set.rir >= q + (set.reps > 12 ? 3 : 2) && set.reps >= targetReps) {
     const nw = Math.max(W + step, Math.min(fit, R(W * 1.1)));
     return { weight: nw - off, msg: `Série facile (RIR ${set.rir}) : passe à ${kg(nw)} pour les séries suivantes.` };
   }
@@ -449,6 +460,7 @@ export function analyzeProgram(program: Pick<Program, 'days'>, settings: { daysP
     }
   }
 
+  const strengthFreqDone = new Set<string>();
   for (const d of program.days) {
     const eff = effectiveRests(d.exercises);
     d.exercises.forEach((ex, xi) => {
@@ -456,6 +468,12 @@ export function analyzeProgram(program: Pick<Program, 'days'>, settings: { daysP
       const inSuperset = ex.superset || (xi > 0 && d.exercises[xi - 1].superset);
       if (exerciseType(ex) === 'compound' && rest < 120) {
         tips.push({ level: 'warn', text: `${ex.name || 'Exercice'} (${d.name}) : ${inSuperset ? `~${fmtRest(rest)} entre deux séries en comptant le superset` : `${fmtRest(rest)} de repos`}. Sur un polyarticulaire, 2–3 min préservent la performance des séries suivantes.`, refs: ['schoenfeld2016rest', 'singer2024'] });
+      }
+      if (settings.goal === 'strength' && exerciseType(ex) === 'compound' && ex.name && !strengthFreqDone.has(ex.name)) {
+        strengthFreqDone.add(ex.name);
+        const times = program.days.filter((dd) => dd.exercises.some((x) => x.name === ex.name)).length;
+        const perWeek = program.days.length ? times * (settings.daysPerWeek || 3) / program.days.length : 0;
+        if (perWeek < 1.5) tips.push({ level: 'info', text: `${ex.name} : ~${r1(perWeek)}×/semaine. En objectif force, refaire ce mouvement au moins 2 fois par semaine fait davantage progresser dessus (la fréquence compte surtout pour la force).`, refs: ['pelland2024', 'grgic2018'] });
       }
       if (settings.goal === 'strength' && exerciseType(ex) === 'compound' && ex.repMax > 8) {
         tips.push({ level: 'info', text: `${ex.name} : objectif force, mais fourchette ${ex.repMin}–${ex.repMax}. Les charges lourdes (≤ 6–8 reps) développent davantage la force maximale.`, refs: ['schoenfeld2017load'] });

@@ -170,7 +170,7 @@ export function Today() {
           <button className="link small" onClick={stopDeload}>Arrêter</button></div>
       )}
       <CoachNotice />
-      {gap >= 14 && (
+      {gap >= 28 && (
         <div className="notice"><Icon name="info" size="sm" /><span className="grow"><b>Bon retour !</b> {gap} jours sans séance : charges allégées pour reprendre en douceur. <span className="muted">{refShort('bosquet2013')}</span></span></div>
       )}
       {advice && (

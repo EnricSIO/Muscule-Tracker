@@ -69,7 +69,7 @@ export const EXDB: Record<Slot, ExDef[]> = {
     { name: 'Nordic curl (ischios)', muscles: ['hams'], equip: 'bw', lvl: 1, inc: 0, note: 'Descente excentrique la plus lente possible.' },
   ],
   quads_iso: [
-    { name: 'Leg extension', muscles: ['quads'], equip: 'gym', trend: true, inc: 2.5, note: 'Dossier incliné vers l\'arrière. En fin de série, ajoute des partielles dans la moitié basse (genou très fléchi).', refs: ['pedrosa2022', 'wolf2023'] },
+    { name: 'Leg extension', muscles: ['quads'], equip: 'gym', trend: true, inc: 2.5, note: 'Dossier incliné vers l\'arrière. En fin de série, ajoute des partielles dans la moitié basse (genou très fléchi).', refs: ['pedrosa2022', 'wolf2023', 'partials2025'] },
     { name: 'Fentes arrière haltères', muscles: ['quads', 'glutes'], equip: 'db', type: 'compound', inc: 2, note: 'Grand pas, genou arrière proche du sol.' },
     { name: 'Sissy squat', muscles: ['quads'], equip: 'bw', lvl: 1, inc: 0, note: 'Genoux vers l\'avant, quadriceps étirés.' },
   ],

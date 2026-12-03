@@ -8,18 +8,21 @@ import { refsLine } from '../state/format';
 const SECTIONS: [string, string, string[]][] = [
   [
     "1. Mesurer l'effort : le RIR",
-    "Après chaque série, note combien de répétitions tu aurais encore pu faire (Reps In Reserve). 0 = échec, 2 = il en restait deux. Cette échelle est fiable, surtout près de l'échec, et c'est elle qui permet à l'app de savoir si une charge était trop facile ou trop dure.",
+    "Après chaque série, note combien de répétitions tu aurais encore pu faire (Reps In Reserve). 0 = échec, 2 = il en restait deux. Cette échelle est fiable à environ 1 rep près, surtout près de l'échec et sous 12 reps (au-delà, l'app demande plus de marge avant de conclure qu'une série était trop facile), et c'est elle qui permet à l'app de savoir si une charge était trop facile ou trop dure.",
     [
       "zourdos2016",
-      "helms2016"
+      "helms2016",
+      "halperin2022",
+      "russo2025"
     ]
   ],
   [
     "2. S'arrêter près de l'échec, sans y aller à chaque série",
-    "Pour l'hypertrophie, les séries efficaces finissent à environ 0–3 RIR. Aller systématiquement à l'échec n'apporte pas plus de force et augmente la fatigue. Cibles par défaut : 2 RIR sur les polyarticulaires (3 en objectif force), 1 RIR sur l'isolation. Modifiables par exercice.",
+    "Pour l'hypertrophie, les séries efficaces finissent à environ 0–3 RIR. Aller systématiquement à l'échec n'apporte ni plus de force ni plus de muscle qu'1–2 RIR, et augmente la fatigue. Cibles par défaut : 2 RIR sur les polyarticulaires (3 en objectif force), 1 RIR sur l'isolation. Modifiables par exercice.",
     [
       "refalo2023",
-      "robinson2024"
+      "robinson2024",
+      "refalo2024"
     ]
   ],
   [
@@ -32,17 +35,19 @@ const SECTIONS: [string, string, string[]][] = [
   ],
   [
     "4. Double progression autorégulée",
-    "À charge égale, tu ajoutes des reps (+2 si tu avais de la marge). Arrivé en haut de la fourchette, la charge monte de la quantité calculée. Si c'est trop dur deux fois de suite, la charge est recalée sur ton niveau réel au lieu de t'acharner.",
+    "À charge égale, tu ajoutes des reps (+2 si tu avais de la marge). Arrivé en haut de la fourchette, la charge monte de la quantité calculée. Perdre 1 rep sur les dernières séries est normal à charge égale (fatigue) et ne compte pas comme un échec. Si c'est trop dur deux fois de suite, la charge est recalée sur ton niveau réel au lieu de t'acharner.",
     [
-      "helms2016"
+      "helms2016",
+      "senna2011"
     ]
   ],
   [
     "5. Ajustement pendant la séance",
-    "Si ta première série est beaucoup plus facile (RIR ≥ cible + 2) ou beaucoup plus dure que prévu, l'app te propose immédiatement une nouvelle charge pour les séries suivantes. C'est l'autorégulation : tenir compte de ta forme du jour.",
+    "Si ta première série est beaucoup plus facile (RIR ≥ cible + 2) ou beaucoup plus dure que prévu, l'app te propose immédiatement une nouvelle charge pour les séries suivantes. C'est l'autorégulation : tenir compte de ta forme du jour. Elle donne des gains de force au moins équivalents à des pourcentages fixes.",
     [
       "helms2016",
-      "zourdos2016"
+      "zourdos2016",
+      "hickmott2022"
     ]
   ],
   [
@@ -79,9 +84,11 @@ const SECTIONS: [string, string, string[]][] = [
   ],
   [
     "10. Fatigue, plateaux et décharge",
-    "Quand ta performance baisse sur plusieurs exercices, ou après 6 semaines ou plus avec beaucoup de stagnation, l'app propose une décharge : moitié des séries, −10 % de charge, RIR plus élevé. Un exercice sans record depuis 3 semaines est signalé « Plateau ».",
+    "Quand ta performance baisse sur plusieurs exercices, ou après 6 semaines ou plus avec beaucoup de stagnation, l'app propose une décharge : moitié des séries, même charge, 2 reps de plus en réserve. Garder la charge en réduisant le volume conserve les acquis ; arrêter complètement une semaine fait perdre un peu de force sans gain de muscle. Un exercice sans record depuis 3 semaines est signalé « Plateau ».",
     [
-      "bell2023"
+      "bell2023",
+      "bickel2011",
+      "coleman2024"
     ]
   ],
   [

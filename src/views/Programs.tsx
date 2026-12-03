@@ -163,7 +163,7 @@ export function Generate() {
         <div className="chips">{(Object.entries(MUSCLES) as [MuscleId, string][]).map(([k, v]) => (
           <button key={k} className={`chip sm ${p.priorities.includes(k) ? 'on' : ''}`} aria-pressed={p.priorities.includes(k)} data-a="gen-prio" data-v={k} onClick={() => togglePrio(k)}>{v}</button>
         ))}</div>
-        <label className="row check-row"><input type="checkbox" id="gen-trend" checked={p.trend} onChange={(e) => { p.trend = e.target.checked; refresh(); }} /> Privilégier les exercices science-based récents (position étirée…)</label>
+        <label className="row check-row"><input type="checkbox" id="gen-trend" checked={p.trend} onChange={(e) => { p.trend = e.target.checked; refresh(); }} /> Privilégier les exercices qui chargent le muscle étiré (au moins aussi efficaces)</label>
         <button className="btn primary big" data-a="gen-run" onClick={() => runGenerator(false)}>Générer</button>
       </div>
       {preview}

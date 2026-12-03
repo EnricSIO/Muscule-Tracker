@@ -147,3 +147,25 @@ test('relance après plateau : nouvelle fourchette, charge recalculée depuis le
   assert.deepEqual(t.reps, [10, 10, 10]);
   assert.ok(t.weight < 80 && t.weight >= 65); // 1RM ~101 kg → ~72,5 kg pour 10 reps @2
 });
+
+test('perdre 1 rep sur les dernières séries n\'est pas un échec (fatigue normale)', () => {
+  const t = S.scienceTarget(ex, H([[80, 6, 2], [80, 5, 2], [80, 5, 2]]), settings);
+  assert.equal(t.kind, 'reps');
+  assert.equal(t.weight, 80);
+  const bad = S.scienceTarget(ex, H([[80, 5, 1], [80, 5, 1], [80, 4, 0]]), settings);
+  assert.ok(['retry', 'down'].includes(bad.kind));
+});
+
+test('au-delà de 12 reps, RIR moins fiable : il faut plus de marge pour monter la charge', () => {
+  const hi: Exercise = { ...ex, repMin: 12, repMax: 20, type: 'isolation' };
+  const t = S.scienceTarget(hi, H([[20, 14, 3], [20, 14, 3], [20, 14, 3]]), settings); // RIR cible 1, +2 seulement
+  assert.equal(t.kind, 'reps');
+  const t2 = S.scienceTarget(hi, H([[20, 14, 4], [20, 14, 4], [20, 14, 4]]), settings); // +3 : trop facile
+  assert.equal(t2.kind, 'up');
+});
+
+test('objectif force : un mouvement principal fait 1×/semaine est signalé', () => {
+  const day = (id: string, name: string) => ({ id, name: id, exercises: [{ ...ex, id: id + name, name }] });
+  const r = S.analyzeProgram({ days: [day('A', 'Squat'), day('B', 'Développé couché')] }, { daysPerWeek: 2, goal: 'strength' });
+  assert.ok(r.tips.some((t) => t.text.includes('Squat') && t.text.includes('2 fois par semaine')));
+});

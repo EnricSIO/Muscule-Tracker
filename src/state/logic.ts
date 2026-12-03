@@ -211,28 +211,30 @@ export function computeTarget(ex0: Exercise, plan: ExPlan | null = planFor(ex0))
         why: `${t.why} Pas de record depuis ${tr.plateauWeeks} semaines : si ça continue, change de variante ou de fourchette de reps pour relancer la progression.` };
     }
   }
-  // Reprise après une pause sur cet exercice : la force se maintient ~3 semaines, puis baisse progressivement
+  // Reprise après une pause sur cet exercice : la force se maintient ~4 semaines, puis baisse progressivement
   if (all.length && t.weight + off > 0 && t.kind !== 'start') {
     const gapDays = (Date.now() - all[0].session.date) / DAY;
-    const f = gapDays >= 56 ? 0.85 : gapDays >= 28 ? 0.9 : gapDays >= 14 ? 0.95 : 1;
+    // La force maximale tient ~4 semaines (Bosquet 2013) et revient vite à la reprise (Halonen 2024)
+    const f = gapDays >= 56 ? 0.85 : gapDays >= 28 ? 0.92 : 1;
     if (f < 1) {
       const w = Math.max(0, roundTo((t.weight + off) * f - off, ex.increment || 2.5));
       const weeks = Math.floor(gapDays / 7);
       t = { ...t, weight: w, reps: Array(t.reps.length).fill(ex.repMin), kind: 'down',
         msg: `Reprise après ${weeks} semaine${weeks > 1 ? 's' : ''} sans cet exercice : −${Math.round((1 - f) * 100)} % pour repartir en douceur.`,
-        why: 'Jusqu\'à environ 3 semaines d\'arrêt, la force se maintient bien ; au-delà, elle baisse progressivement. On reprend un peu plus léger, et le RIR que tu noteras recalibre la charge dès la séance suivante (la force revient vite).',
-        refs: ['bosquet2013'] };
+        why: 'Jusqu\'à environ 4 semaines d\'arrêt, la force maximale se maintient ; au-delà, elle baisse progressivement. On reprend un peu plus léger, et le RIR que tu noteras recalibre la charge dès la séance suivante : après une pause, on retrouve son niveau en quelques semaines.',
+        refs: ['bosquet2013', 'halonen2024'] };
     }
   }
   const dl = state.settings.deload;
   if ((dl && dl.left > 0) || plan?.deload) {
     const n = Math.max(1, Math.ceil(t.reps.length / 2));
-    const w = t.weight > 0 ? Math.max(0, roundTo((t.weight + off) * 0.9 - off, ex.increment || 2.5)) : t.weight;
+    // On garde la charge : c'est le volume et l'effort qui baissent (Bickel 2011, Bell 2023)
+    const w = t.weight;
     const rir = (isNum(t.rir) ? t.rir : 2) + 2;
     t = { ...t, weight: w, reps: t.reps.slice(0, n), rir, kind: 'deload',
-      msg: `${plan?.deload && !(dl && dl.left > 0) ? 'Semaine de décharge du cycle' : 'Décharge'} : ${n} série${n > 1 ? 's' : ''}, −10 % de charge, garde ~${rir} reps en réserve.`,
-      why: 'Baisser temporairement le volume (environ la moitié des séries) et l\'intensité dissipe la fatigue accumulée. La progression reprend ensuite là où elle s\'était arrêtée ; les séances de décharge ne sont pas prises en compte dans les calculs.',
-      refs: ['bell2023'] };
+      msg: `${plan?.deload && !(dl && dl.left > 0) ? 'Semaine de décharge du cycle' : 'Décharge'} : ${n} série${n > 1 ? 's' : ''}, même charge, garde ~${rir} reps en réserve.`,
+      why: 'Diviser les séries par deux et s\'arrêter plus loin de l\'échec dissipe la fatigue accumulée. On garde la charge : réduire le volume en conservant l\'intensité suffit à garder ses acquis, alors qu\'arrêter complètement fait perdre un peu de force. La progression reprend ensuite là où elle s\'était arrêtée ; les séances de décharge ne sont pas prises en compte dans les calculs.',
+      refs: ['bell2023', 'bickel2011', 'coleman2024'] };
   }
   return t;
 }
@@ -419,7 +421,8 @@ export function platesLabel(total: number): string {
 export function warmupSets(weight: number, step: number): [number, number][] {
   const bar = state.settings.barWeight;
   if (!(weight > bar + 5)) return [];
-  const raw: [number, number][] = [[bar, 10], [weight * 0.5, 5], [weight * 0.7, 3], [weight * 0.85, 1]];
+  // Court et spécifique (Ribeiro 2021) : barre seule si la charge est lourde, puis ~50 % × 5 et ~80 % × 2
+  const raw: [number, number][] = [...(weight * 0.5 > bar + 10 ? [[bar, 8] as [number, number]] : []), [weight * 0.5, 5], [weight * 0.8, 2]];
   const out: [number, number][] = [];
   for (const [w, r] of raw) {
     const rw = Math.max(bar, roundTo(w, step || 2.5));
