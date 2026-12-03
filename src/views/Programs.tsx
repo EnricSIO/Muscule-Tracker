@@ -1,4 +1,5 @@
 /* Bibliothèque de programmes et générateur. */
+import { Icon } from '../ui/Icon';
 import { useState } from 'react';
 import { MUSCLES, VOLUME_TARGETS, analyzeProgram, estimateMinutes } from '../engine/science';
 import { EQUIP, GOALS, LEVELS, VARIATIONS, alternativesFor, findDef } from '../engine/generator';
@@ -33,7 +34,7 @@ export function Programs() {
   const lib = cur.library || [];
   return (
     <>
-      <button className="link" onClick={() => go('program')}>← Programme actif</button>
+      <button className="link" onClick={() => go('program')}><Icon name="chevron" size="xs" className="back-chev" /> Programme actif</button>
       <h1>Mes programmes</h1>
       <div className="row gap" style={{ marginBottom: 12 }}>
         <button className="btn primary grow" data-v="generate" onClick={() => go('generate')}>Générer un programme</button>
@@ -144,7 +145,7 @@ export function Generate() {
   }
   return (
     <>
-      <button className="link" onClick={() => go('programs')}>← Mes programmes</button>
+      <button className="link" onClick={() => go('programs')}><Icon name="chevron" size="xs" className="back-chev" /> Mes programmes</button>
       <h1>Générateur</h1>
       <p className="muted small" style={{ marginTop: -6 }}>Choisis tes critères : le programme est construit à partir des recommandations de la recherche (fréquence, volume, fourchettes de reps, exercices), puis reste entièrement modifiable.</p>
       <div className="card gen">

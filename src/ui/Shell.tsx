@@ -1,7 +1,7 @@
 /* Navigation, minuteur de repos et messages : présents sur tous les écrans. */
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { addTimer, checkTimer, getTimer, onTimerChange, stopTimer } from '../state/timer';
-import { go, ui, type View } from '../state/store';
+import { go, state, ui, type View } from '../state/store';
 import { mmss } from '../state/format';
 import { Icon, type IconName } from './Icon';
 
@@ -38,24 +38,42 @@ function useTick(active: boolean) {
   }, [active]);
 }
 
-export function TimerBar() {
+/** Repos dans la carte de séance : compte à rebours, barre de durée exacte, ±. Le bouton Valider reste visible. */
+export function RestPanel({ current }: { current?: string } = {}) {
   const timer = useSyncExternalStore(onTimerChange, getTimer);
   useTick(!!timer);
   if (!timer) return null;
   const left = timer.end - Date.now();
   const over = left <= 0;
   return (
-    <div id="timer" className={`timer ${over ? 'over' : ''}`} role="region" aria-label="Minuteur de repos">
-      <div className="timer-bar"><div id="timer-fill" style={{ width: over ? '100%' : `${Math.min(100, (1 - left / timer.total) * 100)}%` }} /></div>
-      <div className="timer-row">
-        <span className="timer-label">Repos</span>
-        <span id="timer-t" className="timer-t" role="timer">{over ? `C'est reparti ! +${mmss(-left)}` : mmss(left)}</span>
+    <div id="timer" className={`rest ${over ? 'over' : ''}`} role="region" aria-label="Minuteur de repos">
+      <div className="rest-top">
+        <span className="rest-label">{over ? 'C\'est reparti' : 'Repos'}</span>
+        <span id="timer-t" className="rest-t" role="timer">{over ? `+${mmss(-left)}` : mmss(left)}</span>
         <button className="tbtn" aria-label="Retirer 15 secondes" onClick={() => addTimer(-15)}>−15</button>
         <button className="tbtn" aria-label="Ajouter 30 secondes" onClick={() => addTimer(30)}>+30</button>
         <button className="tbtn" onClick={stopTimer} aria-label="Arrêter le minuteur"><Icon name="close" size="sm" /></button>
       </div>
-      {timer.next && <div id="timer-next" className="timer-next">Ensuite : {timer.next}</div>}
+      <div className="rest-track"><div id="timer-fill" className="rest-fill" style={{ width: over ? '100%' : `${Math.min(100, (1 - left / timer.total) * 100)}%` }} /></div>
+      {/* La série suivante du même exercice est déjà surlignée : on n'annonce que les changements d'exercice */}
+      {timer.next && !(current && timer.next.startsWith(`${current} · série`)) && <div id="timer-next" className="small" style={{ marginTop: 6 }}>Ensuite : {timer.next}</div>}
       {/* Annonce unique pour les lecteurs d'écran : pas de décompte seconde par seconde */}
+      <span className="sr-only" aria-live="assertive">{over ? 'Repos terminé' : ''}</span>
+    </div>
+  );
+}
+
+/** Hors de l'écran de séance : une pastille compacte qui ramène à la séance. */
+export function TimerBar() {
+  const timer = useSyncExternalStore(onTimerChange, getTimer);
+  useTick(!!timer);
+  if (!timer || (state.active && ui.view === 'today')) return null;
+  const left = timer.end - Date.now();
+  const over = left <= 0;
+  return (
+    <div className={`timer-pill ${over ? 'over' : ''}`} role="region" aria-label="Minuteur de repos">
+      <button className="go" onClick={() => go('today')}>{over ? 'C\'est reparti' : 'Repos'} <span className="t" role="timer">{over ? `+${mmss(-left)}` : mmss(left)}</span></button>
+      <button className="x" onClick={stopTimer} aria-label="Arrêter le minuteur"><Icon name="close" size="sm" /></button>
       <span className="sr-only" aria-live="assertive">{over ? 'Repos terminé' : ''}</span>
     </div>
   );

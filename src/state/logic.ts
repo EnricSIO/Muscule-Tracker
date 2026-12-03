@@ -542,7 +542,7 @@ export function toggleSet(ei: number, si: number): number | null {
     ui.focusEi = up ? up.ei : null; // l'écran passe à l'exercice suivant
     if (up) {
       const nx = a.entries[up.ei];
-      const label = `${nx.label} ${nx.name} · série ${up.si + 1}`;
+      const label = `${nx.group ? `${nx.label} · ` : ""}${nx.name} · série ${up.si + 1}`;
       if (e.rest > 0) startTimer(e.rest, label);
       else { stopTimer(); toast(`Enchaîne : ${label}`); }
       if (up.ei !== ei && (e.group || e.sets.every((x) => x.done))) scrollTo = up.ei;

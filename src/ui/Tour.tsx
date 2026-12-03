@@ -5,41 +5,46 @@ import { Icon, type IconName } from './Icon';
 
 const SEEN_KEY = 'muscu.tour.v1';
 
-const STEPS: { icon: IconName; title: string; body: string; points?: string[] }[] = [
+type Step = { icon: IconName; title: string; body: string; points?: string[]; demo?: 'sheet' | 'rir' };
+
+/** Trois écrans, chacun montre le vrai élément de l'app. */
+const STEPS: Step[] = [
   {
-    icon: 'spark', title: 'Bienvenue',
-    body: 'Tu t\'entraînes, l\'app s\'occupe du reste : charges, répétitions, volume et récupération sont calculés pour toi, à partir de la recherche scientifique.',
+    icon: 'list', title: 'Ta feuille du jour', demo: 'sheet',
+    body: 'Tu t\'entraînes, l\'app décide : pour chaque exercice, la charge, les séries et l\'effort à viser. À côté, écrit à la main, ce que le coach a changé depuis la dernière fois.',
+    points: ['Touche un exercice pour savoir pourquoi', 'Pressé ? Choisis une durée : la séance est raccourcie intelligemment'],
   },
   {
-    icon: 'dumbbell', title: 'Ta séance du jour',
-    body: 'L\'onglet Séance affiche ta prochaine séance avec, pour chaque exercice, la charge et les reps à viser.',
-    points: ['Touche un exercice pour savoir pourquoi l\'app propose ça', 'Pressé ? Choisis une durée : la séance est raccourcie intelligemment'],
+    icon: 'check', title: 'Pendant la séance', demo: 'rir',
+    body: 'Une série à la fois : ajuste la charge et les reps, puis indique combien de reps tu avais encore en réserve (le RIR). La cible est déjà cochée : ne touche que si c\'est différent.',
+    points: ['Le repos démarre tout seul, dans la carte de l\'exercice', 'Les charges suivantes s\'ajustent en direct', 'Douleur ou machine prise ? Remplace l\'exercice'],
   },
   {
-    icon: 'check', title: 'Pendant la séance',
-    body: 'Une série à la fois. Ajuste la charge et les reps, indique combien de reps tu avais encore en réserve (le RIR), puis valide.',
-    points: ['Le repos démarre tout seul, supersets compris', 'Les charges suivantes s\'ajustent en direct', 'Douleur ou machine prise ? Remplace l\'exercice'],
-  },
-  {
-    icon: 'flame', title: 'Un coach qui s\'adapte',
-    body: 'L\'app surveille tes séances et ajuste ton programme quand il le faut.',
-    points: ['Plateau : elle change la fourchette de reps ou l\'exercice', 'Fatigue : elle propose une semaine de décharge', 'Retour après une pause : charges allégées', 'Chaque changement est expliqué et annulable'],
-  },
-  {
-    icon: 'list', title: 'Ton programme',
-    body: 'Modifie tes séances comme tu veux, ou génère un programme complet selon ton objectif, ton temps et ton matériel.',
-    points: ['L\'app vérifie le volume de chaque muscle', 'Cycles au choix : par blocs, ondulatoire, ou aucun', 'Plusieurs programmes, l\'historique est conservé'],
-  },
-  {
-    icon: 'chart', title: 'Tes progrès',
-    body: 'Bilan de la semaine, records, historique de chaque exercice, et objectifs de force avec une date d\'atteinte estimée.',
-  },
-  {
-    icon: 'cloud', title: 'Partout avec toi',
-    body: 'Crée un compte dans Profil pour retrouver tes données sur tous tes appareils. Ajoute l\'app à ton écran d\'accueil : elle fonctionne même hors-ligne.',
-    points: ['Ce guide et un lexique restent dans Profil › Aide'],
+    icon: 'pen', title: 'Un coach qui s\'adapte',
+    body: 'L\'app suit tes séances et ajuste ton programme : chaque changement est expliqué, avec ses sources, et annulable.',
+    points: ['Plateau : nouvelle fourchette de reps, puis une variante', 'Fatigue : une semaine de décharge', 'Cycles au choix, objectifs de force, records', 'Compte pour synchroniser tes appareils ; marche hors-ligne', 'Ce guide et un lexique restent dans Profil › Aide'],
   },
 ];
+
+function Demo({ kind }: { kind: Step['demo'] }) {
+  if (kind === 'sheet') {
+    return (
+      <div className="tour-demo" aria-hidden="true">
+        <div className="exrow"><span className="name">Développé couché<span className="verdict v-up">↑ +2,5 kg</span></span><span className="load">72,5<small>kg</small></span><span className="presc"><b>3×6–10</b><br />RIR 2</span></div>
+        <div className="exrow"><span className="name">Rowing barre<span className="verdict v-note">nouvelle fourchette</span></span><span className="load">55<small>kg</small></span><span className="presc"><b>3×12–17</b><br />RIR 2</span></div>
+      </div>
+    );
+  }
+  if (kind === 'rir') {
+    return (
+      <div className="tour-demo" aria-hidden="true" style={{ paddingTop: 10 }}>
+        <div className="small muted" style={{ fontWeight: 700 }}>Reps en réserve</div>
+        <div className="rir has-target">{[0, 1, 2, 3, 4, 5].map((n) => <span key={n} className={`rc ${n === 2 ? 'on' : ''}`} style={{ display: 'grid', placeItems: 'center' }}>{n === 5 ? '5+' : n}{n === 2 && <span className="cible">cible</span>}</span>)}</div>
+      </div>
+    );
+  }
+  return null;
+}
 
 export function openTour() { ui.tour = 0; refresh(); }
 
@@ -94,9 +99,10 @@ function TourDialog({ step }: { step: number }) {
     <div className="overlay" role="dialog" aria-modal="true" aria-labelledby="tour-title" onClick={(e) => { if (e.target === e.currentTarget) close(); }}>
       <div className="sheet tour" data-step={i} ref={ref}>
         <button className="link small tour-skip" data-a="tour-close" onClick={close}>{last ? 'Fermer' : 'Passer'}</button>
-        <div className="tour-step"><Icon name={s.icon} size="sm" /><span>{i + 1} / {STEPS.length}</span></div>
+        <div className="tour-step">{i + 1} / {STEPS.length}</div>
         <h2 id="tour-title" tabIndex={-1}>{s.title}</h2>
         <p>{s.body}</p>
+        <Demo kind={s.demo} />
         {s.points && <ul className="tour-pts">{s.points.map((x) => <li key={x}><Icon name="check" size="xs" />{x}</li>)}</ul>}
         <div className="tour-dots">{STEPS.map((_, k) => <button key={k} className={k === i ? 'on' : ''} aria-label={`Étape ${k + 1} : ${STEPS[k].title}`} aria-current={k === i ? 'step' : undefined} onClick={() => goTo(k)}><i /></button>)}</div>
         <div className="row gap" style={{ flexWrap: 'nowrap' }}>

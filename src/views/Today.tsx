@@ -11,32 +11,46 @@ import { go, refresh, science, state, toast, ui } from '../state/store';
 import { DAY, WEEK, dateLabel, daysAgo, fmt, r1, refShort, refsLine, repsLabel, startOfWeek, weightLabel } from '../state/format';
 import * as Sync from '../sync/sync';
 import { Why } from '../ui/common';
-import { Icon, Spark } from '../ui/Icon';
+import { Icon } from '../ui/Icon';
 import { openTour } from '../ui/Tour';
 import { CycleStrip } from '../ui/Cycle';
 import { PHASES } from '../engine/cycle';
 import { Session } from './Session';
 
-/** Valeurs de 1RM estimé des dernières séances d'un exercice (pour la mini-courbe). */
-function sparkValues(ex: Exercise): number[] {
-  return exHistory(ex, { includeDeload: false }).slice(0, 8).map((h) => entryBest(h.entry)).filter((v) => v > 0).reverse();
+/** La décision du coach, écrite à la main à côté de l'exercice : un verbe ou un écart, dans sa couleur. */
+export function verdict(ex: Exercise, t: Target): { cls: string; text: string } | null {
+  const last = exHistory(ex)[0];
+  const lastW = last ? Math.max(0, ...last.entry.sets.map((s) => s.weight || 0)) : 0;
+  const d = lastW && t.weight ? Math.round((t.weight - lastW) * 100) / 100 : 0;
+  const nReps = /\+(\d+) rep/.exec(t.msg)?.[1];
+  switch (t.kind) {
+    case 'up': return { cls: 'v-up', text: d > 0 ? `↑ +${fmt(d)} kg` : '↑ charge en hausse' };
+    case 'reps': return { cls: 'v-up', text: nReps ? `+${nReps} rep${+nReps > 1 ? 's' : ''} par série` : '+ reps' };
+    case 'max': return { cls: 'v-up', text: 'haut de fourchette atteint' };
+    case 'retry': return { cls: 'v-hold', text: 'même charge, on consolide' };
+    case 'reset': return { cls: 'v-note', text: 'nouvelle fourchette' };
+    case 'start': return { cls: 'v-note', text: 'première fois' };
+    case 'down': return { cls: 'v-down', text: d < 0 ? `↓ ${fmt(d).replace('-', '−')} kg` : '↓ on allège' };
+    case 'deload': return { cls: 'v-down', text: 'décharge' };
+    default: return null; // « phase » : la phase est affichée une fois, dans le bandeau du cycle
+  }
 }
 
-/** Ligne d'exercice : nom, mini-courbe, objectif, badge ; un toucher affiche le « pourquoi ». */
-export function ExRow({ ex, t, label, k, phase }: { ex: Exercise; t: Target; label?: string; k: string; phase?: string }) {
+/** Ligne de la feuille : exercice + décision du coach | charge | séries × reps · RIR ; un toucher affiche le « pourquoi ». */
+export function ExRow({ ex, t, label, k, phase, now }: { ex: Exercise; t: Target; label?: string; k: string; phase?: string; now?: boolean }) {
   const open = ui.why.has(k);
   const toggle = () => { open ? ui.why.delete(k) : ui.why.add(k); refresh(); };
   // Lesté : « +15 kg » (le poids du corps est sous-entendu) ; sinon « 80 kg » ; poids du corps seul : « PDC »
   const [w, unit] = ex.bw ? (t.weight > 0 ? [`+${fmt(t.weight)}`, 'kg'] : ['PDC', ''])
     : t.weight > 0 ? [fmt(t.weight), 'kg'] : [weightLabel(t.weight, ex), ''];
+  const v = verdict(ex, t);
   return (
     <>
-      <button className="exrow" onClick={toggle} aria-expanded={open} data-k={k}>
-        <div className="name">{label && label.length > 1 && <span className="lbl-badge">{label}</span>}{ex.name}</div>
-        <Spark values={sparkValues(ex)} />
-        <div className="val"><b>{w}{unit && <span style={{ fontSize: 15 }}> {unit}</span>}</b>
-          <span>{phase && <em className="ph-tag">{phase} · </em>}{repsLabel(t.reps)}{science() && isNum(t.rir) ? ` · ${t.rir} RIR` : ''}</span></div>
-        <span className={`badge ${t.kind}`}>{t.kind === 'up' && <Icon name="up" size="xs" />}{t.kind === 'down' && <Icon name="down" size="xs" />}{KIND_LABEL[t.kind].replace(/^[↑↓↻] ?/u, '')}</span>
+      <button className={`exrow${now ? ' now' : ''}`} onClick={toggle} aria-expanded={open} data-k={k} data-kind={t.kind}>
+        <span className="name">{label && label.length > 1 && <span className="lbl-badge">{label}</span>}{ex.name}
+          {v && <span className={`verdict ${v.cls}`}>{v.text}</span>}</span>
+        <span className="load">{w}{unit && <small>{unit}</small>}</span>
+        <span className="presc"><b>{repsLabel(t.reps)}</b><br />{phase && <em className="ph-tag">{phase} · </em>}{science() && isNum(t.rir) ? `RIR ${t.rir}` : ''}</span>
       </button>
       {open && <div className="exrow-why"><div className="small">{t.msg}</div><Why t={t} />{t.plateau ? <div className="small" style={{ color: 'var(--warn)', marginTop: 6 }}>Plateau depuis {t.plateau} semaines</div> : null}</div>}
     </>
@@ -48,13 +62,13 @@ function CoachNotice() {
   const log = (state.settings.coachLog || []).filter((x) => !x.seen);
   if (!log.length) return null;
   return (
-    <div className="card coach" style={{ marginTop: 10, padding: 14 }}>
+    <div className="coach">
       <button className="coach-h" aria-expanded={open} onClick={() => setOpen(!open)}>
-        <Icon name="spark" size="sm" /><span className="grow small"><b>J'ai ajusté ton programme</b> · {log.length} changement{log.length > 1 ? 's' : ''}</span>
+        <Icon name="pen" size="sm" /><span className="grow small"><b>J'ai ajusté ton programme</b> · {log.length} changement{log.length > 1 ? 's' : ''}</span>
         <Icon name="chevron" size="sm" className={`muted ex-chev ${open ? 'open' : ''}`} />
       </button>
       {open && log.map((x) => (
-        <div key={x.id} style={{ borderTop: '1px solid var(--line)', marginTop: 10, paddingTop: 10 }}>
+        <div key={x.id} className="coach-item">
           <div className="small"><b>{x.text}</b> <span className="muted">({x.day || ''})</span></div>
           <div className="muted small">{x.why}{x.refs && x.refs.length ? ` · ${refsLine(x.refs)}` : ''}</div>
           {x.prev && <button className="link small" data-a="coach-undo" onClick={() => {
@@ -123,31 +137,33 @@ export function Today() {
   const trend = strengthTrend();
   const dup = cyclePos()?.def.phase === 'dup';
   const prs = ss.filter((s) => s.date >= Date.now() - 30 * DAY).reduce((n, s) => n + (s.prs || []).length, 0);
+  const syncTxt = user ? Sync.statusLabel() : (typeof navigator !== 'undefined' && !navigator.onLine ? 'Hors-ligne · enregistré sur ce téléphone' : '');
   let nudge = false;
   try { nudge = Sync.enabled && !user && !localStorage.getItem('muscu.nudge'); } catch { /* ignore */ }
   return (
     <>
       <div className="topline">
-        <span>{dateLabel(Date.now(), { weekday: 'long', day: 'numeric', month: 'long' })}</span>
-        <span className="row" style={{ gap: 10, flexWrap: 'nowrap' }}>{user ? <span data-sync-status>{Sync.statusLabel()}</span> : streak ? `${streak} sem. d'affilée` : ''}
+        <span>{state.program.name} · {dateLabel(Date.now(), { weekday: 'short', day: 'numeric', month: 'short' })}</span>
+        <span className="row" style={{ gap: 10, flexWrap: 'nowrap' }}><span data-sync-status>{syncTxt}</span>
           <button className="help-btn" aria-label="Découvrir l'app" data-a="tour-open" onClick={openTour}><Icon name="help" size="sm" /></button></span>
       </div>
       <div className="hero">
         <h1><span className="sr-only">Prochaine séance : </span>{nd.name}</h1>
         <div className="meta">{nd.exercises.length} exercice{nd.exercises.length > 1 ? 's' : ''} · ~{dayMinutes(nd)} min{science() ? '' : ' · mode classique'}</div>
+        {ss.length > 0 && (
+          <div className="context">
+            {streak > 0 && <><b>{streak} semaine{streak > 1 ? 's' : ''}</b> d'affilée · </>}
+            <b>{weekCount}/{state.settings.daysPerWeek}</b> cette semaine
+            {trend !== null && <> · force <span className={trend >= 0 ? 'up' : ''}>{trend >= 0 ? '+' : ''}{r1(trend)} %</span> en 4 sem.</>}
+            {prs > 0 && <> · {prs} record{prs > 1 ? 's' : ''} ce mois</>}
+          </div>
+        )}
       </div>
       <CycleStrip />
-      {ss.length > 0 && (
-        <div className="kpis">
-          <div className="kpi"><div className="v">{weekCount}<span className="muted" style={{ fontSize: 16 }}>/{state.settings.daysPerWeek}</span></div><div className="k">séances cette sem.</div></div>
-          <div className="kpi"><div className="v">{trend === null ? '—' : `${trend >= 0 ? '+' : ''}${r1(trend)} %`}</div><div className="k">force sur 4 sem.</div></div>
-          <div className="kpi"><div className="v">{prs}</div><div className="k">records ce mois</div></div>
-        </div>
-      )}
       {nudge && (
         <div className="notice"><Icon name="cloud" size="sm" /><span className="grow">Crée un compte pour sauvegarder tes séances en ligne.</span>
           <button className="link small" onClick={() => go('more')}>Créer</button>
-          <button className="icon-btn" aria-label="Plus tard" onClick={() => { try { localStorage.setItem('muscu.nudge', '1'); } catch { /* ignore */ } refresh(); }}><Icon name="close" size="xs" /></button></div>
+          <button className="icon-btn" style={{ border: 0 }} aria-label="Plus tard" onClick={() => { try { localStorage.setItem('muscu.nudge', '1'); } catch { /* ignore */ } refresh(); }}><Icon name="close" size="xs" /></button></div>
       )}
       {dl && dl.left > 0 && (
         <div className="notice bad"><Icon name="pause" size="sm" /><span className="grow"><b>Décharge en cours</b> · encore {dl.left} séance{dl.left > 1 ? 's' : ''} allégée{dl.left > 1 ? 's' : ''}</span>
@@ -163,18 +179,19 @@ export function Today() {
           <div className="row" style={{ width: '100%', gap: 12 }}><button className="btn sm primary" onClick={startDeload}>Lancer la décharge</button>
             <button className="link small" onClick={snoozeDeload}>Plus tard</button></div></div>
       )}
+      <div className="rx-head" aria-hidden="true"><span>Exercice</span><span>Charge</span><span>Séries</span></div>
       <div className="exlist">
         {nd.exercises.length
           ? nd.exercises.map((ex, i) => {
             const plan = planFor(ex);
             // En ondulatoire, chaque exercice a sa propre intensité du jour
             const phase = plan && dup && !plan.deload ? PHASES[plan.key].label : undefined;
-            return <ExRow key={ex.id} ex={ex} t={computeTarget(ex, plan)} label={labels[i]} k={`p-${ex.id}`} phase={phase} />;
+            return <ExRow key={ex.id} ex={ex} t={computeTarget(ex, plan)} label={labels[i]} k={`p-${ex.id}`} phase={phase} now={i === 0} />;
           })
           : <div className="muted">Aucun exercice</div>}
       </div>
       <TimeLine day={nd} />
-      <button className="btn primary big" data-a="start" onClick={() => startSession(nd.id, ui.budget)}>Commencer la séance{ui.budget ? ` · ${ui.budget} min` : ''}</button>
+      <div className="start-bar"><button className="btn primary big" data-a="start" onClick={() => startSession(nd.id, ui.budget)}>Commencer la séance{ui.budget ? ` · ${ui.budget} min` : ''}</button></div>
       {(others.length > 0 || last) && (
         <div className="others">
           {others.length > 0 && <>

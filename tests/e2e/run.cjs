@@ -91,7 +91,7 @@ async function test(name, fn) {
     await test('présentation : affichée une fois, puis accessible depuis Profil et l\'accueil', async () => {
       const { ctx, p } = await newPage(browser, { tour: true });
       await p.waitForSelector('.tour');
-      for (let i = 0; i < 6; i++) await p.click('[data-a=tour-next]');
+      for (let i = 0; i < 2; i++) await p.click('[data-a=tour-next]');
       assert.equal(await p.textContent('[data-a=tour-next]'), 'C\'est parti');
       await p.click('[data-a=tour-next]');
       assert.equal(await p.locator('.tour').count(), 0);
@@ -155,13 +155,13 @@ async function test(name, fn) {
       // Superset alterné : 1:15 puis « Ensuite : Pompes », puis retour aux tractions
       await p.click('.mini[data-ei="1"]'); // passe aux tractions
       await p.click('[data-a=toggle][data-ei="1"][data-si="0"]');
-      assert.match(await p.textContent('#timer'), /Ensuite : B2 Pompes · série 1/);
+      assert.match(await p.textContent('#timer'), /Ensuite : B2 · Pompes · série 1/);
       await p.click('[data-a=toggle][data-ei="2"][data-si="0"]'); // l'écran est passé tout seul aux pompes
-      assert.match(await p.textContent('#timer'), /Ensuite : B1 Tractions lestées · série 2/);
+      assert.match(await p.textContent('#timer'), /Ensuite : B1 · Tractions lestées · série 2/);
       // Tout valider puis terminer
       await doAll(p);
       await p.click('[data-a=finish] >> nth=0');
-      assert.match(await p.textContent('#app'), /La prochaine fois/);
+      assert.match(await p.textContent('#app'), /la prochaine fois/);
       assert.equal(await S(p, () => window.muscu.state.sessions.length), 1);
       assert.deepEqual(p.errors, []);
     });
@@ -246,7 +246,7 @@ async function test(name, fn) {
       // Séance : l'entrée est étiquetée « force » ; la séance suivante progresse dans la phase (plus de recalcul)
       await S(p, () => { const { logic, state } = window.muscu; logic.startSession(state.program.days[0].id); });
       await p.waitForSelector('.focus');
-      assert.ok((await p.textContent('.focus .eyebrow')).includes('Force 4–6'));
+      assert.ok((await p.textContent('.focus .focus-meta')).includes('Force 4–6'));
       await doAll(p);
       await p.click('[data-a=finish] >> nth=0');
       const after = await S(p, (id) => {

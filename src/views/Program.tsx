@@ -78,11 +78,11 @@ function ExEditor({ ex, di, xi, label, list }: { ex: Exercise; di: number; xi: n
             {ex.superset && <div className="muted small">Alterné (A → repos → B → repos) : mets un repos sur chaque exercice. Enchaîné (A → B → repos) : « Enchaîner » sur le premier.</div>}
           </>}
           <div className="row" style={{ justifyContent: 'flex-end', marginTop: 8 }}>
-            <button className="icon-btn" aria-label="Monter" onClick={() => editProgram((p) => move(p.days[di].exercises, xi, -1))}>↑</button>
-            <button className="icon-btn" aria-label="Descendre" onClick={() => editProgram((p) => move(p.days[di].exercises, xi, 1))}>↓</button>
+            <button className="icon-btn" aria-label="Monter" onClick={() => editProgram((p) => move(p.days[di].exercises, xi, -1))}><Icon name="up" size="sm" /></button>
+            <button className="icon-btn" aria-label="Descendre" onClick={() => editProgram((p) => move(p.days[di].exercises, xi, 1))}><Icon name="down" size="sm" /></button>
             <button className="icon-btn danger" aria-label="Supprimer l'exercice" onClick={() => {
               if (confirm(`Supprimer « ${ex.name || 'cet exercice'} » ? L'historique est conservé.`)) editProgram((p) => { p.days[di].exercises.splice(xi, 1); });
-            }}>✕</button>
+            }}><Icon name="close" size="sm" /></button>
           </div>
         </div>
       )}
@@ -96,11 +96,11 @@ export function ProgramView() {
   const warn = an ? an.tips.filter((t) => t.level === 'warn').length : 0;
   return (
     <>
-      <div className="eyebrow muted">Programme actif</div>
-      <h1 style={{ marginBottom: 10 }}>{state.program.name}</h1>
+      <h1 style={{ marginBottom: 2 }}>{state.program.name}</h1>
+      <p className="muted" style={{ margin: '0 0 12px' }}>Programme actif · {days.length} séance{days.length > 1 ? 's' : ''} en rotation</p>
       <div className="row gap" style={{ flexWrap: 'nowrap', marginBottom: 12 }}>
-        <button className="btn sm grow" data-v="programs" onClick={() => go('programs')}><Icon name="list" size="sm" /> Mes programmes</button>
-        <button className="btn sm grow" data-a="go-generate" onClick={() => go('generate')}><Icon name="spark" size="sm" /> Générer</button>
+        <button className="btn sm grow" data-v="programs" onClick={() => go('programs')}><Icon name="list" size="sm" /> Programmes</button>
+        <button className="btn sm grow" data-a="go-generate" onClick={() => go('generate')}><Icon name="pen" size="sm" /> Générer</button>
       </div>
       {an && (
         <Section id="analysis" icon="chart" className={warn ? 'warn' : ''} title="Équilibre du programme"
@@ -111,7 +111,7 @@ export function ProgramView() {
         </Section>
       )}
       <CycleSection />
-      <p className="muted small" style={{ margin: '4px 0 10px' }}>Les séances tournent dans l'ordre. Touche un exercice pour le régler.</p>
+      <p className="muted small" style={{ margin: '14px 0 0' }}>Les séances tournent dans l'ordre. Touche un exercice pour le régler.</p>
       {days.map((d, di) => {
         const labels = groupLabels(d.exercises);
         return (
@@ -119,11 +119,11 @@ export function ProgramView() {
             <div className="row" style={{ flexWrap: 'nowrap' }}>
               <label className="field day-name grow">
                 <Field value={d.name} aria-label="Nom de la séance" onValue={(v) => { d.name = v; programChanged(); }} onDone={() => refresh()} /></label>
-              <button className="icon-btn" aria-label="Monter" onClick={() => editProgram((p) => move(p.days, di, -1))}>↑</button>
-              <button className="icon-btn" aria-label="Descendre" onClick={() => editProgram((p) => move(p.days, di, 1))}>↓</button>
+              <button className="icon-btn" aria-label="Monter" onClick={() => editProgram((p) => move(p.days, di, -1))}><Icon name="up" size="sm" /></button>
+              <button className="icon-btn" aria-label="Descendre" onClick={() => editProgram((p) => move(p.days, di, 1))}><Icon name="down" size="sm" /></button>
               <button className="icon-btn danger" aria-label="Supprimer la séance" onClick={() => {
                 if (confirm(`Supprimer « ${d.name} » ? L'historique est conservé.`)) editProgram((p) => { p.days.splice(di, 1); });
-              }}>✕</button>
+              }}><Icon name="close" size="sm" /></button>
             </div>
             {d.exercises.map((ex, xi) => <ExEditor key={ex.id} ex={ex} di={di} xi={xi} label={labels[xi]} list={d.exercises} />)}
             <button className="link" onClick={() => addExercise(di)}>+ Ajouter un exercice</button>

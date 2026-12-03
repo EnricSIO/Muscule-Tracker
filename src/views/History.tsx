@@ -1,4 +1,5 @@
 /* Historique des séances et progression par exercice. */
+import { Icon } from '../ui/Icon';
 import { exerciseTrend, targetRir, withOffset } from '../engine/science';
 import type { Exercise, SetLog } from '../engine/types';
 import { bwOffset, deleteSession, entryBest, exHistory, topWeight, volume } from '../state/logic';
@@ -37,16 +38,12 @@ function ExerciseDetail({ name }: { name: string }) {
   const trTxt = tr ? (tr.plateauWeeks ? `Plateau depuis ${tr.plateauWeeks} semaines` : tr.trend === 'up' ? 'En progression' : tr.trend === 'down' ? 'En baisse (fatigue ?)' : 'Stable') : '';
   return (
     <>
-      <button className="link" onClick={() => { ui.exName = null; refresh(); }}>← Tous les exercices</button>
-      <h2 style={{ margin: '6px 0 4px', fontSize: '1.3rem' }}>{name}</h2>
-      {trTxt ? <div className="muted small" style={{ marginBottom: 10 }}>{trTxt}</div> : <div style={{ height: 8 }} />}
-      <div className="kpis">
-        <div className="kpi"><div className="v">{best ? fmt(Math.round(best * 10) / 10) : '—'}</div><div className="k">1RM estimé max (kg)</div></div>
-        <div className="kpi"><div className="v">{bestW ? fmt(bestW) : '—'}</div><div className="k">Charge max (kg)</div></div>
-      </div>
+      <button className="link" onClick={() => { ui.exName = null; refresh(); }}><Icon name="chevron" size="xs" className="back-chev" /> Tous les exercices</button>
+      <h2 style={{ margin: '8px 0 4px', fontSize: 28 }}>{name}</h2>
+      <p className="context" style={{ margin: '0 0 6px' }}>{trTxt && <><b>{trTxt}</b> · </>}record 1RM estimé <b>{best ? `${fmt(Math.round(best * 10) / 10)} kg` : '—'}</b> · charge max <b>{bestW ? `${fmt(bestW)} kg` : '—'}</b></p>
       {pts.length >= 2
         ? <div className="card"><LineChart data={pts.map((p) => ({ x: p.t, y1: p.rm, y2: p.top }))} />
-          <div className="legend"><span><i style={{ background: 'var(--accent)' }} />1RM estimé</span><span><i style={{ background: 'var(--info)' }} />Charge de travail</span></div></div>
+          <div className="legend"><span><i style={{ color: 'var(--text)' }} />1RM estimé (kg)</span><span><i className="dash" style={{ color: 'var(--note)' }} />Charge la plus lourde de la séance (kg)</span></div></div>
         : <p className="muted small">Le graphique apparaît à partir de 2 séances.</p>}
       <div className="card"><ul className="hist-sets" style={{ margin: 0 }}>
         {[...pts].reverse().map((p, i) => <li key={i} style={{ border: 0, padding: '4px 0' }}><span className="muted small">{dateLabel(p.t)}{p.deload ? ' (décharge)' : ''}</span> — <span className="num">{setsLabel(p.sets)}</span></li>)}

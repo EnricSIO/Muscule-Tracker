@@ -1,5 +1,5 @@
 /* Séance en cours — mode focus : une série à la fois, le reste replié. */
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import { MUSCLES } from '../engine/science';
 import { isNum } from '../engine/util';
 import type { Active, ActiveEntry } from '../engine/types';
@@ -12,6 +12,8 @@ import { fmt, mmss, mmssRest, setsLabel } from '../state/format';
 import { Field, Why } from '../ui/common';
 import { PHASES } from '../engine/cycle';
 import { Icon } from '../ui/Icon';
+import { RestPanel } from '../ui/Shell';
+import { getTimer, onTimerChange } from '../state/timer';
 
 /** Exercice affiché en grand : celui choisi, sinon le premier qui a encore des séries à faire. */
 function focusIndex(a: Active): number {
@@ -82,11 +84,16 @@ function Stepper({ value, unit, onSet, step, id, f, placeholder }:
   );
 }
 
-function RirChips({ value, onPick, id, f }: { value: number | null | undefined; onPick: (v: string) => void; id: string; f: 'rir' | 'est' }) {
+function RirChips({ value, onPick, id, f, target }: { value: number | null | undefined; onPick: (v: string) => void; id: string; f: 'rir' | 'est'; target?: number | null }) {
+  // Sans saisie, le RIR cible est présélectionné : on ne touche que si c'est différent
+  const shown = isNum(value) ? value : isNum(target) ? Math.min(5, target) : null;
   return (
-    <div className="rir" role="group" aria-labelledby={`rirl-${f}`} data-set={id} data-f={f}>
+    <div className={`rir ${isNum(target) ? 'has-target' : ''}`} role="group" aria-labelledby={`rirl-${f}`} data-set={id} data-f={f}>
       {[0, 1, 2, 3, 4, 5].map((n) => (
-        <button key={n} className={`rc ${value === n ? 'on' : ''}`} aria-pressed={value === n} data-rir={n} onClick={() => onPick(value === n ? '' : String(n))}>{n === 5 ? '5+' : n}</button>
+        <button key={n} className={`rc ${shown === n ? 'on' : ''}`} aria-pressed={shown === n} data-rir={n}
+          aria-label={isNum(target) && target === n ? `${n}, cible` : undefined}
+          onClick={() => onPick(value === n ? '' : String(n))}>{n === 5 ? '5+' : n}
+          {isNum(target) && Math.min(5, target) === n && <span className="cible" aria-hidden="true">cible</span>}</button>
       ))}
     </div>
   );
@@ -104,32 +111,58 @@ function FocusCard({ a, ei }: { a: Active; ei: number }) {
   const wu = bw ? [] : warmupSets(e.sets[0]?.weight || 0, step);
   const id = `${ei}:${si}`;
   const groupMates = e.group ? a.entries.filter((x) => x.group === e.group && x !== e) : [];
+  const targetRir = science() && isNum(t.rir) ? t.rir : null;
+  const validate = () => {
+    if (s && !s.fail && state.settings.logRir && !isNum(s.rir) && isNum(targetRir)) setValue(ei, si, 'rir', String(targetRir));
+    toggleSet(ei, si); scrollTop();
+  };
+  const plates = !bw && s ? platesLabel(s.weight) : '';
+  const resting = !!useSyncExternalStore(onTimerChange, getTimer);
   return (
     <div className="focus" id={`ex-${ei}`}>
       <div className="focus-h">
         <div className="grow">
-          <div className="eyebrow">Exercice {ei + 1} / {a.entries.length}{e.group ? ` · superset ${e.label}` : ''}{e.ph && e.plan ? <span className="accent"> · {PHASES[e.ph].label} {e.plan.repMin}–{e.plan.repMax}</span> : null}</div>
+          {(e.group || (e.ph && e.plan)) && <div className="small muted focus-meta">{e.group ? `Superset ${e.label}` : ''}{e.group && e.ph ? ' · ' : ''}{e.ph && e.plan ? <span className="accent">{PHASES[e.ph].label} {e.plan.repMin}–{e.plan.repMax}</span> : null}</div>}
           <h2>{e.name}</h2>
         </div>
         <button className="icon-btn" data-a="sess-swap-open" data-ei={ei} aria-label="Remplacer cet exercice"
           onClick={() => { ui.swapEntry = ui.swapEntry === ei ? null : ei; ui.swapReason = 'busy'; refresh(); }}><Icon name="swap" size="sm" /></button>
       </div>
+      {!resting && <div className="focus-rx">
+        {ex && <>Cible <b>{s ? `${loadTxt(s.weight, bw)}${bw && !s.weight ? '' : ' kg'} · ` : ''}{e.sets.length}×{ex.repMin}–{ex.repMax}{isNum(targetRir) ? ` · RIR ${targetRir}` : ''}</b><br /></>}
+        {lastLabel(e).replace(/^d/, 'D')}
+      </div>}
       {e.swappedFrom && <div className="muted small">remplace {e.swappedFrom}</div>}
       {e.note && <div className="muted small" style={{ marginTop: 4 }}>{e.note}</div>}
-      {groupMates.length > 0 && <div className="small" style={{ color: 'var(--accent)', marginTop: 6 }}><Icon name="link" size="xs" /> avec {groupMates.map((x) => x.name).join(', ')}</div>}
+      {groupMates.length > 0 && <div className="small" style={{ color: 'var(--note)', marginTop: 6 }}><Icon name="link" size="xs" /> avec {groupMates.map((x) => x.name).join(', ')}</div>}
       {ui.swapEntry === ei && <SwapPanel ei={ei} />}
       {e.suggest && (
         <div className="hint up row" style={{ flexWrap: 'nowrap' }}><span className="grow">{e.suggest.msg}</span>
           <button className="btn sm primary" data-a="apply-sug" onClick={() => applySuggestion(ei)}>Appliquer</button>
-          <button className="icon-btn" aria-label="Ignorer" onClick={() => updateEntry(ei, (x) => { x.suggest = null; })}><Icon name="close" size="xs" /></button></div>
+          <button className="icon-btn" style={{ border: 0 }} aria-label="Ignorer" onClick={() => updateEntry(ei, (x) => { x.suggest = null; })}><Icon name="close" size="xs" /></button></div>
       )}
-      {e.sets.map((x, k) => x.done && (
-        <button key={k} className="done-set" onClick={() => toggleSet(ei, k)} aria-label={`Série ${k + 1} validée, toucher pour corriger`}>
-          <Icon name="check" size="xs" /> Série {k + 1} · {loadTxt(x.weight, bw)}{bw || x.weight ? ' kg' : ''} × {x.reps}{isNum(x.rir) ? ` · RIR ${x.rir}` : ''}{x.fail ? ' · échec' : ''}
-        </button>
-      ))}
+      <div className="sets">
+        {e.sets.map((x, k) => x.done ? (
+          <button key={k} className="done-set" onClick={() => toggleSet(ei, k)} aria-label={`Série ${k + 1} validée, toucher pour corriger`}>
+            <span>{k + 1}</span>
+            <span className="v">{loadTxt(x.weight, bw)}{bw || x.weight ? ' kg' : ''} × {x.reps}</span>
+            <span className="tick">{isNum(x.rir) ? `RIR ${x.rir} ` : ''}{x.fail ? 'échec ' : ''}✓</span>
+          </button>
+        ) : k === si ? (
+          <div key={k} className="set-now">
+            <b>Série {si + 1} sur {e.sets.length}{s.fail ? ' · jusqu\'à l\'échec' : ''}</b>
+            <span className="adj">
+              {e.sets.length > 1 && <button onClick={() => removeSet(ei)} aria-label="Retirer une série">− série</button>}
+              <button onClick={() => addSet(ei)} aria-label="Ajouter une série">+ série</button>
+            </span>
+          </div>
+        ) : (
+          <div key={k} className="set-todo"><span>{k + 1}</span><span>{loadTxt(x.weight, bw)}{bw || x.weight ? ' kg' : ''} × {x.reps || x.target}</span></div>
+        ))}
+      </div>
+      {/* Pendant le repos, le minuteur prend la place des consignes, juste au-dessus de la saisie : Valider reste à portée */}
+      <RestPanel current={e.name} />
       {s && <>
-        <div className="setlabel">Série {si + 1} sur {e.sets.length}{s.fail ? ' · jusqu\'à l\'échec' : ''}</div>
         <div className="steppers">
           <Stepper id={id} f="weight" unit={bw ? 'kg de lest' : 'kg'} step={step} value={s.weight ? fmt(s.weight) : bw ? '0' : ''} placeholder="0"
             onSet={(v) => setValue(ei, si, 'weight', v)} />
@@ -142,23 +175,18 @@ function FocusCard({ a, ei }: { a: Active; ei: number }) {
           <div className="muted small" style={{ marginTop: 6 }}>Estime ton RIR à {s.at} reps, puis continue jusqu'à l'échec et note le total. Ça calibre l'app.</div>
         </> : state.settings.logRir && <>
           <div className="rirl"><span id="rirl-rir">Reps en réserve</span> <button className="info-btn" aria-label="C'est quoi le RIR ?" aria-expanded={showWhy} onClick={() => setShowWhy(!showWhy)}><Icon name="info" size="sm" /></button></div>
-          <RirChips id={id} f="rir" value={s.rir} onPick={(v) => setValue(ei, si, 'rir', v)} />
+          <RirChips id={id} f="rir" value={s.rir} target={targetRir} onPick={(v) => setValue(ei, si, 'rir', v)} />
         </>}
-        <button className="btn primary big" data-a="toggle" data-ei={ei} data-si={si} onClick={() => { toggleSet(ei, si); scrollTop(); }}>Valider la série</button>
+        <button className="btn primary big validate" data-a="toggle" data-ei={ei} data-si={si} onClick={validate}>Valider la série {si + 1}</button>
+        {plates && <div className="plates">{plates}</div>}
       </>}
       <div className="focus-foot">
-        <span>{ex ? `${ex.repMin}–${ex.repMax} reps${science() && isNum(t.rir) ? ` · ${t.rir} RIR` : ''} · ` : ''}{lastLabel(e)}</span>
-      </div>
-      <div className="focus-foot">
-        <button className="link" onClick={() => setShowWhy(!showWhy)}>{showWhy ? 'Masquer' : 'Pourquoi ?'}</button>
-        {wu.length > 0 && <button className="link" onClick={() => updateEntry(ei, (x) => { x.showWarmup = !x.showWarmup; })}>Échauffement</button>}
-        <button className="link" onClick={() => addSet(ei)}>+ série</button>
-        {e.sets.length > 1 && <button className="link" onClick={() => removeSet(ei)}>− série</button>}
+        <button className="link" onClick={() => setShowWhy(!showWhy)} aria-expanded={showWhy}>{showWhy ? 'Masquer' : 'Pourquoi cette charge ?'}</button>
+        {wu.length > 0 && <button className="link" aria-expanded={!!e.showWarmup} onClick={() => updateEntry(ei, (x) => { x.showWarmup = !x.showWarmup; })}>Échauffement</button>}
       </div>
       {showWhy && <div className="hint"><b>{t.msg}</b><Why t={t} />
         {state.settings.logRir && <div className="muted small" style={{ marginTop: 8 }}>RIR = nombre de reps que tu aurais encore pu faire. 0 = échec.</div>}</div>}
       {e.showWarmup && wu.length > 0 && <div className="warmup">{wu.map(([ww, r]) => <div key={ww}><span>{fmt(ww)} kg × {r}</span><span className="muted">{platesLabel(ww)}</span></div>)}</div>}
-      {!bw && s && platesLabel(s.weight) && <div className="muted small" style={{ textAlign: 'center', marginTop: 6 }}>{platesLabel(s.weight)}</div>}
       {bw && !state.settings.bodyWeight && <div className="small" style={{ color: 'var(--warn)', textAlign: 'center', marginTop: 6 }}>Renseigne ton poids de corps (Profil) pour des calculs justes.</div>}
     </div>
   );
@@ -167,9 +195,12 @@ function FocusCard({ a, ei }: { a: Active; ei: number }) {
 export function Session() {
   const a = state.active!;
   const [notes, setNotesOpen] = useState(!!a.notes);
+  const [quit, setQuit] = useState(false);
+  const timer = useSyncExternalStore(onTimerChange, getTimer);
   const fi = focusIndex(a);
   const allDone = fi < 0;
-  const next = !allDone ? (() => {
+  const doneEx = a.entries.filter((e) => e.sets.every((s) => s.done)).length;
+  const next = !allDone && !timer ? (() => {
     const e = a.entries[fi]; const si = e.sets.findIndex((s) => !s.done);
     const up = upcoming({ ...a, entries: a.entries.map((x, i) => (i === fi ? { ...x, sets: x.sets.map((s, k) => (k === si ? { ...s, done: true } : s)) } : x)) }, fi, si);
     return up ? { e: a.entries[up.ei], si: up.si, rest: e.rest } : null;
@@ -178,19 +209,23 @@ export function Session() {
     <>
       <div className="stop">
         <div>
-          <div className="eyebrow">{a.dayName}{a.deload ? ' · décharge' : ''}{a.budget ? ` · ${a.budget.minutes} min` : ''}</div>
+          <div className="eyebrow">{a.dayName}{a.deload ? ' · décharge' : ''}{a.budget ? ` · ${a.budget} min` : ''}</div>
           <Clock start={a.start} />
         </div>
-        <div className="segs">{a.entries.map((e, i) => <i key={i} className={e.sets.every((s) => s.done) ? 'done' : i === fi ? 'now' : ''} />)}</div>
+        <div className="segs-wrap">
+          <span className="segs-n">{doneEx}/{a.entries.length} exercices</span>
+          <div className="segs" aria-hidden="true">{a.entries.map((e, i) => <i key={i} className={e.sets.every((s) => s.done) ? 'done' : i === fi ? 'now' : ''} />)}</div>
+        </div>
       </div>
       {allDone
-        ? <div className="focus" style={{ textAlign: 'center' }}><h2>Séance terminée</h2><p className="muted">Toutes les séries sont validées.</p>
+        ? <div className="focus"><RestPanel /><h2>Séance terminée</h2><p className="muted">Toutes les séries sont validées.</p>
             <button className="btn primary big" data-a="finish" onClick={finishSession}>Enregistrer la séance</button></div>
         : <FocusCard a={a} ei={fi} />}
       {next && (
         <div className="nextup"><span className="eyebrow">Ensuite</span>
           <span>{next.e.name} · série {next.si + 1}{next.rest ? ` · repos ${mmssRest(next.rest)}` : ' · enchaîne'}</span></div>
       )}
+      <h2 className="sh">La séance</h2>
       <div>
         {a.entries.map((e, i) => {
           if (i === fi) return null;
@@ -200,7 +235,7 @@ export function Session() {
           const bw = !!exOfEntry(e)?.bw;
           return (
             <button key={`${i}-${e.exId}`} className={`mini ${complete ? 'done' : ''}`} data-ei={i} onClick={() => { ui.focusEi = i; refresh(); scrollTop(); }}>
-              {complete ? <Icon name="check" size="sm" /> : <span className="lbl-badge" style={{ marginRight: 0 }}>{e.label}</span>}
+              {complete ? <Icon name="check" size="sm" /> : e.group ? <span className="lbl-badge" style={{ marginRight: 0 }}>{e.label}</span> : <span className="idx">{i + 1}</span>}
               <span className="grow">{e.name}</span>
               <span className="mv">{done ? `${done}/${e.sets.length}` : `${loadTxt(t.weight, bw)}${bw && !t.weight ? '' : ' kg'} · ${e.sets.length}×${t.reps[0] ?? ''}`}</span>
             </button>
@@ -208,12 +243,16 @@ export function Session() {
         })}
       </div>
       {notes
-        ? <div className="card" style={{ marginTop: 14 }}><label className="lbl" htmlFor="notes">Notes de séance</label>
+        ? <div className="card" style={{ marginTop: 10 }}><label className="lbl" htmlFor="notes">Notes de séance</label>
             <textarea id="notes" rows={3} placeholder="Sensations, sommeil, douleur…" defaultValue={a.notes} onChange={(ev) => setNotes(ev.target.value)} /></div>
         : <button className="link" style={{ marginTop: 10 }} onClick={() => setNotesOpen(true)}>+ Ajouter une note</button>}
+      <button className="btn big" data-a="finish" onClick={finishSession}>Terminer la séance</button>
       <div className="session-actions">
-        <button className="btn ghost danger" onClick={() => cancelSession(false)}>Abandonner</button>
-        <button className="btn grow" data-a="finish" onClick={finishSession}>Terminer la séance</button>
+        {quit
+          ? <div className="abandon"><span className="small">Abandonner ? Rien ne sera enregistré.</span>
+              <button className="btn sm danger" data-a="abandon-confirm" onClick={() => cancelSession(true)}>Abandonner</button>
+              <button className="link" onClick={() => setQuit(false)}>Continuer</button></div>
+          : <button className="link danger" data-a="abandon" onClick={() => setQuit(true)}>Abandonner la séance</button>}
       </div>
     </>
   );

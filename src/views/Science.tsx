@@ -1,5 +1,7 @@
 /* Page explicative : les règles du mode science-based et leurs sources. */
+import { Icon } from '../ui/Icon';
 import { REFS } from '../engine/science';
+import { Section } from '../ui/common';
 import { go } from '../state/store';
 import { refsLine } from '../state/format';
 
@@ -128,15 +130,18 @@ const SECTIONS: [string, string, string[]][] = [
 export function Science() {
   return (
     <>
-      <button className="link" onClick={() => go('more')}>← Retour</button>
-      <h1>Le mode science-based</h1>
-      <p className="muted">Chaque recommandation de l'app suit une règle tirée de la recherche en sciences du sport. Touche « Pourquoi ? » sur un exercice pour voir le raisonnement.</p>
+      <button className="link" onClick={() => go('more')}><Icon name="chevron" size="xs" className="back-chev" /> Retour</button>
+      <h1>Comment l'app décide</h1>
+      <p className="muted">Chaque recommandation suit une règle tirée de la recherche en sciences du sport. Touche une règle pour la lire, avec ses sources.</p>
       {SECTIONS.map(([title, body, refs]) => (
-        <section className="card" key={title}><h2>{title}</h2><p>{body}</p><div className="muted small">{refsLine(refs)}</div></section>
+        <Section key={title} id={`sci-${title}`} title={title.replace(/^\d+\.\s*/, '')} sub={`${refs.length} source${refs.length > 1 ? 's' : ''}`}>
+          <p style={{ marginTop: 0 }}>{body}</p><div className="refs">{refsLine(refs)}</div>
+        </Section>
       ))}
-      <section className="card"><h2>Références</h2>
+      <Section id="sci-refs" title="Toutes les références" sub={`${Object.keys(REFS).length} études`}>
         <ol className="ref-list">{Object.values(REFS).map((r) => <li key={r}>{r}</li>)}</ol>
-        <p className="muted small">Ces règles sont des moyennes issues d'études ; écoute aussi tes sensations, et en cas de douleur, consulte un professionnel.</p></section>
+      </Section>
+      <p className="muted small">Ces règles sont des moyennes issues d'études ; écoute aussi tes sensations, et en cas de douleur, consulte un professionnel.</p>
     </>
   );
 }

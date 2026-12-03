@@ -24,6 +24,7 @@ const PATHS: Record<string, string> = {
   book: '<path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2zM4 19V5M8 7h7" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
   gear: '<circle cx="12" cy="12" r="3" stroke-width="2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1" stroke-width="2" stroke-linecap="round"/>',
   sliders: '<path d="M4 7h10M18 7h2M4 17h4M12 17h8M16 5v4M10 15v4" stroke-width="2" stroke-linecap="round"/>',
+  pen: '<path d="M4 20l4.5-1 10-10a2.1 2.1 0 0 0-3-3l-10 10zM13.5 7.5l3 3" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
   save: '<path d="M12 4v11M7 10l5 5 5-5M5 20h14" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
 };
 

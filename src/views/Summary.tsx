@@ -11,27 +11,35 @@ export function Summary() {
   const nSets = s.entries.reduce((n, e) => n + e.sets.length, 0);
   const prs = s.prs || [];
   const labels = day ? groupLabels(day.exercises) : [];
+  const changes = day ? day.exercises.map((ex, i) => ({ ex, t: computeTarget(ex), label: labels[i] })) : [];
   return (
     <>
-      <div className="summary-big">Bravo</div>
-      <h1 style={{ textAlign: 'center' }}>{s.dayName}</h1>
-      <p className="muted" style={{ textAlign: 'center', marginTop: -6 }}>{dateLabel(s.date, { weekday: 'long', day: 'numeric', month: 'long' })}{s.deload ? ' · décharge' : ''}</p>
-      <div className="kpis two">
-        <div className="kpi"><div className="v">{duration(s.end - s.date)}</div><div className="k">Durée</div></div>
-        <div className="kpi"><div className="v">{nSets}</div><div className="k">Séries</div></div>
-        <div className="kpi"><div className="v">{fmt(Math.round(volume(s.entries)))}</div><div className="k">Volume (kg)</div></div>
-        <div className="kpi"><div className="v">{prs.length}</div><div className="k">Record{prs.length > 1 ? 's' : ''}</div></div>
+      <div className="done-head">
+        <span className="hand">{prs.length ? `${prs.length} record${prs.length > 1 ? 's' : ''} !` : 'Séance faite.'}</span>
+        <h1 style={{ marginTop: 6 }}>{s.dayName}</h1>
+        <div className="done-line">{dateLabel(s.date, { weekday: 'long', day: 'numeric', month: 'long' })}{s.deload ? ' · décharge' : ''} · <b>{duration(s.end - s.date)}</b> · <b>{nSets}</b> séries · {fmt(Math.round(volume(s.entries)))} kg soulevés</div>
       </div>
-      {prs.length > 0 && <div className="card">{prs.map((p) => <div className="pr" key={p.name}>Record · {p.name} : {fmt(Math.round(p.value * 10) / 10)} kg (1RM est., avant {fmt(Math.round(p.before * 10) / 10)})</div>)}</div>}
-      <div className="card"><ul className="hist-sets" style={{ margin: 0 }}>
-        {s.entries.map((e, i) => <li key={i} style={{ border: 0 }}><b>{e.name}</b><span className="muted num">{setsLabel(e.sets)}</span></li>)}
-      </ul>{s.notes && <p className="muted small" style={{ marginBottom: 0 }}>{s.notes}</p>}</div>
+      {prs.length > 0 && (
+        <div className="records">
+          {prs.map((p) => (
+            <div className="record" key={p.name}>
+              <div className="ex">{p.name}</div>
+              <div className="ba"><span className="before">{fmt(Math.round(p.before * 10) / 10)}</span><span className="after">{fmt(Math.round(p.value * 10) / 10)}</span><span className="unit">kg · 1RM estimé</span></div>
+            </div>
+          ))}
+        </div>
+      )}
       {day && <>
-        <h2 className="sh">La prochaine fois sur « {day.name} »</h2>
+        <h2 className="sh">Ce que je change la prochaine fois</h2>
         <div className="exlist">
-          {day.exercises.map((ex, i) => <TargetRow key={ex.id} ex={ex} t={computeTarget(ex)} label={labels[i]} k={`s-${ex.id}`} />)}
+          {changes.map(({ ex, t, label }) => <TargetRow key={ex.id} ex={ex} t={t} label={label} k={`s-${ex.id}`} />)}
         </div>
       </>}
+      <h2 className="sh">Ce que tu as fait</h2>
+      <ul className="hist-sets" style={{ marginTop: 0 }}>
+        {s.entries.map((e, i) => <li key={i} style={i === 0 ? { borderTop: 0 } : undefined}><b>{e.name}</b><span className="muted num">{setsLabel(e.sets)}</span></li>)}
+      </ul>
+      {s.notes && <p className="muted small">{s.notes}</p>}
       <button className="btn primary big" onClick={() => go('today')}>OK</button>
     </>
   );

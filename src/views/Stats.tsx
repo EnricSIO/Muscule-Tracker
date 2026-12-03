@@ -1,4 +1,5 @@
 /* Stats : bilan de la semaine, objectifs, chiffres clés, volume, assiduité. */
+import { Icon } from '../ui/Icon';
 import { useState } from 'react';
 import { MAJOR_MUSCLES, MUSCLES, plannedVolume, projectGoal, setRir, targetRir, volTarget, volumeByMuscle } from '../engine/science';
 import { isNum } from '../engine/util';
@@ -102,7 +103,7 @@ function Goals() {
           return (
             <div className="goal" key={g.id}>
               <div className="row between"><b>{g.name} → {fmt(g.target)} kg</b>
-                <button className="icon-btn danger" aria-label="Supprimer l'objectif" onClick={() => deleteGoal(g.id)}>✕</button></div>
+                <button className="icon-btn danger" aria-label="Supprimer l'objectif" onClick={() => deleteGoal(g.id)}><Icon name="close" size="sm" /></button></div>
               <div className="mbar" style={{ margin: '6px 0' }}><div className="mbar-fill good" style={{ width: `${pct}%` }} /></div>
               <div className="small"><span className="num">{pr.current ? `${r1(pr.current)} kg` : '—'}</span> / {fmt(g.target)} kg (1RM estimé)</div>
               <div className="muted small">{txt}</div>
@@ -151,13 +152,10 @@ export function StatsBody() {
   const report = weeklyReport();
   return (
     <>
-      <div className="kpis four">
-        <div className="kpi"><div className="v">{thisWeek}</div><div className="k">Cette semaine</div></div>
-        <div className="kpi"><div className="v">{streak}</div><div className="k">Sem. d'affilée</div></div>
-        <div className="kpi"><div className="v">{ss.length}</div><div className="k">Séances</div></div>
-        <div className="kpi"><div className="v">{prCount}</div><div className="k">Records</div></div>
-      </div>
-      {report.length > 0 && <><h2 className="sh">Bilan de la semaine</h2><div className="card"><TipsList items={report} /></div></>}
+      <p className="context" style={{ margin: '12px 0 0' }}>
+        <b>{thisWeek}/{state.settings.daysPerWeek}</b> cette semaine · <b>{streak} semaine{streak > 1 ? 's' : ''}</b> d'affilée · <b>{ss.length}</b> séance{ss.length > 1 ? 's' : ''}{ss.length ? ` depuis le ${dateLabel(ss[0].date, { day: 'numeric', month: 'short' })}` : ''} · <b>{prCount}</b> record{prCount > 1 ? 's' : ''}
+      </p>
+      {report.length > 0 && <><h2 className="sh">Bilan de la semaine</h2><TipsList items={report} /></>}
       <Goals />
       <h2 className="sh">Séries par muscle · 7 derniers jours</h2>
       <div className="card"><MuscleBars vol={vol7} />
@@ -181,7 +179,7 @@ export function StatsBody() {
           const h = (b.v / maxV) * (H - 34);
           return (
             <g key={i}>
-              <rect className="bar" x={i * bw + 4} y={H - 18 - h} width={bw - 8} height={Math.max(h, b.v ? 2 : 0)} rx={3} />
+              <rect className={`bar ${i === bars.length - 1 ? 'now' : ''}`} x={i * bw + 4} y={H - 18 - h} width={bw - 8} height={Math.max(h, b.v ? 2 : 0)} rx={1} />
               {b.v > 0 && <text className="axis" x={i * bw + bw / 2} y={H - 22 - h} textAnchor="middle">{b.v >= 1000 ? `${fmt(Math.round(b.v / 100) / 10)}t` : Math.round(b.v)}</text>}
               <text className="axis" x={i * bw + bw / 2} y={H - 5} textAnchor="middle">{dateLabel(b.t, { day: 'numeric', month: 'numeric' })}</text>
             </g>

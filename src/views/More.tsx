@@ -60,7 +60,7 @@ const authMsg = (e: unknown) => { const m = (e as { message?: string })?.message
 function Account() {
   const user = Sync.getUser();
   if (!Sync.enabled) {
-    return <><h2 className="sh">Compte</h2><div className="card"><p className="muted small" style={{ margin: 0 }}>Base de données non configurée : les données restent sur cet appareil. (Voir le README pour brancher Supabase.)</p></div></>;
+    return <><h2 className="sh">Compte</h2><div className="card"><p className="muted small" style={{ margin: 0 }}>Mode local : tes séances sont enregistrées sur ce téléphone uniquement. Pense à les exporter de temps en temps (Sauvegarde, plus bas).</p></div></>;
   }
   const submit = async (ev: React.FormEvent<HTMLFormElement>) => {
     ev.preventDefault();
@@ -180,8 +180,8 @@ export function More() {
           : <><button className="btn sm" onClick={startDeload}>Lancer une décharge maintenant</button>
             <p className="muted small" style={{ marginBottom: 0 }}>L'app te la propose d'elle-même quand la fatigue s'accumule ; ce bouton sert si tu te sens à plat.</p></>}</div>}
       </Section>
-      <Section id="engine" icon="gear" title="Moteur de calcul" sub={science() ? 'Science-based (recommandé)' : 'Classique'}>
-        <Chips value={st.engine} onPick={(v) => setOpt('engine', v)} options={[['science', 'Science-based'], ['classic', 'Classique']]} />
+      <Section id="engine" icon="gear" title="Moteur de calcul" sub={science() ? 'Scientifique (recommandé)' : 'Classique'}>
+        <Chips value={st.engine} onPick={(v) => setOpt('engine', v)} options={[['science', 'Scientifique'], ['classic', 'Classique']]} />
         <p className="muted small" style={{ marginBottom: 0 }}>{science()
           ? 'Charges calculées à partir de ton RIR et de ton 1RM estimé, ajustement pendant la séance, analyse du volume par muscle, détection de la fatigue et des plateaux.'
           : 'Double progression simple : +1 rep par séance, puis + incrément fixe, deload après plusieurs échecs.'}
@@ -209,10 +209,10 @@ export function More() {
         </div>
       </Section>
       <h2 className="sh">Aide</h2>
-      <div className="card menu">
-        <button className="menu-row" data-a="tour-open" onClick={openTour}><span className="section-ic"><Icon name="help" size="sm" /></span>
-          <span className="grow"><b>Découvrir l'app</b><span className="muted small">Les fonctionnalités en 7 écrans</span></span><Icon name="chevron" size="sm" className="muted" /></button>
-        <button className="menu-row" data-v="science" onClick={() => go('science')}><span className="section-ic"><Icon name="spark" size="sm" /></span>
+      <div className="menu">
+        <button className="menu-row" data-a="tour-open" onClick={openTour}>
+          <span className="grow"><b>Découvrir l'app</b><span className="muted small">L'essentiel en 3 écrans</span></span><Icon name="chevron" size="sm" className="muted" /></button>
+        <button className="menu-row" data-v="science" onClick={() => go('science')}>
           <span className="grow"><b>Comment ça marche</b><span className="muted small">Les calculs et les études derrière</span></span><Icon name="chevron" size="sm" className="muted" /></button>
       </div>
       <Section id="glossary" icon="book" title="Lexique" sub="RIR, série dure, 1RM estimé, décharge…"><Glossary /></Section>

@@ -43,12 +43,15 @@ export function Why({ t }: { t: Pick<Target, 'why' | 'refs'> }) {
   return <div className="why">{t.why}<Refs refs={t.refs} more /></div>;
 }
 
+const TIP_TAG = { good: 'bien', warn: 'à revoir', info: 'à noter' } as const;
+
 export function TipsList({ items }: { items: Note[] }) {
   return (
     <ul className="tips">
       {items.map((t, i) => (
-        <li key={i} className={t.level || 'info'}>{t.text}
-          {t.refs && t.refs.length > 0 && <div className="tip-refs">{refsLine(t.refs)}</div>}
+        <li key={i} className={t.level || 'info'}>
+          <span className="tip-tag">{TIP_TAG[t.level || 'info']}</span>
+          <span>{t.text}{t.refs && t.refs.length > 0 && <span className="tip-refs" style={{ display: 'block' }}>{refsLine(t.refs)}</span>}</span>
         </li>
       ))}
     </ul>
@@ -124,14 +127,13 @@ export function Card({ children, className = '', style }: { children: ReactNode;
 }
 
 /** Bloc repliable : titre + résumé d'une ligne ; le contenu n'apparaît qu'une fois ouvert. */
-export function Section({ id, icon, title, sub, children, className = '' }:
-  { id: string; icon?: IconName; title: ReactNode; sub?: ReactNode; children: ReactNode; className?: string }) {
+export function Section({ id, title, sub, children, className = '' }:
+  { id: string; /** conservé pour compat, plus affiché */ icon?: IconName; title: ReactNode; sub?: ReactNode; children: ReactNode; className?: string }) {
   const open = ui.sections.has(id);
   const toggle = () => { open ? ui.sections.delete(id) : ui.sections.add(id); refresh(); };
   return (
     <section className={`card section ${open ? 'open' : ''} ${className}`} data-section={id}>
       <button className="section-h" aria-expanded={open} data-a="section" data-id={id} onClick={toggle}>
-        {icon && <span className="section-ic"><Icon name={icon} size="sm" /></span>}
         <span className="grow"><b>{title}</b>{sub && <span className="muted small">{sub}</span>}</span>
         <Icon name="chevron" size="sm" className="section-chev" />
       </button>
