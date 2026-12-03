@@ -8,6 +8,7 @@ import { addGoal, deleteGoal, entryBest, exHistory, findEx, volume } from '../st
 import { refresh, science, state, ui } from '../state/store';
 import { DAY, WEEK, dateLabel, dayKey, fmt, norm, num, r1, refShort, startOfWeek } from '../state/format';
 import { More, MuscleBars, TipsList } from '../ui/common';
+import { compareWindows, journey, nextMilestones, progressSummary, tonnageEquivalent, type Milestone } from '../engine/progress';
 
 /** Bilan automatique des 7 derniers jours. */
 export function weeklyReport(): Note[] {
@@ -127,17 +128,121 @@ function Goals() {
   );
 }
 
+
+const tonsTxt = (kg: number) => `${fmt(Math.round(kg / 100) / 10)} t`;
+const hoursTxt = (min: number) => (min >= 60 ? `${fmt(Math.round(min / 6) / 10)} h` : `${Math.round(min)} min`);
+
+/** Valeur atteinte / cible d'un palier, dans son unité. */
+function msNumbers(m: Milestone): [string, string] {
+  if (m.family === 'tonnage') return [fmt(Math.round(Math.min(m.value, m.target) / 100) / 10), `${fmt(m.target / 1000)} t`];
+  if (m.family === 'time') return [fmt(Math.floor(Math.min(m.value, m.target) / 60)), `${fmt(m.target / 60)} h`];
+  if (m.family === 'strength') return [fmt(Math.round(m.value)), `${fmt(m.target)} kg`];
+  return [fmt(Math.min(m.value, m.target)), fmt(m.target)];
+}
+function msRemaining(m: Milestone): string {
+  const left = m.target - m.value;
+  switch (m.family) {
+    case 'sessions': return `Encore ${left} séance${left > 1 ? 's' : ''}.`;
+    case 'streak': return m.value ? `Encore ${left} semaine${left > 1 ? 's' : ''} sans en manquer une.` : 'Une séance par semaine suffit à tenir la série.';
+    case 'prs': return `Encore ${left} record${left > 1 ? 's' : ''}.`;
+    case 'tonnage': return `Encore ${tonsTxt(left)}.`;
+    case 'time': return `Encore ${hoursTxt(left)}.`;
+    default: return `Encore ${r1(left)} kg de 1RM estimé.`;
+  }
+}
+
+function Milestones({ ms }: { ms: Milestone[] }) {
+  const next = nextMilestones(ms, 3);
+  const done = ms.filter((m) => m.done).sort((a, b) => (b.at || 0) - (a.at || 0));
+  return (
+    <>
+      <h2 className="sh">Prochains paliers</h2>
+      <div className="ms-list">
+        {next.map((m) => {
+          const [v, t] = msNumbers(m);
+          return (
+            <div className="ms-row" key={m.id}>
+              <div className="ms-txt"><b>{m.label}</b><span className="muted small">{msRemaining(m)}</span></div>
+              <div className="ms-val num">{v}<small> / {t}</small></div>
+              <div className="ms-track" aria-hidden="true"><div style={{ width: `${Math.max(2, Math.min(100, (m.value / m.target) * 100))}%` }} /></div>
+            </div>
+          );
+        })}
+      </div>
+      {done.length > 0 && (
+        <details className="ms-done">
+          <summary><span>Paliers franchis</span><span className="num">{done.length}<span className="sr-only"> paliers</span><Icon name="chevron" size="xs" className="ms-chev" /></span></summary>
+          <ul>{done.map((m) => <li key={m.id}><span className="hand tick" aria-hidden="true">✓</span><span className="grow">{m.label}</span><span className="muted small">{dateLabel(m.at || 0, { day: 'numeric', month: 'short', year: '2-digit' })}</span></li>)}</ul>
+        </details>
+      )}
+    </>
+  );
+}
+
+function LastDays() {
+  const { cur, prev } = compareWindows(state.sessions, Date.now(), 30);
+  if (!cur.sessions && !prev.sessions) return null;
+  const rows: [string, number, number, (x: number) => string][] = [
+    ['Séances', cur.sessions, prev.sessions, (x) => fmt(x)],
+    ['Temps', cur.minutes, prev.minutes, hoursTxt],
+    ['Séries', cur.sets, prev.sets, (x) => fmt(x)],
+    ['Tonnage', cur.tonnage, prev.tonnage, tonsTxt],
+    ['Records', cur.prs, prev.prs, (x) => fmt(x)],
+  ];
+  return (
+    <>
+      <h2 className="sh">30 derniers jours</h2>
+      <div className="cmp" role="table" aria-label="30 derniers jours comparés aux 30 précédents">
+        <div className="cmp-head" role="row"><span role="columnheader"><span className="sr-only">Mesure</span></span><span role="columnheader">30 j d'avant</span><span role="columnheader">30 derniers j</span></div>
+        {rows.map(([label, c, p, f]) => {
+          const up = c > p * 1.001;
+          return (
+            <div className="cmp-row" role="row" key={label}>
+              <span role="cell">{label}</span>
+              <span role="cell" className="muted num">{f(p)}</span>
+              <span role="cell" className="cmp-cur num">{f(c)}{up && prev.sessions > 0 && <span className="hand v-up"> ↑</span>}</span>
+            </div>
+          );
+        })}
+      </div>
+    </>
+  );
+}
+
+function Journey({ totals }: { totals: { tonnage: number; minutes: number } }) {
+  const rows = journey(state.sessions, entryBest);
+  const eq = tonnageEquivalent(totals.tonnage);
+  if (!state.sessions.length) return null;
+  const top = ui.why.has('journey-all') ? rows : rows.slice(0, 5);
+  return (
+    <>
+      <h2 className="sh">Depuis le début</h2>
+      <p className="context" style={{ marginTop: 10 }}><b>{tonsTxt(totals.tonnage)}</b> soulevées en <b>{hoursTxt(totals.minutes)}</b> d'entraînement{eq ? <>, le poids d'environ {eq}</> : ''}.</p>
+      {rows.length ? (
+        <div className="jr-list">
+          {top.map((r) => (
+            <div className="jr-row" key={r.name}>
+              <div className="jr-txt"><b>{r.name}</b><span className="muted small">depuis le {dateLabel(r.since, { day: 'numeric', month: 'short' })} · {r.count} séances</span></div>
+              <div className="jr-val"><span className="jr-before num">{fmt(Math.round(r.first))}</span><span className="jr-after num">{fmt(Math.round(r.best))}<small> kg</small></span>
+                <span className={`jr-pct hand ${r.pct >= 0.5 ? 'v-up' : 'muted'}`}>{r.pct >= 0.5 ? `+${r1(r.pct)} %` : 'stable'}</span></div>
+            </div>
+          ))}
+          {rows.length > 5 && <div style={{ marginTop: 10 }}><button className="link small" aria-expanded={ui.why.has('journey-all')} onClick={() => { ui.why.has('journey-all') ? ui.why.delete('journey-all') : ui.why.add('journey-all'); refresh(); }}>{ui.why.has('journey-all') ? 'Masquer' : `Voir les ${rows.length - 5} autres`}</button></div>}
+          <p className="muted small" style={{ marginBottom: 0 }}>1RM estimé : ta première séance, barrée, puis ton meilleur.</p>
+        </div>
+      ) : <p className="muted small">Ta progression par exercice s'affiche après 3 séances d'un même exercice sur au moins 2 semaines.</p>}
+    </>
+  );
+}
+
 export function StatsBody() {
   const ss = state.sessions;
   const now = Date.now();
   const wk = startOfWeek(now);
   const thisWeek = ss.filter((s) => s.date >= wk).length;
-  const weeks = new Set(ss.map((s) => startOfWeek(s.date)));
-  let streak = 0; let w = wk;
-  if (!weeks.has(w)) w -= WEEK; // la semaine en cours ne casse pas la série
-  while (weeks.has(w)) { streak++; w = startOfWeek(w - 3 * DAY); }
-  const totalVol = volume(ss.flatMap((s) => s.entries));
-  const prCount = ss.reduce((n, s) => n + (s.prs || []).length, 0);
+  const prog = progressSummary(ss, { best: entryBest, bodyWeight: state.settings.bodyWeight });
+  const { streak, bestStreak } = prog;
+  const prCount = prog.totals.prs;
   const vol7 = volumeByMuscle(ss.filter((s) => s.date >= now - WEEK).flatMap((s) => s.entries), (e) => findEx(e.exId));
 
   const done = new Set(ss.map((s) => dayKey(s.date)));
@@ -153,9 +258,12 @@ export function StatsBody() {
   return (
     <>
       <p className="context" style={{ margin: '12px 0 0' }}>
-        <b>{thisWeek}/{state.settings.daysPerWeek}</b> cette semaine · <b>{streak} semaine{streak > 1 ? 's' : ''}</b> d'affilée · <b>{ss.length}</b> séance{ss.length > 1 ? 's' : ''}{ss.length ? ` depuis le ${dateLabel(ss[0].date, { day: 'numeric', month: 'short' })}` : ''} · <b>{prCount}</b> record{prCount > 1 ? 's' : ''}
+        <b>{thisWeek}/{state.settings.daysPerWeek}</b> cette semaine · <b>{streak} semaine{streak > 1 ? 's' : ''}</b> d'affilée{bestStreak > streak ? ` (record : ${bestStreak})` : ''} · <b>{ss.length}</b> séance{ss.length > 1 ? 's' : ''}{ss.length ? ` depuis le ${dateLabel(ss[0].date, { day: 'numeric', month: 'short' })}` : ''} · <b>{prCount}</b> record{prCount > 1 ? 's' : ''}
       </p>
       {report.length > 0 && <><h2 className="sh">Bilan de la semaine</h2><TipsList items={report} /></>}
+      <Milestones ms={prog.milestones} />
+      <LastDays />
+      <Journey totals={prog.totals} />
       <Goals />
       <h2 className="sh">Séries par muscle · 7 derniers jours</h2>
       <div className="card"><MuscleBars vol={vol7} />
@@ -186,7 +294,6 @@ export function StatsBody() {
           );
         })}
       </svg></div>
-      <p className="muted small">Volume total : {fmt(Math.round(totalVol))} kg</p>
     </>
   );
 }

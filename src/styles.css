@@ -494,3 +494,41 @@ input[type='checkbox'] { width: 20px; height: 20px; accent-color: var(--now); fl
 .back-chev { transform: rotate(180deg); vertical-align: -2px; }
 /* Valider reste toujours à portée du pouce, même quand le repos occupe la carte */
 .btn.validate { position: sticky; z-index: 5; bottom: calc(var(--nav-h) + env(safe-area-inset-bottom) + 10px); box-shadow: 0 0 0 10px var(--bg); }
+
+/* ---------- Progrès : paliers, 30 jours, parcours ---------- */
+.ms-list, .jr-list { margin-top: 4px; }
+.ms-row { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; align-items: end; padding: 12px 0 14px; border-bottom: 1px solid var(--line); }
+.ms-txt, .jr-txt { display: grid; gap: 2px; min-width: 0; }
+.ms-txt b, .jr-txt b { font-weight: 600; }
+.ms-val { font: 800 22px/1.05 var(--display); letter-spacing: -0.02em; white-space: nowrap; }
+.ms-val small, .jr-after small { font: 600 14px var(--body); color: var(--muted); letter-spacing: 0; }
+.ms-track { grid-column: 1 / -1; height: 4px; border-radius: 2px; background: rgba(236, 235, 227, 0.08); overflow: hidden; margin-top: 6px; }
+.ms-track > div { height: 100%; background: var(--up); border-radius: 2px; }
+.ms-done { border-bottom: 1px solid var(--line); }
+.ms-done summary { list-style: none; cursor: pointer; display: flex; justify-content: space-between; align-items: center; min-height: 48px; font-weight: 700; }
+.ms-done summary::-webkit-details-marker { display: none; }
+.ms-done summary .num { color: var(--muted); }
+.ms-done ul { list-style: none; margin: 0 0 10px; padding: 0; }
+.ms-done li { display: flex; align-items: baseline; gap: 10px; padding: 8px 0; border-top: 1px solid var(--line); }
+.ms-done .tick { color: var(--up); font-size: 17px; width: 14px; }
+.cmp { margin-top: 4px; }
+.cmp-head, .cmp-row { display: grid; grid-template-columns: 1fr 96px 112px; gap: 10px; align-items: baseline; }
+.cmp-head { padding: 10px 0 6px; border-bottom: 1.5px solid var(--line-strong); font: 600 13px/1.2 var(--body); color: var(--muted); }
+.cmp-head span:not(:first-child), .cmp-row span:not(:first-child) { text-align: right; }
+.cmp-row { padding: 10px 0; border-bottom: 1px solid var(--line); font-size: 15px; }
+.cmp-row .muted { font-size: 15px; }
+.cmp-cur { font: 800 22px/1.05 var(--display); letter-spacing: -0.02em; white-space: nowrap; }
+.cmp-cur .hand { font-size: 17px; }
+.jr-row { display: grid; grid-template-columns: 1fr auto; gap: 12px; align-items: center; padding: 12px 0; border-bottom: 1px solid var(--line); }
+.jr-val { display: grid; grid-template-columns: auto auto; align-items: baseline; justify-items: end; column-gap: 8px; }
+.jr-before { font: 600 15px var(--display); color: var(--muted); text-decoration: line-through 1.5px rgba(236, 235, 227, 0.5); }
+.jr-after { font: 800 22px/1.05 var(--display); letter-spacing: -0.02em; white-space: nowrap; }
+.jr-pct { grid-column: 1 / -1; font-size: 15px; }
+.ms-new { margin-top: 16px; border-top: 1.5px solid var(--line-strong); }
+.ms-new-row { display: flex; align-items: baseline; gap: 10px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+.ms-new-row .hand { color: var(--up); font-size: 17px; white-space: nowrap; }
+.ms-new-row b { font-weight: 700; }
+.ms-done summary .num { display: inline-flex; align-items: center; gap: 8px; }
+.ms-chev { transform: rotate(90deg); transition: transform 0.15s; }
+.ms-done[open] .ms-chev { transform: rotate(-90deg); }
+@media (prefers-reduced-motion: reduce) { .ms-chev { transition: none; } }

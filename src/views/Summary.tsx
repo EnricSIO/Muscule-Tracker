@@ -1,5 +1,6 @@
 /* Résumé de fin de séance. */
-import { computeTarget, findDay, groupLabels, volume } from '../state/logic';
+import { computeTarget, entryBest, findDay, groupLabels, volume } from '../state/logic';
+import { milestonesOf, progressSummary } from '../engine/progress';
 import { go, state, ui } from '../state/store';
 import { dateLabel, duration, fmt, setsLabel } from '../state/format';
 import { TargetRow, Today } from './Today';
@@ -10,12 +11,13 @@ export function Summary() {
   const day = findDay(s.dayId);
   const nSets = s.entries.reduce((n, e) => n + e.sets.length, 0);
   const prs = s.prs || [];
+  const crossed = milestonesOf(progressSummary(state.sessions, { best: entryBest, bodyWeight: state.settings.bodyWeight, now: s.end }).milestones, s.id);
   const labels = day ? groupLabels(day.exercises) : [];
   const changes = day ? day.exercises.map((ex, i) => ({ ex, t: computeTarget(ex), label: labels[i] })) : [];
   return (
     <>
       <div className="done-head">
-        <span className="hand">{prs.length ? `${prs.length} record${prs.length > 1 ? 's' : ''} !` : 'Séance faite.'}</span>
+        <span className="hand">{prs.length ? `${prs.length} record${prs.length > 1 ? 's' : ''} !` : crossed.length ? 'Palier franchi !' : 'Séance faite.'}</span>
         <h1 style={{ marginTop: 6 }}>{s.dayName}</h1>
         <div className="done-line">{dateLabel(s.date, { weekday: 'long', day: 'numeric', month: 'long' })}{s.deload ? ' · décharge' : ''} · <b>{duration(s.end - s.date)}</b> · <b>{nSets}</b> séries · {fmt(Math.round(volume(s.entries)))} kg soulevés</div>
       </div>
@@ -27,6 +29,11 @@ export function Summary() {
               <div className="ba"><span className="before">{fmt(Math.round(p.before * 10) / 10)}</span><span className="after">{fmt(Math.round(p.value * 10) / 10)}</span><span className="unit">kg · 1RM estimé</span></div>
             </div>
           ))}
+        </div>
+      )}
+      {crossed.length > 0 && (
+        <div className="ms-new">
+          {crossed.map((m) => <div className="ms-new-row" key={m.id}><span className="hand">Palier franchi</span><b>{m.label}</b></div>)}
         </div>
       )}
       {day && <>
