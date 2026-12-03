@@ -3,13 +3,14 @@ import { MUSCLES, analyzeProgram, defaultRest, effectiveRests, exerciseMuscles, 
 import { inferBodyweight } from '../engine/science';
 import type { Exercise, MuscleId } from '../engine/types';
 import {
-  addExercise, editProgram, exerciseNameDone, groupLabels, move, programChanged, restFallback, restFor, setExerciseField, setMuscle,
+  addExercise, editProgram, exerciseNameDone, groupLabels, moveDay, moveExercise, programChanged, restFallback, restFor, setExerciseField, setMuscle,
 } from '../state/logic';
 import { go, refresh, science, state, ui } from '../state/store';
 import { mmssRest } from '../state/format';
 import { Field, MuscleBars, Section, TipsList, numTxt } from '../ui/common';
 import { Icon } from '../ui/Icon';
 import { CycleSection } from '../ui/Cycle';
+import { useRef, useState, type PointerEvent as RPointerEvent } from 'react';
 
 function ExEditor({ ex, di, xi, label, list }: { ex: Exercise; di: number; xi: number; label: string; list: Exercise[] }) {
   const open = ui.openEx.has(ex.id);
@@ -77,15 +78,73 @@ function ExEditor({ ex, di, xi, label, list }: { ex: Exercise; di: number; xi: n
               onChange={(e) => editProgram((p) => { p.days[di].exercises[xi].superset = e.target.checked; })} /> Superset avec « {list[xi + 1].name || 'exercice suivant'} »</label>
             {ex.superset && <div className="muted small">Alterné (A → repos → B → repos) : mets un repos sur chaque exercice. Enchaîné (A → B → repos) : « Enchaîner » sur le premier.</div>}
           </>}
-          <div className="row" style={{ justifyContent: 'flex-end', marginTop: 8 }}>
-            <button className="icon-btn" aria-label="Monter" onClick={() => editProgram((p) => move(p.days[di].exercises, xi, -1))}><Icon name="up" size="sm" /></button>
-            <button className="icon-btn" aria-label="Descendre" onClick={() => editProgram((p) => move(p.days[di].exercises, xi, 1))}><Icon name="down" size="sm" /></button>
+          <div className="row between" style={{ marginTop: 8 }}>
+            {list.length > 1 ? <button className="link" data-a="reorder-open" onClick={() => { ui.reorder = di; refresh(); }}>Changer l'ordre</button> : <span />}
             <button className="icon-btn danger" aria-label="Supprimer l'exercice" onClick={() => {
               if (confirm(`Supprimer « ${ex.name || 'cet exercice'} » ? L'historique est conservé.`)) editProgram((p) => { p.days[di].exercises.splice(xi, 1); });
             }}><Icon name="close" size="sm" /></button>
           </div>
         </div>
       )}
+    </div>
+  );
+}
+
+
+/**
+ * Mode « changer l'ordre » d'une séance : glisser-déposer avec la poignée (doigt ou souris),
+ * ou flèches pour le clavier et les petits déplacements. La séance elle-même se déplace dans la rotation.
+ */
+function ReorderDay({ di }: { di: number }) {
+  const d = state.program.days[di];
+  const list = d.exercises;
+  const labels = groupLabels(list);
+  const ref = useRef<HTMLOListElement>(null);
+  const [drag, setDrag] = useState<{ from: number; to: number; dy: number; y0: number; h: number } | null>(null);
+  const down = (e: RPointerEvent<HTMLElement>, i: number) => {
+    const row = ref.current?.children[i] as HTMLElement | undefined;
+    if (!row) return;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    setDrag({ from: i, to: i, dy: 0, y0: e.clientY, h: row.getBoundingClientRect().height });
+  };
+  const moveP = (e: RPointerEvent<HTMLElement>) => {
+    if (!drag) return;
+    const dy = e.clientY - drag.y0;
+    const to = Math.max(0, Math.min(list.length - 1, drag.from + Math.round(dy / drag.h)));
+    setDrag({ ...drag, dy, to });
+  };
+  const up = () => { if (drag && drag.to !== drag.from) moveExercise(di, drag.from, drag.to); setDrag(null); };
+  // Décalage visuel des autres lignes pendant le glissé
+  const shift = (i: number) => {
+    if (!drag || i === drag.from) return 0;
+    if (drag.from < drag.to && i > drag.from && i <= drag.to) return -drag.h;
+    if (drag.from > drag.to && i < drag.from && i >= drag.to) return drag.h;
+    return 0;
+  };
+  return (
+    <div className="reorder">
+      <p className="muted small" style={{ margin: '4px 0 6px' }}>Fais glisser un exercice par sa poignée, ou utilise les flèches.</p>
+      <ol className={`ro-list ${drag ? 'dragging' : ''}`} ref={ref} aria-label={`Ordre des exercices de ${d.name}`}>
+        {list.map((ex, i) => (
+          <li key={ex.id} className={`ro-row ${drag?.from === i ? 'lifted' : ''} ${ex.superset || (i > 0 && list[i - 1].superset) ? 'in-ss' : ''}`}
+            style={{ transform: drag?.from === i ? `translateY(${drag.dy}px)` : shift(i) ? `translateY(${shift(i)}px)` : undefined }}>
+            <span className="ro-grip" role="presentation" onPointerDown={(e) => down(e, i)} onPointerMove={moveP} onPointerUp={up} onPointerCancel={() => setDrag(null)}>
+              <Icon name="grip" size="sm" /></span>
+            <span className="lbl-badge">{labels[i]}</span>
+            <span className="grow ro-name">{ex.name || 'Nouvel exercice'}</span>
+            <button className="icon-btn" aria-label={`Monter ${ex.name}`} disabled={i === 0} onClick={() => moveExercise(di, i, i - 1)}><Icon name="up" size="sm" /></button>
+            <button className="icon-btn" aria-label={`Descendre ${ex.name}`} disabled={i === list.length - 1} onClick={() => moveExercise(di, i, i + 1)}><Icon name="down" size="sm" /></button>
+          </li>
+        ))}
+      </ol>
+      {state.program.days.length > 1 && (
+        <div className="ro-day">
+          <span className="grow"><b>Place dans la rotation</b><br /><span className="muted small">Séance {di + 1} sur {state.program.days.length} : les séances s'enchaînent dans cet ordre.</span></span>
+          <button className="icon-btn" aria-label="Séance plus tôt dans la rotation" disabled={di === 0} onClick={() => moveDay(di, di - 1)}><Icon name="up" size="sm" /></button>
+          <button className="icon-btn" aria-label="Séance plus tard dans la rotation" disabled={di === state.program.days.length - 1} onClick={() => moveDay(di, di + 1)}><Icon name="down" size="sm" /></button>
+        </div>
+      )}
+      <button className="btn sm" data-a="reorder-done" style={{ marginTop: 10 }} onClick={() => { ui.reorder = null; refresh(); }}><Icon name="check" size="sm" /> Terminé</button>
     </div>
   );
 }
@@ -119,14 +178,15 @@ export function ProgramView() {
             <div className="row" style={{ flexWrap: 'nowrap' }}>
               <label className="field day-name grow">
                 <Field value={d.name} aria-label="Nom de la séance" onValue={(v) => { d.name = v; programChanged(); }} onDone={() => refresh()} /></label>
-              <button className="icon-btn" aria-label="Monter" onClick={() => editProgram((p) => move(p.days, di, -1))}><Icon name="up" size="sm" /></button>
-              <button className="icon-btn" aria-label="Descendre" onClick={() => editProgram((p) => move(p.days, di, 1))}><Icon name="down" size="sm" /></button>
+              {ui.reorder !== di && (d.exercises.length > 1 || days.length > 1) && <button className="btn sm" data-a="reorder-open" aria-label={`Changer l'ordre de ${d.name}`} onClick={() => { ui.reorder = di; refresh(); }}><Icon name="grip" size="sm" /> Ordre</button>}
               <button className="icon-btn danger" aria-label="Supprimer la séance" onClick={() => {
                 if (confirm(`Supprimer « ${d.name} » ? L'historique est conservé.`)) editProgram((p) => { p.days.splice(di, 1); });
               }}><Icon name="close" size="sm" /></button>
             </div>
-            {d.exercises.map((ex, xi) => <ExEditor key={ex.id} ex={ex} di={di} xi={xi} label={labels[xi]} list={d.exercises} />)}
-            <button className="link" onClick={() => addExercise(di)}>+ Ajouter un exercice</button>
+            {ui.reorder === di ? <ReorderDay di={di} /> : <>
+              {d.exercises.map((ex, xi) => <ExEditor key={ex.id} ex={ex} di={di} xi={xi} label={labels[xi]} list={d.exercises} />)}
+              <button className="link" onClick={() => addExercise(di)}>+ Ajouter un exercice</button>
+            </>}
           </section>
         );
       })}

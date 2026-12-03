@@ -352,6 +352,35 @@ async function test(name, fn) {
       assert.deepEqual(p.errors, []);
     });
 
+    /* ----- 7b. Programme : changer l'ordre (glisser-déposer, flèches, rotation) ----- */
+    await test('programme : changer l\'ordre des exercices et des séances', async () => {
+      const { p } = await newPage(browser);
+      await p.click('#nav [data-v=program]');
+      const names = () => S(p, () => window.muscu.state.program.days[0].exercises.map((e) => e.name));
+      const days = () => S(p, () => window.muscu.state.program.days.map((d) => d.name));
+      const before = await names();
+      const d0 = await days();
+      await p.locator('[data-a=reorder-open]').first().click();
+      // Glisser le 1er exercice de deux lignes vers le bas
+      const grip = p.locator('.ro-grip').nth(0);
+      const box = await grip.boundingBox();
+      const h = (await p.locator('.ro-row').nth(0).boundingBox()).height;
+      await p.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      await p.mouse.down();
+      for (let k = 1; k <= 8; k++) await p.mouse.move(box.x + box.width / 2, box.y + box.height / 2 + (2 * h * k) / 8);
+      await p.mouse.up();
+      const afterDrag = await names();
+      assert.deepEqual(afterDrag, [before[1], before[2], before[0], ...before.slice(3)]);
+      // Flèche : remonter le 3e
+      await p.click(`[aria-label="Monter ${before[0]}"]`);
+      assert.deepEqual((await names()).slice(0, 3), [before[1], before[0], before[2]]);
+      // La séance descend dans la rotation
+      if (d0.length > 1) { await p.click('[aria-label="Séance plus tard dans la rotation"]'); assert.deepEqual((await days()).slice(0, 2), [d0[1], d0[0]]); }
+      await p.click('[data-a=reorder-done]');
+      assert.equal(await p.locator('.ro-list').count(), 0);
+      assert.deepEqual(p.errors, []);
+    });
+
     /* ----- 8. Tous les écrans s'affichent sans erreur ni débordement ----- */
     await test('tous les écrans, sans erreur ni défilement horizontal', async () => {
       const { p } = await newPage(browser);

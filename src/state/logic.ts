@@ -777,6 +777,34 @@ export function move<T>(arr: T[], i: number, dir: number): void {
   if (j < 0 || j >= arr.length) return;
   [arr[i], arr[j]] = [arr[j], arr[i]];
 }
+/**
+ * Déplace un exercice de `from` à `to` dans sa séance (glisser-déposer ou flèches).
+ * Supersets : l'exercice quitte son groupe ; posé au milieu d'un groupe, il le rejoint,
+ * pour que les exercices liés restent toujours côte à côte.
+ */
+export function moveExercise(di: number, from: number, to: number): void {
+  editProgram((p) => {
+    const list = p.days[di]?.exercises;
+    if (!list || from === to || from < 0 || to < 0 || from >= list.length || to >= list.length) return;
+    const x = list[from];
+    // Dernier de son groupe : le précédent ne doit pas se lier à ce qui suivait
+    if (from > 0 && list[from - 1].superset && !x.superset) list[from - 1].superset = false;
+    x.superset = false;
+    list.splice(from, 1);
+    list.splice(to, 0, x);
+    if (to > 0 && list[to - 1].superset) x.superset = true;
+  });
+}
+/** Déplace une séance dans la rotation. */
+export function moveDay(from: number, to: number): void {
+  editProgram((p) => {
+    if (to < 0 || to >= p.days.length || from === to) return;
+    const [d] = p.days.splice(from, 1);
+    p.days.splice(to, 0, d);
+  });
+  if (ui.reorder === from) ui.reorder = to;
+  refresh();
+}
 /** Modifie le programme puis sauvegarde + synchronise. */
 export function editProgram(fn: (p: Program) => void): void {
   fn(state.program);

@@ -140,6 +140,8 @@ export interface UIState {
   recovery: boolean;
   why: Set<string>;
   openEx: Set<string>;
+  /** Séance en mode « changer l'ordre » (index), ou null. */
+  reorder: number | null;
   budget: number | null;
   goalForm: boolean;
   gen: { p: GenParams; result: { program: Program; notes: Note[] } | null } | null;
@@ -157,7 +159,7 @@ export interface UIState {
 
 export const ui: UIState = {
   view: 'today', histTab: 'overview', exName: null, summaryId: null, calcWeight: '',
-  authMode: 'login', authBusy: false, recovery: false, why: new Set(), openEx: new Set(),
+  authMode: 'login', authBusy: false, recovery: false, why: new Set(), openEx: new Set(), reorder: null,
   budget: null, goalForm: false, gen: null, genSwap: null, swapEntry: null, swapReason: 'busy', toast: null, focusEi: null,
   tour: null, sections: new Set(),
 };

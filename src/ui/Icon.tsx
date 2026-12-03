@@ -7,6 +7,7 @@ const PATHS: Record<string, string> = {
   info: '<circle cx="12" cy="12" r="9" stroke-width="2"/><path d="M12 11v5M12 8h.01" stroke-width="2" stroke-linecap="round"/>',
   check: '<path d="M5 12l4 4 10-10" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>',
   swap: '<path d="M7 7h11l-3-3M17 17H6l3 3" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
+  grip: '<path d="M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01" stroke-width="3.2" stroke-linecap="round"/>',
   up: '<path d="M12 19V5M6 11l6-6 6 6" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>',
   down: '<path d="M12 5v14M6 13l6 6 6-6" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>',
   plus: '<path d="M12 6v12M6 12h12" stroke-width="2.5" stroke-linecap="round"/>',

@@ -532,3 +532,15 @@ input[type='checkbox'] { width: 20px; height: 20px; accent-color: var(--now); fl
 .ms-chev { transform: rotate(90deg); transition: transform 0.15s; }
 .ms-done[open] .ms-chev { transform: rotate(-90deg); }
 @media (prefers-reduced-motion: reduce) { .ms-chev { transition: none; } }
+
+/* ---------- Programme : changer l'ordre ---------- */
+.ro-list { list-style: none; margin: 0; padding: 0; border-top: 1.5px solid var(--line-strong); }
+.ro-row { display: flex; align-items: center; gap: 8px; min-height: 56px; border-bottom: 1px solid var(--line); background: var(--bg); position: relative; transition: transform 0.18s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.ro-row.in-ss { background: linear-gradient(var(--note-soft), var(--note-soft)), var(--bg); }
+.ro-list.dragging .ro-row.lifted { transition: none; z-index: 2; box-shadow: 0 8px 22px rgba(0, 0, 0, 0.45); border-top: 1px solid var(--line-strong); }
+.ro-grip { width: 44px; height: 52px; margin-left: -8px; display: grid; place-items: center; color: var(--muted); cursor: grab; touch-action: none; flex: none; }
+.ro-list.dragging .ro-grip { cursor: grabbing; }
+.ro-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ro-row .icon-btn:disabled, .ro-day .icon-btn:disabled { opacity: 0.3; cursor: default; }
+.ro-day { display: flex; align-items: center; gap: 8px; padding: 12px 0; border-bottom: 1px solid var(--line); margin-top: 6px; }
+@media (prefers-reduced-motion: reduce) { .ro-row { transition: none; } }
