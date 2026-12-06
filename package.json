@@ -2,7 +2,7 @@
   "name": "muscule-tracker",
   "private": true,
   "version": "2.0.0",
-  "description": "Suivi d'entraînement musculation science-based (PWA)",
+  "description": "Coach de musculation qui prescrit charges et séries à partir des études scientifiques (PWA hors ligne, React + TypeScript + Supabase)",
   "type": "module",
   "scripts": {
     "dev": "vite",
