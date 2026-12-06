@@ -381,6 +381,27 @@ async function test(name, fn) {
       assert.deepEqual(p.errors, []);
     });
 
+    /* ----- 7c. Programme : dupliquer une séance ----- */
+    await test('programme : dupliquer une séance', async () => {
+      const { p } = await newPage(browser);
+      await p.click('#nav [data-v=program]');
+      const days = () => S(p, () => window.muscu.state.program.days.map((d) => ({ id: d.id, name: d.name, ex: d.exercises.map((e) => e.name), ids: d.exercises.map((e) => e.id) })));
+      const d0 = await days();
+      await p.locator('[data-a=dup-day]').first().click();
+      const d1 = await days();
+      assert.equal(d1.length, d0.length + 1);
+      const ci = d1.findIndex((d) => !d0.some((x) => x.id === d.id));
+      const copy = d1[ci];
+      assert.deepEqual(copy.ex, d0[0].ex);
+      assert.notEqual(copy.id, d0[0].id);
+      assert.ok(copy.ids.every((id) => !d0[0].ids.includes(id)));
+      assert.ok(!d0.some((d) => d.name === copy.name), `nom libre : ${copy.name}`);
+      // Modifier la copie ne touche pas l'originale
+      await p.evaluate((ci) => { window.muscu.logic.setExerciseField(ci, 0, 'sets', '5'); }, ci);
+      assert.notEqual(await S(p, () => window.muscu.state.program.days[0].exercises[0].sets), 5);
+      assert.deepEqual(p.errors, []);
+    });
+
     /* ----- 8. Tous les écrans s'affichent sans erreur ni débordement ----- */
     await test('tous les écrans, sans erreur ni défilement horizontal', async () => {
       const { p } = await newPage(browser);

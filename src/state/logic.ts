@@ -805,6 +805,37 @@ export function moveDay(from: number, to: number): void {
   if (ui.reorder === from) ui.reorder = to;
   refresh();
 }
+/** Nom de la copie : « Haut A » → « Haut B » (première lettre libre), sinon « Jambes (copie) ». */
+export function copyDayName(name: string, taken: string[]): string {
+  const used = new Set(taken.map(norm));
+  const m = /^(.*?)\s*([A-Z])$/.exec(name.trim());
+  if (m) {
+    for (let c = m[2].charCodeAt(0) + 1; c <= 90; c++) {
+      const n = `${m[1]} ${String.fromCharCode(c)}`.trim();
+      if (!used.has(norm(n))) return n;
+    }
+  }
+  let n = `${name.trim()} (copie)`;
+  for (let k = 2; used.has(norm(n)); k++) n = `${name.trim()} (copie ${k})`;
+  return n;
+}
+/** Duplique une séance juste après l'originale. Les exercices gardent leur nom, donc leur historique et leurs charges. */
+export function duplicateDay(di: number): string | null {
+  const src = state.program.days[di];
+  if (!src) return null;
+  const d: Day = JSON.parse(JSON.stringify(src));
+  d.id = uid();
+  d.name = copyDayName(src.name, state.program.days.map((x) => x.name));
+  for (const e of d.exercises) { e.id = uid(); delete e.pain; }
+  // Placée après la dernière séance de la même série (« Haut A », « Haut B »… → après « Haut B »), sinon juste après l'originale
+  const fam = /^(.*?)\s*[A-Z]$/.exec(d.name)?.[1].trim();
+  let at = di;
+  if (fam !== undefined) state.program.days.forEach((x, i) => { if (/^(.*?)\s*[A-Z]$/.exec(x.name.trim())?.[1].trim() === fam) at = Math.max(at, i); });
+  ui.reorder = null;
+  editProgram((p) => { p.days.splice(at + 1, 0, d); });
+  toast(`« ${d.name} » créée à partir de « ${src.name} »`);
+  return d.id;
+}
 /** Modifie le programme puis sauvegarde + synchronise. */
 export function editProgram(fn: (p: Program) => void): void {
   fn(state.program);

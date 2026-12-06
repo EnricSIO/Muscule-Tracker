@@ -3,7 +3,7 @@ import { MUSCLES, analyzeProgram, defaultRest, effectiveRests, exerciseMuscles, 
 import { inferBodyweight } from '../engine/science';
 import type { Exercise, MuscleId } from '../engine/types';
 import {
-  addExercise, editProgram, exerciseNameDone, groupLabels, moveDay, moveExercise, programChanged, restFallback, restFor, setExerciseField, setMuscle,
+  addExercise, duplicateDay, editProgram, exerciseNameDone, groupLabels, moveDay, moveExercise, programChanged, restFallback, restFor, setExerciseField, setMuscle,
 } from '../state/logic';
 import { go, refresh, science, state, ui } from '../state/store';
 import { mmssRest } from '../state/format';
@@ -174,7 +174,7 @@ export function ProgramView() {
       {days.map((d, di) => {
         const labels = groupLabels(d.exercises);
         return (
-          <section className="card" key={d.id}>
+          <section className="card" key={d.id} data-day={d.id}>
             <div className="row" style={{ flexWrap: 'nowrap' }}>
               <label className="field day-name grow">
                 <Field value={d.name} aria-label="Nom de la séance" onValue={(v) => { d.name = v; programChanged(); }} onDone={() => refresh()} /></label>
@@ -185,7 +185,13 @@ export function ProgramView() {
             </div>
             {ui.reorder === di ? <ReorderDay di={di} /> : <>
               {d.exercises.map((ex, xi) => <ExEditor key={ex.id} ex={ex} di={di} xi={xi} label={labels[xi]} list={d.exercises} />)}
-              <button className="link" onClick={() => addExercise(di)}>+ Ajouter un exercice</button>
+              <div className="day-foot">
+                <button className="link" onClick={() => addExercise(di)}>+ Ajouter un exercice</button>
+                {d.exercises.length > 0 && <button className="link" data-a="dup-day" aria-label={`Dupliquer ${d.name}`} onClick={() => {
+                  const id = duplicateDay(di);
+                  if (id) requestAnimationFrame(() => document.querySelector(`[data-day="${id}"]`)?.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }));
+                }}>Dupliquer la séance</button>}
+              </div>
             </>}
           </section>
         );

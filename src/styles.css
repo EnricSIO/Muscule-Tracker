@@ -544,3 +544,7 @@ input[type='checkbox'] { width: 20px; height: 20px; accent-color: var(--now); fl
 .ro-row .icon-btn:disabled, .ro-day .icon-btn:disabled { opacity: 0.3; cursor: default; }
 .ro-day { display: flex; align-items: center; gap: 8px; padding: 12px 0; border-bottom: 1px solid var(--line); margin-top: 6px; }
 @media (prefers-reduced-motion: reduce) { .ro-row { transition: none; } }
+
+/* Pied de séance : ajouter un exercice à gauche, dupliquer la séance à droite */
+.day-foot { display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; }
+.card[data-day] { scroll-margin-top: 16px; }
