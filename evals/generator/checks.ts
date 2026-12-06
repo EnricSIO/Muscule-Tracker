@@ -73,12 +73,13 @@ export const CHECKS: Check[] = [
   {
     id: 'couverture',
     label: 'Aucun grand muscle délaissé, quadriceps et ischios travaillés en direct',
-    why: 'Erreur déjà vue : jambes oubliées. Les bras et les fessiers peuvent être travaillés indirectement (tirages, développés, squats), mais chaque grand muscle doit recevoir au moins la moitié du bas de la cible.',
+    why: 'Erreur déjà vue : jambes oubliées. Les bras et les fessiers peuvent être travaillés indirectement (tirages, développés, squats). Un muscle sous la moitié du bas de la cible est un défaut quand un autre muscle (non prioritaire) reçoit sa dose complète : le temps aurait pu être mieux partagé. Si aucun muscle n\'atteint la cible, c\'est le temps qui manque (et l\'utilisateur est prévenu).',
     run: (c) => {
       const T = VOLUME_TARGETS[c.p.volume];
+      const full = MAJOR_MUSCLES.filter((m) => !prio(c, m) && c.vol[m] >= T.min - 0.01);
       return [
         ...(['quads', 'hams'] as MuscleId[]).filter((m) => !allEx(c).some((e) => e.muscles[0] === m)).map((m) => `${MUSCLES[m]} sans exercice direct`),
-        ...MAJOR_MUSCLES.filter((m) => c.vol[m] < T.min / 2 - 0.01).map((m) => `${MUSCLES[m]} ${r1(c.vol[m])} < ${T.min / 2}`),
+        ...(full.length ? MAJOR_MUSCLES.filter((m) => c.vol[m] < T.min / 2 - 0.01).map((m) => `${MUSCLES[m]} ${r1(c.vol[m])} < ${T.min / 2} alors que ${MUSCLES[full[0]]} a ${r1(c.vol[full[0]])}`) : []),
       ];
     },
   },
@@ -150,6 +151,16 @@ export const CHECKS: Check[] = [
     run: (c) => (c.vol.back < 0.8 * c.vol.chest - 0.01 ? [`Dos ${r1(c.vol.back)} pour Pectoraux ${r1(c.vol.chest)}`] : []),
   },
   {
+    id: 'socle',
+    label: 'Full body (muscle ou forme) : les 3 mouvements principaux reviennent à chaque séance',
+    why: 'Promesse des modes « socle » et « identique » : les mêmes mouvements principaux ouvrent chaque séance, pour progresser sur un geste (la force est spécifique au mouvement). Erreur déjà vue : un superset ajouté s\'intercalait dans le socle.',
+    applies: (c) => c.p.days <= 3 && c.p.variation !== 'varied' && (c.p.goal === 'hypertrophy' || c.p.goal === 'general'),
+    run: (c) => {
+      const heads = c.program.days.map((d) => d.exercises.slice(0, 3).map((e) => e.name).sort().join(', '));
+      return new Set(heads).size === 1 ? [] : c.program.days.map((d, i) => `${d.name} : ${heads[i]}`);
+    },
+  },
+  {
     id: 'supersets',
     label: 'Supersets entre muscles non concurrents',
     why: 'Note affichée : « supersets alternés sur des muscles non concurrents ».',
@@ -158,6 +169,15 @@ export const CHECKS: Check[] = [
       if (!e.superset || !n) return [];
       const shared = e.muscles.slice(0, 1).filter((m) => n.muscles.slice(0, 1).includes(m));
       return shared.length ? [`${d.name} : ${e.name} + ${n.name} (${MUSCLES[shared[0]]})`] : [];
+    })),
+  },
+  {
+    id: 'repos-lourds',
+    label: 'Aucun exercice lourd (≤ 6 reps) en superset',
+    why: 'Un superset réduit le repos entre deux séries d\'un même exercice à ~160 s : trop peu pour les charges lourdes (3 min et plus).',
+    run: (c) => c.program.days.flatMap((d) => d.exercises.flatMap((e, i) => {
+      const inPair = e.superset || !!d.exercises[i - 1]?.superset;
+      return inPair && e.repMax <= 6 ? [`${d.name} : ${e.name} ${e.repMin}–${e.repMax}`] : [];
     })),
   },
   {

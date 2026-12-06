@@ -44,6 +44,7 @@ test('évaluation du générateur', () => {
   const stats = Object.fromEntries(CHECKS.map((c) => [c.id, { n: 0, ok: 0, slices: {} as Record<string, { n: number; ok: number }>, examples: [] as string[] }]));
   const worst: { p: GenParams; failed: string[]; details: string[] }[] = [];
   let allOk = 0;
+  const byDays: Record<string, { n: number; ok: number }> = {};
 
   for (const p of cases) {
     const ctx = context(p);
@@ -66,6 +67,8 @@ test('évaluation du générateur', () => {
         if (s.examples.length < 5) s.examples.push(`${describe(p)} → ${problems.slice(0, 2).join(' ; ')}`);
       }
     }
+    const cell = (byDays[`${p.days}|${p.duration}`] ||= { n: 0, ok: 0 });
+    cell.n++; if (!failed.length) cell.ok++;
     if (!failed.length) allOk++;
     else worst.push({ p, failed, details });
   }
@@ -85,6 +88,10 @@ test('évaluation du générateur', () => {
     const delta = b === undefined ? '' : scores[c.id] > b + TOLERANCE ? ' ▲' : scores[c.id] < b - TOLERANCE ? ' ▼' : '';
     L.push(`| ${c.label} | ${f1(scores[c.id])} %${delta} | ${b === undefined ? '–' : `${f1(b)} %`} | ${s.n} |`);
   }
+  L.push('', '## Programmes sans défaut, par séances et durée', '');
+  const durs = [...new Set(cases.map((c) => c.duration))];
+  L.push(`| | ${durs.map((d) => `${d} min`).join(' | ')} |`, `|---|${durs.map(() => '---:').join('|')}|`);
+  for (const n of [...new Set(cases.map((c) => c.days))]) L.push(`| ${n} séances | ${durs.map((d) => `${f1(pct(byDays[`${n}|${d}`].ok, byDays[`${n}|${d}`].n))} %`).join(' | ')} |`);
   L.push('', '## Où ça coince', '');
   for (const c of CHECKS) {
     const s = stats[c.id];

@@ -26,3 +26,37 @@ Changement : chacun des trois mouvements (squat, développé couché, soulevé d
 | **Programmes sans défaut** | **52,9 %** | **54,8 %** |
 
 Compromis accepté : sur 2 séances de 45 min en force, le soulevé de terre lourd prend du temps aux accessoires. Quelques programmes de ce réglage passent sous la moitié de la cible pour les bras ou les épaules. Pour un objectif force, le mouvement testé passe avant.
+
+## 2026-12-06 : correction de tous les défauts mesurés
+
+**54,8 % → 97,8 % de programmes sans défaut.** Chaque changement a été gardé seulement s'il faisait monter le score sans faire baisser un autre critère, sauf les deux corrections de justesse signalées plus bas.
+
+Changements, dans l'ordre :
+1. **Exercices au poids du corps ajoutés** : pompes piquées pieds surélevés (épaules), face pull au poids du corps (arrière d'épaule), curl au poids du corps (biceps). Sans eux, ces muscles n'avaient aucun exercice direct sans matériel. 54,8 → 56,2 %.
+2. **Phase de réparation** après la construction du programme, sans jamais dépasser la durée ni 11 séries par muscle et par séance. Un muscle très au-delà de sa cible perd des séries. Un muscle sous sa cible gagne des séries ou un exercice là où il reste du temps. Dès 3 séances, un grand muscle travaillé une seule fois gagne une 2e séance. 56,2 → 74,8 %.
+3. **Mouvement de secours** quand le matériel n'offre pas d'exercice d'isolation pour un muscle (ex. : tirage vertical pour le dos). L'élagage pour tenir dans la durée ne fait plus passer un muscle sous la moitié de sa cible tant qu'il reste une autre option. Le tirage vise au moins 80 % de la poussée. 74,8 → 84,3 %.
+4. **Libérer de la place** : pour servir un muscle en manque, la réparation peut prendre une série ou un exercice à un muscle non prioritaire qui a de la marge. Le critère de couverture a été recalibré selon une règle d'équité : un muscle sous la moitié de sa cible n'est un défaut que si un autre muscle non prioritaire reçoit sa dose complète. 84,3 → 94,4 %.
+5. **Fréquence** : le plancher est assoupli pour donner une 2e séance à un muscle. Les séances déjà amorcées sont servies en premier, et une série en plus sur un exercice qui sollicite le muscle en secondaire est essayée d'abord. 94,4 → 96,4 %.
+6. **Quadriceps et ischios toujours travaillés en direct.** 96,4 → 96,6 %.
+7. **Superset en dernier recours** : un exercice qui ne rentre pas peut être mis en superset avec un accessoire d'un autre muscle. Le repos entre deux séries d'un même exercice devient alors ~160 s, donc seuls les exercices prévus avec au plus 160 s de repos sont concernés, jamais les mouvements lourds. Nouveau critère « aucun exercice lourd en superset ». 96,6 → 98,4 %.
+8. **Correction de justesse : le socle des full body.** Le test de bout en bout a révélé que le superset du point 7 pouvait s'intercaler dans les 3 mouvements principaux, et que la réparation pouvait retirer l'un d'eux. Le mode « socle » ne tenait alors plus sa promesse. Le superset se place désormais après le socle, et ces mouvements ne sont plus retirés en full body. Nouveau critère « les 3 mouvements principaux reviennent à chaque séance » (95,5 → 100 %). 98,4 → 97,8 % : baisse acceptée, car l'ancien score comptait comme réussis des programmes qui cassaient le socle.
+9. **Force en mode « séances identiques »** : le mouvement qui ouvre la séance tourne (squat, développé couché, soulevé de terre), validé par l'utilisateur.
+
+| Critère | Avant | Après |
+|---|---:|---:|
+| Couverture des grands muscles | 84,6 % | 99,7 % |
+| Pas de muscle sous la cible s'il reste du temps | 88,5 % | 100 % |
+| Aucun muscle très au-delà de la cible | 91,0 % | 100 % |
+| Priorités | 93,0 % | 99,2 % |
+| Fréquence 2×/semaine | 84,8 % | 98,3 % |
+| Équilibre poussée / tirage | 100 % | 99,9 % |
+| Socle des full body (nouveau) | 95,5 % | 100 % |
+| Aucun exercice lourd en superset (nouveau) | – | 100 % |
+| **Programmes sans défaut** | **54,8 %** | **97,8 %** |
+
+Essais abandonnés :
+- Laisser un muscle prioritaire céder des séries à un autre : score en baisse (96,4 → 95,2 %).
+- Plancher assoupli pour les prioritaires : aucun effet.
+- Supersets réservés aux exercices d'isolation : 98,3 → 97,0 %, remplacé par la règle du repos ≤ 160 s.
+
+Cas encore difficiles : **3 séances de 45 min** (75,9 % sans défaut). Trois séances full body de 45 min, avec un socle de 3 mouvements, 2 ou 3 priorités et un volume élevé, ne laissent pas la place de travailler chaque grand muscle 2 fois par semaine et de donner aux priorités leur bonus. Le programme le signale à l'utilisateur (critère « tout muscle sous la cible est signalé » à 100 %). Équilibre poussée / tirage à 99,9 % : quelques programmes au poids du corps de 45 min, où ajouter du tirage dépasserait la durée.

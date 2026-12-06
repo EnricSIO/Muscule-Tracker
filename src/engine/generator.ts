@@ -1,4 +1,4 @@
-import { MUSCLES, MAJOR_MUSCLES, VOLUME_TARGETS, estimateMinutes, fitToTime, plannedVolume, inferExercise, inferBodyweight } from './science';
+import { MUSCLES, MAJOR_MUSCLES, VOLUME_TARGETS, SET_SECONDS, estimateMinutes, fitToTime, plannedVolume, inferExercise, inferBodyweight } from './science';
 import { uid, isNum } from './util';
 import { LEGACY_NOTES } from './legacyNotes';
 import type { Exercise, Program, GenParams, Note, MuscleId, Goal, Equipment, ExType, Variation, Level, Day } from './types';
@@ -143,12 +143,14 @@ export const EXDB: Record<Slot, ExDef[]> = {
     { name: 'Élévations latérales machine', muscles: ['shoulders'], equip: 'gym', inc: 2.5, hiRep: true, note: 'Coudes contre les coussins. Monte jusqu\'à l\'horizontale, retour contrôlé.' },
     { name: 'Élévations latérales haltères', muscles: ['shoulders'], equip: 'db', inc: 1, hiRep: true, note: 'Coudes légèrement fléchis. Monte les bras sur les côtés jusqu\'à l\'horizontale, sans élan.' },
     { name: 'Élévations en Y (Y-raise)', muscles: ['shoulders'], equip: 'db', inc: 1, hiRep: true, note: 'À plat ventre sur un banc incliné. Monte les bras en Y, pouces vers le haut.' },
+    { name: 'Pompes piquées pieds surélevés', muscles: ['shoulders', 'triceps'], equip: 'bw', type: 'compound', stab: 2, bw: 0.7, inc: 0, note: 'Pieds sur un banc, hanches au-dessus des épaules. Descends la tête vers le sol entre les mains, puis pousse.' },
   ],
   rear_delt: [
     { name: 'Oiseau à la machine', muscles: ['shoulders', 'back'], equip: 'gym', inc: 2.5, hiRep: true, note: 'Face à la machine (pec deck réglé en arrière), bras presque tendus. Écarte vers l\'arrière.' },
     { name: 'Oiseau à la poulie', muscles: ['shoulders', 'back'], equip: 'gym', inc: 1, hiRep: true, note: 'Câbles croisés devant toi, bras presque tendus. Écarte vers l\'arrière.' },
     { name: 'Face pull', muscles: ['shoulders', 'back'], equip: 'gym', inc: 2.5, hiRep: true, note: 'Corde à hauteur de visage. Tire vers le front en écartant les mains, coudes hauts.' },
     { name: 'Oiseau haltères', muscles: ['shoulders', 'back'], equip: 'db', inc: 1, hiRep: true, note: 'À plat ventre sur un banc incliné, bras presque tendus. Écarte vers l\'arrière.' },
+    { name: 'Face pull au poids du corps', muscles: ['shoulders', 'back'], equip: 'bw', bw: 0.5, inc: 0, hiRep: true, note: 'Sous une barre haute, corps gainé et incliné. Tire la barre vers le front en écartant les coudes.' },
   ],
   biceps: [
     { name: 'Curl Bayesian à la poulie', muscles: ['biceps'], equip: 'gym', trend: true, inc: 1, note: 'Dos à la poulie, un pas en avant, bras qui part derrière le corps. Plie le coude sans le bouger.', refs: ['wolf2023'] },
@@ -156,6 +158,7 @@ export const EXDB: Record<Slot, ExDef[]> = {
     { name: 'Curl pupitre', muscles: ['biceps'], equip: 'gym', inc: 2.5, note: 'Bras posés sur le pupitre. Descends jusqu\'au bras presque tendu, en contrôlant.' },
     { name: 'Curl barre EZ', muscles: ['biceps'], equip: 'gym', inc: 2.5, note: 'Coudes fixes le long du corps. Monte sans élan, descente contrôlée.' },
     { name: 'Curl marteau', muscles: ['biceps'], equip: 'db', inc: 1, note: 'Paumes face à face, coudes fixes. Monte sans élan.' },
+    { name: 'Curl au poids du corps', muscles: ['biceps'], equip: 'bw', bw: 0.5, inc: 0, note: 'Sous une barre, paumes vers le haut, corps gainé. Plie les coudes pour amener le front vers la barre, coudes fixes.' },
     { name: 'Tractions supination prise serrée', muscles: ['biceps', 'back'], equip: 'bw', type: 'compound', stab: 1, bw: 1, inc: 2.5, note: 'Paumes vers toi, mains à largeur d\'épaules. Pars bras tendus, monte le menton au-dessus de la barre.' },
     { name: 'Rowing inversé supination', muscles: ['biceps', 'back'], equip: 'bw', type: 'compound', stab: 2, bw: 0.6, inc: 0, note: 'Sous une barre, paumes vers toi, coudes serrés. Tire la poitrine vers la barre.' },
   ],
@@ -177,6 +180,14 @@ export const sessionSets = (exs: Pick<Exercise, 'sets' | 'muscles'>[], m: Muscle
 
 export const COMPOUND_SLOTS = new Set<Slot>(['squat', 'hinge', 'hpush', 'vpush', 'hpull', 'vpull']);
 export const PRIORITY_SLOT: Record<MuscleId, Slot> = { chest: 'chest_iso', back: 'hpull', shoulders: 'side_delt', biceps: 'biceps', triceps: 'triceps', quads: 'quads_iso', hams: 'hams_iso', glutes: 'glute_iso', calves: 'calves', abs: 'abs' };
+/** Emplacement de repli quand le matériel n'offre rien pour l'emplacement habituel (ex. pas d'isolation pectoraux au poids du corps). */
+const FALLBACK_SLOT: Partial<Record<MuscleId, Slot>> = { chest: 'hpush', back: 'vpull', shoulders: 'vpush', quads: 'squat', hams: 'hinge' };
+/** Emplacement à utiliser pour ajouter un exercice direct d'un muscle avec ce matériel. */
+export function slotFor(m: MuscleId, equipment: Equipment): Slot {
+  const s = PRIORITY_SLOT[m];
+  if ((EXDB[s] || []).some((e) => equipOk(e.equip, equipment))) return s;
+  return FALLBACK_SLOT[m] ?? s;
+}
 
 export const TEMPLATES: Record<string, { name: string; slots: Slot[] }> = {
   FB_A: { name: 'Full body A', slots: ['squat', 'hpush', 'vpull', 'hams_iso', 'side_delt', 'triceps'] },
@@ -379,6 +390,208 @@ export function swapExercise(ex: Exercise, p: { goal: Goal | string }, def: ExDe
     note: custom ? '' : (def.note || ''), bw: bwf > 0, bwFactor: bwf || 1, slot: custom ? ex.slot : slot, autoMuscles: custom };
 }
 
+/**
+ * Réparation finale d'un programme généré, sans jamais dépasser la durée ni le plafond par séance :
+ * 1. un muscle très au-delà du haut de sa cible perd des séries (ou un exercice) là où il est le plus chargé ;
+ * 2. un muscle sous sa cible gagne des séries, ou un exercice direct, dans les séances qui ont du temps libre ;
+ * 3. dès 3 séances, un grand muscle travaillé une seule fois par semaine (au moins 2 séries effectives par séance)
+ *    gagne une deuxième séance, quitte à prendre une série à un muscle qui a de la marge.
+ */
+function repair(days: Day[], p: GenParams, T: { min: number; max: number }, addTo: (d: Day, slot: Slot) => boolean): void {
+  const prios = p.priorities || [];
+  const vol = () => plannedVolume({ days }, p.days).vol;
+  const chestOnly = prios.includes('chest') && !prios.includes('back');
+  const baseLo = (m: MuscleId) => (prios.includes(m) ? Math.min(T.max, T.min + 4) : T.min);
+  // Le dos vise aussi au moins 80 % du volume des pectoraux (équilibre poussée / tirage)
+  const lo = (m: MuscleId) => (m === 'back' && !chestOnly ? Math.max(baseLo(m), 0.8 * vol().chest) : baseLo(m));
+  const margin = (d: Day) => p.duration - estimateMinutes(d.exercises);
+  const capOk = (d: Day) => (Object.keys(MUSCLES) as MuscleId[]).every((m) => sessionSets(d.exercises, m) <= SESSION_SET_CAP + 1e-9);
+  const hits = (d: Day, m: MuscleId) => sessionSets(d.exercises, m) >= 2 - 1e-9;
+  const hitDays = (m: MuscleId) => days.filter((d) => hits(d, m)).length;
+  const needFreq = days.length >= 3;
+  // Full body à socle commun : les 3 mouvements principaux en tête de séance ne sont jamais retirés
+  const coreN = p.days <= 3 && (p.variation || 'core') !== 'varied' ? 3 : 1;
+  /** Équilibre poussée / tirage (sauf si seuls les pectoraux sont prioritaires). */
+  const balanced = () => { const v = vol(); return chestOnly || v.back >= 0.8 * v.chest - 1e-9; };
+  /** Applique une modification ; l'annule si la séance dépasse la durée ou le plafond. */
+  const attempt = (d: Day, apply: () => (() => void) | null): boolean => {
+    const bal = balanced();
+    const undo = apply();
+    if (!undo) return false;
+    if (margin(d) >= 0 && capOk(d) && (!bal || balanced())) return true;
+    undo();
+    return false;
+  };
+  const addSet = (d: Day, e: Exercise) => e.sets < 5 && attempt(d, () => { e.sets++; return () => { e.sets--; }; });
+  /** Ajoute un exercice direct du muscle ; s'il ne rentre pas, le met en superset avec un accessoire d'un autre muscle (repos après le tour). */
+  const addExercise = (d: Day, m: MuscleId, sets: number) => attempt(d, () => {
+    const n = d.exercises.length;
+    if (!addTo(d, slotFor(m, p.equipment)) || d.exercises.length === n) return null;
+    const e = d.exercises[n];
+    if (e.muscles[0] !== m) { d.exercises.splice(n, 1); return null; }
+    e.sets = sets;
+    return () => { d.exercises.splice(n, 1); };
+  }) || attempt(d, () => {
+    const n = d.exercises.length;
+    if (!addTo(d, slotFor(m, p.equipment)) || d.exercises.length === n) return null;
+    const e = d.exercises[n];
+    d.exercises.splice(n, 1);
+    // En superset, le repos entre deux séries d'un même exercice devient ~60 + 40 + 60 = 160 s : on n'y met
+    // que des exercices dont le repos prévu ne dépasse pas ça (jamais les mouvements lourds de force)
+    const SS_REST = 60;
+    const maxRest = 2 * SS_REST + SET_SECONDS;
+    if (e.muscles[0] !== m || (e.rest ?? 90) > maxRest) return null;
+    e.sets = sets;
+    // Le superset se place après le bloc de mouvements principaux, pour ne jamais s'intercaler dans le socle commun
+    const lead = d.exercises.findIndex((x) => !x.slot || !COMPOUND_SLOTS.has(x.slot as Slot));
+    const from = Math.max(1, (lead < 0 ? d.exercises.length : lead) - 1);
+    const j = d.exercises.findIndex((x, i) => i >= from && (x.rest ?? 90) <= maxRest && !x.superset && !d.exercises[i - 1]?.superset
+      && !x.muscles.some((mm) => e.muscles.includes(mm)));
+    if (j < 0) return null;
+    const partner = d.exercises[j];
+    const rest = partner.rest;
+    d.exercises.splice(j + 1, 0, e);
+    partner.superset = true; partner.rest = SS_REST; e.rest = SS_REST;
+    return () => { d.exercises.splice(j + 1, 1); partner.superset = false; partner.rest = rest; };
+  });
+  /** Ne casse rien d'acquis : aucun grand muscle ne repasse sous sa cible ni sous 2 séances par semaine. */
+  const keeps = (before: Record<MuscleId, number>, hitBefore: Record<string, number>, floor: (m: MuscleId) => number = lo) => {
+    const after = vol();
+    return balanced() && MAJOR_MUSCLES.every((m) => (after[m] >= floor(m) - 1e-9 || after[m] >= before[m] - 1e-9) && (!needFreq || hitDays(m) >= Math.min(2, hitBefore[m])));
+  };
+  const snapshotHits = () => Object.fromEntries(MAJOR_MUSCLES.map((m) => [m, hitDays(m)]));
+  /** Libère une série dans la séance, sur un muscle qui a de la marge. Renvoie de quoi l'annuler. */
+  const freeOneSet = (d: Day, keep: MuscleId, floor: (m: MuscleId) => number = lo): (() => void) | null => {
+    const v = vol();
+    const hb = snapshotHits();
+    const cands = d.exercises.filter((e) => e.sets > 2 && e.muscles[0] !== keep && !prios.includes(e.muscles[0]) && v[e.muscles[0]] - 1 >= floor(e.muscles[0]))
+      .sort((a, b) => (v[b.muscles[0]] - lo(b.muscles[0])) - (v[a.muscles[0]] - lo(a.muscles[0])));
+    for (const e of cands) {
+      e.sets--;
+      if (keeps(v, hb, floor)) return () => { e.sets++; };
+      e.sets++;
+    }
+    return null;
+  };
+
+  /** Libère la place d'un exercice entier (jamais celui qui ouvre la séance), pris à un muscle qui a de la marge. */
+  const freeOneExercise = (d: Day, keep: MuscleId, floor: (m: MuscleId) => number = lo): (() => void) | null => {
+    const v = vol();
+    const hb = snapshotHits();
+    const cands = d.exercises.map((e, i) => ({ e, i })).filter((x) => (x.i >= coreN || x.e.type === 'isolation') && d.exercises.length > 3 && x.e.muscles[0] !== keep && !prios.includes(x.e.muscles[0]))
+      .sort((a, b) => (v[b.e.muscles[0]] - lo(b.e.muscles[0])) - (v[a.e.muscles[0]] - lo(a.e.muscles[0])));
+    for (const { e, i } of cands) {
+      d.exercises.splice(i, 1);
+      const prev = d.exercises[i - 1];
+      const paired = !!prev?.superset;
+      if (paired) prev.superset = false;
+      if (keeps(v, hb, floor)) return () => { if (paired) prev.superset = true; d.exercises.splice(i, 0, e); };
+      if (paired) prev.superset = true;
+      d.exercises.splice(i, 0, e);
+    }
+    return null;
+  };
+  /** Essaie `fn` ; si la séance manque de temps, libère jusqu'à 4 séries ou un exercice pris à des muscles qui ont de la marge. */
+  const withRoom = (d: Day, keep: MuscleId, fn: () => boolean, floor: (m: MuscleId) => number = lo): boolean => {
+    if (fn()) return true;
+    const undos: (() => void)[] = [];
+    for (let k = 0; k < 4; k++) {
+      const u = freeOneSet(d, keep, floor) || freeOneExercise(d, keep, floor);
+      if (!u) break;
+      undos.push(u);
+      if (fn()) return true;
+    }
+    undos.reverse().forEach((u) => u());
+    return false;
+  };
+
+  for (let guard = 0; guard < 400; guard++) {
+    let changed = false;
+
+    // 1. Excès
+    for (const m of MAJOR_MUSCLES) {
+      const v = vol();
+      if (prios.includes(m) || v[m] <= T.max + 2) continue;
+      const own = days.flatMap((d) => d.exercises.filter((e) => e.muscles[0] === m && e.sets > 2).map((e) => ({ d, e })))
+        .sort((a, b) => sessionSets(b.d.exercises, m) - sessionSets(a.d.exercises, m) || b.e.sets - a.e.sets);
+      const hb = snapshotHits();
+      let done = false;
+      for (const { e } of own) {
+        e.sets--;
+        if (keeps(v, hb)) { done = true; break; }
+        e.sets++;
+      }
+      if (!done) {
+        // Retirer un exercice de ce muscle (jamais un des mouvements principaux en tête de séance), là où il est le plus chargé
+        const rm = days.flatMap((d) => d.exercises.map((e, i) => ({ d, e, i })))
+          .filter((x) => x.e.muscles[0] === m && x.d.exercises.length > 3 && (x.i >= coreN || x.e.type === 'isolation'))
+          .sort((a, b) => sessionSets(b.d.exercises, m) - sessionSets(a.d.exercises, m));
+        for (const x of rm) {
+          const [gone] = x.d.exercises.splice(x.i, 1);
+          const prev = x.d.exercises[x.i - 1];
+          const wasPaired = !!prev?.superset;
+          if (prev && wasPaired) prev.superset = false;
+          if (keeps(v, hb)) { done = true; break; }
+          if (prev && wasPaired) prev.superset = true;
+          x.d.exercises.splice(x.i, 0, gone);
+        }
+      }
+      if (done) changed = true;
+    }
+
+    // Quadriceps et ischios toujours travaillés en direct (les polyarticulaires ne suffisent pas aux ischios)
+    for (const m of ['quads', 'hams'] as MuscleId[]) {
+      if (days.some((d) => d.exercises.some((e) => e.muscles[0] === m))) continue;
+      const recv = vol()[m];
+      const order = [...days].sort((a, b) => sessionSets(b.exercises, m) - sessionSets(a.exercises, m) || margin(b) - margin(a));
+      if (order.some((d) => withRoom(d, m, () => addExercise(d, m, 2)) || withRoom(d, m, () => addExercise(d, m, 2), (x) => Math.min(lo(x), recv)))) changed = true;
+    }
+
+    // 2. Sous la cible, avec du temps libre
+    for (const m of MAJOR_MUSCLES) {
+      if (vol()[m] >= lo(m) - 1e-9) continue;
+      const own = days.flatMap((d) => d.exercises.filter((e) => e.muscles[0] === m).map((e) => ({ d, e })))
+        .sort((a, b) => margin(b.d) - margin(a.d) || a.e.sets - b.e.sets);
+      if (own.some(({ d, e }) => addSet(d, e))) { changed = true; continue; }
+      const room = [...days].sort((a, b) => Number(a.exercises.some((e) => e.muscles[0] === m)) - Number(b.exercises.some((e) => e.muscles[0] === m)) || margin(b) - margin(a));
+      if (room.some((d) => addExercise(d, m, 2))) { changed = true; continue; }
+      // Plus de temps libre : on prend à un muscle qui a de la marge
+      const tryDay = (d: Day) => () => d.exercises.some((e) => e.muscles[0] === m && addSet(d, e)) || addExercise(d, m, 2);
+      if (days.some((d) => withRoom(d, m, tryDay(d)))) changed = true;
+    }
+
+    // 3. Fréquence : deux séances par semaine pour chaque grand muscle
+    if (needFreq) {
+      for (const m of MAJOR_MUSCLES) {
+        if (hitDays(m) >= 2) continue;
+        const cands = days.filter((d) => !hits(d, m)).sort((a, b) => sessionSets(b.exercises, m) - sessionSets(a.exercises, m) || margin(b) - margin(a));
+        let ok = false;
+        for (const d of cands) {
+          // Une série de plus sur un exercice qui travaille déjà le muscle, sinon un exercice direct
+          const tryHere = () => {
+            // D'abord ses propres exercices, puis ceux où il travaille en second (une série de tirage compte pour moitié en biceps)
+            const own = [...d.exercises.filter((e) => e.muscles[0] === m), ...d.exercises.filter((e) => e.muscles.indexOf(m) > 0)];
+            for (const e of own) {
+              const undo: (() => void)[] = [];
+              while (!hits(d, m) && addSet(d, e)) undo.push(() => { e.sets--; });
+              if (hits(d, m)) return true;
+              undo.forEach((u) => u());
+            }
+            return addExercise(d, m, 2);
+          };
+          // Pas assez de temps : on prend à des muscles qui ont de la marge, ou à défaut qui restent
+          // au moins aussi bien servis que ce muscle ne l'était (le volume se répartit plus également)
+          const recv = vol()[m];
+          if (withRoom(d, m, tryHere) || withRoom(d, m, tryHere, (x) => Math.min(lo(x), recv))) { ok = true; break; }
+        }
+        if (ok) changed = true;
+      }
+    }
+    if (!changed) break;
+  }
+  for (const d of days) if (d.exercises.length) d.exercises[d.exercises.length - 1].superset = false;
+}
+
 export function generateProgram(p: GenParams): { program: Program; notes: Note[] } {
   const split = SPLITS[Math.min(6, Math.max(2, p.days))];
   const T = VOLUME_TARGETS[p.volume] || VOLUME_TARGETS.optimal;
@@ -452,14 +665,15 @@ export function generateProgram(p: GenParams): { program: Program; notes: Note[]
     return true;
   };
   // Séances qui travaillent déjà le muscle d'abord (un exercice de fessiers va sur une séance de jambes), puis les plus courtes
+  // (d'abord celles où il travaille un peu sans y compter encore comme une séance : l'exercice ajoute une séance par semaine)
   const byRoom = (list: typeof days, m: MuscleId) => {
-    const hits = (d: (typeof days)[number]) => (d.exercises.some((e) => e.muscles.includes(m)) ? 0 : 1);
+    const hits = (d: (typeof days)[number]) => { const x = sessionSets(d.exercises, m); return x > 0 && x < 2 ? 0 : x >= 2 ? 1 : 2; };
     return [...list].sort((a, b) => hits(a) - hits(b) || estimateMinutes(a.exercises) - estimateMinutes(b.exercises));
   };
 
   // Priorités : un exercice en plus sur les séances qui ont le plus de marge de temps
   for (const m of p.priorities || []) {
-    const slot = PRIORITY_SLOT[m];
+    const slot = slotFor(m, p.equipment);
     // Séances qui n'ont pas encore d'exercice de ce type, les plus courtes en durée d'abord (la moitié des séances, au moins une)
     const candidates = byRoom(days.filter((d) => !d.exercises.some((e) => e.slot === slot)), m);
     const half = Math.max(1, Math.floor(days.length / 2));
@@ -479,7 +693,7 @@ export function generateProgram(p: GenParams): { program: Program; notes: Note[]
     if ((p.priorities || []).includes(m)) continue;
     if (days.some((d) => d.exercises.some((e) => e.muscles[0] === m))) continue;
     if (plannedVolume({ days }, p.days).vol[m] >= T.min) continue;
-    const slot = PRIORITY_SLOT[m];
+    const slot = slotFor(m, p.equipment);
     const d = byRoom(days.filter((x) => !x.exercises.some((e) => e.slot === slot)), m)[0];
     if (d) addTo(d, slot);
   }
@@ -561,8 +775,8 @@ export function generateProgram(p: GenParams): { program: Program; notes: Note[]
       return sb > sa ? b : a;
     });
     const removable = (prio: boolean) => d.exercises.map((e, i) => ({ e, i })).filter((x) => isPrio(x.e) === prio && (x.e.type === 'isolation' || x.i >= 3));
-    const removeOne = (prio: boolean): boolean => {
-      const list = removable(prio);
+    const removeOne = (prio: boolean, keepHalf = false): boolean => {
+      const list = removable(prio).filter((x) => !keepHalf || half(x.e, x.e.sets));
       if (!list.length || d.exercises.length <= 3) return false;
       const pick = list.reduce((a, b) => (surplus(b.e, vol) > surplus(a.e, vol) ? b : a));
       const [gone] = d.exercises.splice(pick.i, 1);
@@ -573,11 +787,16 @@ export function generateProgram(p: GenParams): { program: Program; notes: Note[]
       if (d.exercises.length) d.exercises[d.exercises.length - 1].superset = false;
       return true;
     };
+    // Un muscle ne descend sous la moitié du bas de sa cible qu'en dernier recours
+    const half = (e: Exercise, minus: number) => vol[e.muscles[0]] - minus >= T.min / 2 - 1e-9;
     const steps: (() => boolean)[] = [
       () => { const l = reducible(false, true); if (!l.length) return false; bySurplus(l).sets--; return true; }, // 1. autres muscles au-dessus de leur minimum
       () => { const l = reducible(true, true); if (!l.length) return false; bySurplus(l).sets--; return true; }, // 2. prioritaire au-dessus de son objectif
-      () => { const l = reducible(false, false); if (!l.length) return false; bySurplus(l).sets--; return true; }, // 3. autres muscles jusqu'au plancher
-      () => removeOne(false), // 4. retirer un accessoire d'un autre muscle
+      () => { const l = reducible(false, false).filter((e) => half(e, 1)); if (!l.length) return false; bySurplus(l).sets--; return true; }, // 3. autres muscles, sans passer sous la moitié de la cible
+      () => removeOne(false, true), // 4. retirer un accessoire d'un autre muscle, sans passer sous la moitié de la cible
+      () => { const l = reducible(true, false).filter((e) => vol[e.muscles[0]] - 1 >= T.min - 1e-9); if (!l.length) return false; bySurplus(l).sets--; return true; }, // prioritaire jusqu'au bas de la cible
+      () => { const l = reducible(false, false); if (!l.length) return false; bySurplus(l).sets--; return true; }, // autres muscles jusqu'au plancher
+      () => removeOne(false), // retirer un accessoire d'un autre muscle
       () => { const l = reducible(true, false); if (!l.length) return false; bySurplus(l).sets--; return true; }, // 5. prioritaire jusqu'au plancher
       () => removeOne(true), // 6. dernier recours
     ];
@@ -588,6 +807,11 @@ export function generateProgram(p: GenParams): { program: Program; notes: Note[]
       if (!trimStep(d, plannedVolume({ days }, p.days).vol)) break;
     }
   }
+
+  // Réparation finale : le réglage de durée a pu laisser du temps libre, des muscles sous la cible ou travaillés
+  // une seule fois par semaine, ou au contraire des muscles très au-delà. Chaque modification est annulée si elle
+  // fait dépasser la durée ou le plafond de séries par séance.
+  repair(days, p, T, addTo);
 
   // Nettoyage des champs internes (on garde `slot` pour proposer des alternatives)
   for (const d of days) for (const e of d.exercises) { delete e.trend; delete e.refs; }
