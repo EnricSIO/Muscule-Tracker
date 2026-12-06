@@ -10,7 +10,8 @@
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "e2e": "vite build && node tests/e2e/run.cjs"
+    "e2e": "vite build && node tests/e2e/run.cjs",
+    "eval": "vitest run --config vitest.eval.config.ts"
   },
   "dependencies": {
     "@fontsource/archivo": "^5.3.0",

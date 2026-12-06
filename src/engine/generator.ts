@@ -214,7 +214,16 @@ export function fullBodyDays(nDays: number, variation: Variation, goal: Goal): {
   const core = ['squat', 'hpush', 'vpull'];
   if (variation === 'same') {
     const slots = [...core, 'hinge', 'hpull', 'side_delt', 'biceps', 'triceps'];
-    return Array.from({ length: nDays }, () => ({ t: { name: 'Full body', slots }, v: 0 }));
+    if (!isStrengthGoal(goal)) return Array.from({ length: nDays }, () => ({ t: { name: 'Full body', slots }, v: 0 }));
+    // Force : mêmes mouvements, mais celui qui ouvre la séance (donc travaillé lourd) tourne :
+    // squat, développé couché, puis soulevé de terre en objectif force.
+    const leads = goal === 'strength' ? ['squat', 'hpush', 'hinge'] : ['squat', 'hpush'];
+    return Array.from({ length: nDays }, (_, k) => {
+      const lead = leads[k % leads.length];
+      // Force sur 2 séances : le 2e jour enchaîne développé couché et soulevé de terre lourds ; les quadriceps passent par un exercice d'isolation
+      if (goal === 'strength' && nDays === 2 && k === 1) return { t: { name: 'Full body', slots: ['hpush', 'hinge', ...slots.filter((x) => !['hpush', 'hinge', 'squat'].includes(x)), 'quads_iso'] }, v: 0 };
+      return { t: { name: 'Full body', slots: [lead, ...slots.filter((x) => x !== lead)] }, v: 0 };
+    });
   }
   const tails = nDays === 2
     ? [['hinge', 'hams_iso', 'side_delt', 'triceps'], ['hpull', 'vpush', 'quads_iso', 'biceps']]
@@ -223,6 +232,8 @@ export function fullBodyDays(nDays: number, variation: Variation, goal: Goal): {
   return tails.map((tail, k) => {
     let c = strength && k % 2 === 1 ? ['hpush', 'squat', 'vpull'] : core;
     let t = tail;
+    // Force, 2 séances : le 2e jour associe développé couché et soulevé de terre lourds (le squat est lourd le 1er jour).
+    if (goal === 'strength' && nDays === 2 && k === 1) { c = ['hpush', 'hinge', 'vpull']; t = tail.filter((x) => x !== 'hinge'); }
     // Force, 3 séances : le 3e jour commence par le soulevé de terre (1×/semaine, le plus fatigant),
     // le squat reste 2×/semaine et le développé couché 3×.
     if (goal === 'strength' && nDays === 3 && k === 2) { c = ['hinge', 'hpush', 'vpull']; t = tail.filter((x) => x !== 'hinge'); }
@@ -378,6 +389,21 @@ export function generateProgram(p: GenParams): { program: Program; notes: Note[]
   const variation = p.variation || 'core';
   let dayDefs = split.days.map(([tpl, v]) => ({ t: TEMPLATES[tpl], v }));
   if (p.days <= 3 && variation !== 'varied') dayDefs = fullBodyDays(p.days, variation, p.goal);
+  // Force : chacun des trois mouvements testés (squat, développé couché, soulevé de terre) ouvre au moins une séance,
+  // donc est travaillé lourd au moins une fois par semaine. On déplace en tête un mouvement absent des têtes de séance
+  // dans une séance dont la tête est déjà doublée.
+  // S'il n'y a pas de séance où le placer, il est travaillé lourd en 2e position.
+  const heavySecond = new Set<string>();
+  if (p.goal === 'strength' && p.equipment === 'gym') {
+    for (const lift of ['squat', 'hpush', 'hinge']) {
+      const leads = () => dayDefs.map((d) => d.t.slots[0]);
+      if (leads().includes(lift)) continue;
+      const i = dayDefs.map((_, j) => j).reverse().find((j) => dayDefs[j].t.slots.includes(lift) && leads().filter((x) => x === leads()[j]).length > 1);
+      if (i === undefined) { if (lift !== 'hinge') heavySecond.add(lift); continue; }
+      const t = dayDefs[i].t;
+      dayDefs[i] = { ...dayDefs[i], t: { ...t, slots: [lift, ...t.slots.filter((x) => x !== lift)] } };
+    }
+  }
   const weekSeen: Record<string, number> = {};
   const days = dayDefs.map(({ t }) => {
     letterCount[t.name] = (letterCount[t.name] || 0) + 1;
@@ -386,7 +412,8 @@ export function generateProgram(p: GenParams): { program: Program; notes: Note[]
     t.slots.forEach((slot, k) => {
       const nth = weekSeen[slot] || 0;
       weekSeen[slot] = nth + 1;
-      const wantMain = (p.goal === 'strength' || p.goal === 'powerbuilding') && k === 0 && COMPOUND_SLOTS.has(slot);
+      // Mouvement lourd : le premier de la séance, ou le soulevé de terre placé 2e quand il n'y a pas de squat avant lui
+      const wantMain = isStrengthGoal(p.goal) && COMPOUND_SLOTS.has(slot) && (k === 0 || (p.goal === 'strength' && k === 1 && ((slot === 'hinge' && t.slots[0] !== 'squat') || heavySecond.has(slot))));
       // Socle identique d'une séance à l'autre : même variante pour les polyarticulaires (ou pour tout en mode "same")
       // Socle : même exercice à chaque séance. Ailleurs, la 1re apparition de l'emplacement dans la semaine
       // prend le meilleur exercice, les suivantes les variantes.

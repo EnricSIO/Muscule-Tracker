@@ -36,6 +36,7 @@ Muscu Log les prend à sa place, explique pourquoi, et cite l'étude qui le just
 - **Hors ligne d'abord** : l'app fonctionne sans réseau (service worker). Les séances sont enregistrées localement puis envoyées à Supabase dès que le réseau revient, via une file d'attente.
 - **Sécurité des données** : PostgreSQL (Supabase) avec *Row Level Security*, chaque utilisateur n'accède qu'à ses propres lignes. Seule la clé publique est dans le code.
 - **Migrations de données** : les données des anciennes versions sont converties au chargement, sans perte (programmes, notes d'exercices, réglages).
+- **Évaluation du générateur** ([`evals/generator`](evals/generator)) : 25 920 programmes générés, un par combinaison de réglages, sont notés sur 17 critères oui / non. Un critère qui baisse bloque l'intégration continue, et un [journal](evals/generator/LOG.md) trace l'effet de chaque changement.
 - **Algorithmes justifiés** : chaque constante est reliée à une étude dans [`docs/ETUDES.md`](docs/ETUDES.md). Exemple : le 1RM est estimé par `charge × (1 + (reps + RIR) / k)`, avec k = 35, ajusté sur une méta-analyse de 269 études.
 - **Interface conçue avec un système de design** documenté ([`DESIGN.md`](DESIGN.md)) : grandes cibles tactiles pour la salle, contraste élevé, mouvements réduits si le système le demande.
 - **Intégration et déploiement continus** : à chaque push, GitHub Actions vérifie les types et lance les tests. Sur `main`, l'app est compilée et publiée sur GitHub Pages.
@@ -52,6 +53,7 @@ TypeScript · React 19 · Vite · vite-plugin-pwa · Supabase (PostgreSQL, Auth)
 | `src/views/` | Écrans React |
 | `tests/unit/` | Tests unitaires du moteur (Vitest) |
 | `tests/e2e/` | Parcours complets dans un vrai navigateur (Playwright) |
+| `evals/generator/` | Évaluation du générateur : critères, rapport, référence, journal |
 | `supabase/schema.sql` | Schéma de la base et règles d'accès |
 
 ## Lancer le projet
@@ -61,6 +63,7 @@ npm install
 npm run dev        # serveur de développement
 npm test           # tests unitaires
 npm run typecheck  # vérification des types
+npm run eval       # évaluation du générateur sur toutes les combinaisons de réglages
 npm run e2e        # compile puis teste les parcours complets dans Chromium
 ```
 
