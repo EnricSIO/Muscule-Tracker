@@ -6,8 +6,8 @@
    toute la grille de paramètres.
    ============================================================ */
 import * as G from '../../src/engine/generator';
-import { MAJOR_MUSCLES, MUSCLES, VOLUME_TARGETS, estimateMinutes, plannedVolume } from '../../src/engine/science';
-import type { GenParams, MuscleId, Program } from '../../src/engine/types';
+import { BACK_MUSCLES, MAJOR_MUSCLES, MUSCLES, backVolume, VOLUME_TARGETS, estimateMinutes, plannedVolume } from '../../src/engine/science';
+import type { Exercise, GenParams, MuscleId, Program } from '../../src/engine/types';
 
 export interface Ctx {
   p: GenParams;
@@ -147,8 +147,24 @@ export const CHECKS: Check[] = [
     id: 'equilibre',
     label: 'Tirage au moins égal à 80 % de la poussée',
     why: 'Équilibre poussée / tirage pour les épaules : le dos ne doit pas être loin derrière les pectoraux (sauf si seuls les pectoraux sont prioritaires).',
-    applies: (c) => !(prio(c, 'chest') && !prio(c, 'back')),
-    run: (c) => (c.vol.back < 0.8 * c.vol.chest - 0.01 ? [`Dos ${r1(c.vol.back)} pour Pectoraux ${r1(c.vol.chest)}`] : []),
+    applies: (c) => !(prio(c, 'chest') && !BACK_MUSCLES.some((m) => prio(c, m))),
+    run: (c) => (backVolume(c.vol) < 0.8 * c.vol.chest - 0.01 ? [`Tirage ${r1(backVolume(c.vol))} pour Pectoraux ${r1(c.vol.chest)}`] : []),
+  },
+  {
+    id: 'redondance',
+    label: 'Pas deux exercices d\'isolation pour un même muscle quand un seul suffit',
+    why: 'Erreur déjà vue : 2 séries d\'élévations latérales à la poulie et 2 aux haltères dans la même séance. Un seul exercice porte jusqu\'à 5 séries : au-delà, une seconde variante a du sens (ex. deux curls de 3 séries un jour de tirage) ; en dessous, c\'est du temps d\'installation perdu.',
+    run: (c) => c.program.days.flatMap((d) => {
+      const seen = new Map<string, Exercise>();
+      const out: string[] = [];
+      for (const e of d.exercises) {
+        if (e.type !== 'isolation' || !e.muscles[0]) continue;
+        const prev = seen.get(e.muscles[0]);
+        if (prev && prev.sets + e.sets <= 5) out.push(`${d.name} : ${prev.name} ${prev.sets}× et ${e.name} ${e.sets}×`);
+        if (!prev) seen.set(e.muscles[0], e);
+      }
+      return out;
+    }),
   },
   {
     id: 'socle',
@@ -228,7 +244,7 @@ export function context(p: GenParams): Ctx {
 /** La grille : toutes les combinaisons de réglages proposées dans l'app. */
 export function grid(): GenParams[] {
   const out: GenParams[] = [];
-  const PRIOS: MuscleId[][] = [[], ['biceps'], ['glutes', 'chest'], ['quads', 'hams', 'back']];
+  const PRIOS: MuscleId[][] = [[], ['biceps'], ['glutes', 'chest'], ['quads', 'hams', 'lats']];
   for (const goal of Object.keys(G.GOALS) as GenParams['goal'][])
     for (const days of [2, 3, 4, 5, 6])
       for (const duration of [45, 60, 75, 90])

@@ -3,7 +3,7 @@ import { MUSCLES, analyzeProgram, defaultRest, effectiveRests, exerciseMuscles, 
 import { inferBodyweight } from '../engine/science';
 import type { Exercise, MuscleId } from '../engine/types';
 import {
-  addExercise, duplicateDay, editProgram, exerciseNameDone, groupLabels, moveDay, moveExercise, programChanged, restFallback, restFor, setExerciseField, setMuscle,
+  addExercise, duplicateDay, editProgram, exerciseNameDone, groupLabels, moveDay, moveExercise, programChanged, restFallback, restFor, setExerciseField, setPrimaryMuscle, toggleSecondaryMuscle,
 } from '../state/logic';
 import { go, refresh, science, state, ui } from '../state/store';
 import { mmssRest } from '../state/format';
@@ -20,7 +20,7 @@ function ExEditor({ ex, di, xi, label, list }: { ex: Exercise; di: number; xi: n
   const rest = restFor(ex);
   const inGroup = ex.superset || linkedPrev;
   const eff = effectiveRests(list, restFallback())[xi];
-  const summary = `${ex.sets}×${ex.repMin}–${ex.repMax}${science() ? ` · ${q} RIR` : ''} · ${inGroup ? `repos après : ${rest ? mmssRest(rest) : 'enchaîne'}` : mmssRest(rest)}${muscles.length ? ` · ${MUSCLES[muscles[0]] || ''}` : ''}`;
+  const summary = `${ex.sets}×${ex.repMin}–${ex.repMax}${science() ? ` · ${q} RIR` : ''} · ${inGroup ? `repos après : ${rest ? mmssRest(rest) : 'enchaîne'}` : mmssRest(rest)}${muscles.length ? ` · ${MUSCLES[muscles[0]] || ''}${muscles.length > 1 ? ` + ${muscles.slice(1).map((m) => MUSCLES[m]).join(', ')}` : ''}` : ''}`;
   const mOpts = (
     <><option value="">—</option>{(Object.entries(MUSCLES) as [MuscleId, string][]).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</>
   );
@@ -44,9 +44,22 @@ function ExEditor({ ex, di, xi, label, list }: { ex: Exercise; di: number; xi: n
           <label className="field name"><span>Nom</span>
             <Field data-p={`${di}:${xi}:name`} placeholder="ex : Développé couché" value={ex.name} autoFocus={!ex.name}
               onValue={(v) => setExerciseField(di, xi, 'name', v)} onDone={() => exerciseNameDone(di, xi)} /></label>
+          <div className="ex-muscles">
+            <label className="field"><span>Muscle principal</span>
+              <select data-p={`${di}:${xi}:muscle`} value={muscles[0] || ''} onChange={(e) => setPrimaryMuscle(di, xi, e.target.value)}>{mOpts}</select></label>
+            {muscles.length > 0 && (
+              <div className="field" role="group" aria-labelledby={`sec-l-${di}-${xi}`}>
+                <span id={`sec-l-${di}-${xi}`}>Travaille aussi (compte ½ série)</span>
+                <div className="chips">
+                  {(Object.entries(MUSCLES) as [MuscleId, string][]).filter(([k]) => k !== muscles[0]).map(([k, v]) => {
+                    const on = muscles.includes(k);
+                    return <button key={k} type="button" className={`chip sm ${on ? 'on' : ''}`} aria-pressed={on} data-a="sec-muscle" data-v={k} onClick={() => toggleSecondaryMuscle(di, xi, k)}>{v}</button>;
+                  })}
+                </div>
+              </div>
+            )}
+          </div>
           <div className="ex-grid">
-            <label className="field"><span>Muscle</span><select value={muscles[0] || ''} onChange={(e) => setMuscle(di, xi, 0, e.target.value)}>{mOpts}</select></label>
-            <label className="field"><span>Secondaire</span><select value={muscles[1] || ''} onChange={(e) => setMuscle(di, xi, 1, e.target.value)}>{mOpts}</select></label>
             <label className="field"><span>Type</span>
               <select value={exerciseType(ex)} onChange={(e) => editProgram((p) => { const x = p.days[di].exercises[xi]; x.type = e.target.value as Exercise['type']; x.autoMuscles = false; })}>
                 <option value="compound">Polyarticulaire</option><option value="isolation">Isolation</option></select></label>

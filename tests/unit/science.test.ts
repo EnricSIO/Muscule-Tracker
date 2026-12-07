@@ -186,3 +186,41 @@ test('presse à cuisses : plus de reps au même % du 1RM (Nuzzo 2024)', () => {
   const up = (name: string) => S.sci.loadFor(S.sci.e1rm(100, 10, 0, S.repsK({ name })), 5, 0, S.repsK({ name }));
   assert.ok(up('Presse à cuisses') < up('Squat'));
 });
+
+test('muscles : tirages verticaux = dorsaux, rowings = haut du dos, soulevé de terre = 3 muscles', () => {
+  const m = (n: string) => S.inferExercise(n)?.muscles;
+  assert.equal(m('Tractions')?.[0], 'lats');
+  assert.equal(m('Tirage vertical prise neutre')?.[0], 'lats');
+  assert.equal(m('Rowing barre prise large')?.[0], 'upperback');
+  assert.equal(m('Tirage horizontal poulie')?.[0], 'upperback');
+  assert.equal(m('Rowing haltère unilatéral')?.[0], 'lats');
+  assert.deepEqual(m('Soulevé de terre'), ['glutes', 'hams', 'upperback']);
+  assert.equal(m('Développé militaire')?.[0], 'frontdelts');
+  assert.equal(m('Élévations latérales haltères')?.[0], 'sidedelts');
+  assert.equal(m('Élévations frontales')?.[0], 'frontdelts');
+  assert.equal(m('Face pull')?.[0], 'reardelts');
+  assert.equal(m('Oiseau haltères')?.[0], 'reardelts');
+  assert.equal(m('Shrug haltères')?.[0], 'upperback');
+  assert.equal(m('Pompes')?.[0], 'chest');
+  assert.equal(m('Pompes piquées (pike)')?.[0], 'frontdelts');
+});
+
+test('muscles : conversion des anciens « Dos » et « Épaules » selon l\'exercice', () => {
+  assert.deepEqual(S.migrateMuscles(['back', 'biceps'], 'Tractions'), ['lats', 'biceps']);
+  assert.deepEqual(S.migrateMuscles(['back', 'biceps'], 'Rowing barre'), ['upperback', 'biceps']);
+  assert.deepEqual(S.migrateMuscles(['shoulders', 'back'], 'Face pull'), ['reardelts', 'upperback']);
+  assert.deepEqual(S.migrateMuscles(['shoulders', 'triceps'], 'Développé militaire'), ['frontdelts', 'triceps']);
+  assert.deepEqual(S.migrateMuscles(['chest', 'triceps', 'shoulders'], 'Développé couché'), ['chest', 'triceps', 'frontdelts']);
+  assert.deepEqual(S.migrateMuscles(['glutes', 'hams', 'back'], 'Soulevé de terre'), ['glutes', 'hams', 'upperback']);
+  // Nom inconnu : dorsaux et épaules latérales par défaut
+  assert.deepEqual(S.migrateMuscles(['back', 'shoulders'], 'Mon exercice'), ['lats', 'sidedelts']);
+  // Déjà à jour : inchangé
+  assert.deepEqual(S.migrateMuscles(['lats', 'biceps'], 'Tractions'), ['lats', 'biceps']);
+});
+
+test('volume : une traction compte pour les dorsaux, pas comme un rowing', () => {
+  const v = S.volumeByMuscle([{ name: 'Tractions', sets: [{ weight: 0, reps: 8, rir: 2 }, { weight: 0, reps: 8, rir: 2 }] }], () => null);
+  assert.equal(v.lats, 2); assert.equal(v.upperback, 1); assert.equal(v.biceps, 1); assert.equal(v.reardelts, 0);
+  const r = S.volumeByMuscle([{ name: 'Rowing prise large', sets: [{ weight: 50, reps: 10, rir: 2 }, { weight: 50, reps: 10, rir: 2 }] }], () => null);
+  assert.equal(r.upperback, 2); assert.equal(r.lats, 1); assert.equal(r.reardelts, 1);
+});

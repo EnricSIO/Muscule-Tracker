@@ -60,3 +60,19 @@ Essais abandonnés :
 - Supersets réservés aux exercices d'isolation : 98,3 → 97,0 %, remplacé par la règle du repos ≤ 160 s.
 
 Cas encore difficiles : **3 séances de 45 min** (75,9 % sans défaut). Trois séances full body de 45 min, avec un socle de 3 mouvements, 2 ou 3 priorités et un volume élevé, ne laissent pas la place de travailler chaque grand muscle 2 fois par semaine et de donner aux priorités leur bonus. Le programme le signale à l'utilisateur (critère « tout muscle sous la cible est signalé » à 100 %). Équilibre poussée / tirage à 99,9 % : quelques programmes au poids du corps de 45 min, où ajouter du tirage dépasserait la durée.
+
+## 2026-12-07 : 13 muscles et exercices redondants
+
+Demande de l'utilisateur : des tractions et un rowing prise large ne travaillent pas les mêmes muscles, et un soulevé de terre travaille aussi les fessiers. Le dos est séparé en **dorsaux** et **haut du dos** (trapèzes, rhomboïdes), l'épaule en **avant**, **latérale** et **arrière**. L'avant d'épaule n'a pas de cible propre, les développés le travaillent déjà. Chaque exercice compte autant de muscles secondaires qu'il en travaille (0,5 série chacun), au lieu d'un seul.
+
+1. **Modèle à 13 muscles**, sans autre changement : 97,8 → 94,1 %. La baisse vient d'un modèle plus exigeant : l'arrière d'épaule et le haut du dos sont désormais deux grands muscles à part entière, avec leur cible et leurs 2 séances par semaine. Sur 3 séances de 45 min, il n'y a pas toujours la place (couverture 99,7 → 98,2 %, priorités 99,2 → 96,8 %, fréquence 98,3 → 97,1 %). Le programme le signale à l'utilisateur.
+2. **Nouveau critère « pas deux exercices d'isolation pour un même muscle quand un seul suffit »** (défaut vu : élévations latérales poulie 2× et haltères 2× dans la même séance). Mesuré avant correction : 84,4 %, score global 79,6 %.
+3. **La réparation ajoute des séries à l'exercice d'isolation déjà présent** plutôt qu'un second exercice pour le même muscle, tant qu'il reste à 5 séries au plus : 79,6 → 84,0 % (critère 89,6 %).
+4. **Fusion avant et après la réparation** : deux isolations d'un même muscle à 5 séries au plus à elles deux deviennent un seul exercice (même volume, une installation de moins). Si l'une est en superset, c'est l'autre qui part. 84,0 → 94,1 % (critère 99,9 %).
+5. **Vitesse** : le compteur à zéro par muscle est copié d'un modèle au lieu d'être recréé ; évaluation 88 → 72 s.
+
+Essais abandonnés :
+- Protéger de l'élagage tout exercice qui travaille un muscle prioritaire en second (ex. rowing quand le haut du dos est prioritaire) : 94,1 → 90,6 %.
+- Même protection limitée au retrait d'exercices entiers : 94,1 → 92,3 %.
+
+Le test unitaire « priorités : volume en hausse » garde une exception documentée : haltères, 2 × 45 min, haut du dos prioritaire. Tous les muscles y sont déjà sous la cible, il n'y a aucune marge à prendre ailleurs, et le volume reste égal (jamais en baisse).

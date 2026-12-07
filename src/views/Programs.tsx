@@ -160,7 +160,7 @@ export function Generate() {
         <Chips small value={p.variation || 'core'} onPick={set('variation')} options={Object.entries(VARIATIONS) as [NonNullable<GenParams['variation']>, string][]} />
         <p className="muted small" style={{ margin: '4px 0 0' }}>{VARIATION_HELP[p.variation || 'core']}</p>
         <div className="lbl">Muscles prioritaires <span className="muted">(optionnel)</span></div>
-        <div className="chips">{(Object.entries(MUSCLES) as [MuscleId, string][]).map(([k, v]) => (
+        <div className="chips">{(Object.entries(MUSCLES) as [MuscleId, string][]).filter(([k]) => k !== 'frontdelts').map(([k, v]) => (
           <button key={k} className={`chip sm ${p.priorities.includes(k) ? 'on' : ''}`} aria-pressed={p.priorities.includes(k)} data-a="gen-prio" data-v={k} onClick={() => togglePrio(k)}>{v}</button>
         ))}</div>
         <label className="row check-row"><input type="checkbox" id="gen-trend" checked={p.trend} onChange={(e) => { p.trend = e.target.checked; refresh(); }} /> Privilégier les exercices qui chargent le muscle étiré (au moins aussi efficaces)</label>

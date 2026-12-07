@@ -41,7 +41,9 @@ Lire `evals/generator/LOG.md` avant de commencer : il dit ce qui a déjà été 
 ## Règles du domaine à ne pas casser
 
 - **Durée** : aucune séance ne dépasse la durée choisie ; **11 séries max par muscle et par séance**.
-- **Volume** en séries effectives (muscle secondaire = 0,5) ; cibles efficace 5-10, optimale 10-20,
+- **13 muscles** : dos = dorsaux + haut du dos ; épaule = avant + latérale + arrière. L'avant d'épaule
+  n'a pas de cible (`MAJOR_MUSCLES` l'exclut). Équilibre poussée / tirage : `backVolume`.
+- **Volume** en séries effectives (1er muscle = 1, chaque secondaire = 0,5) ; cibles efficace 5-10, optimale 10-20,
   élevée 15-24 ; un muscle prioritaire vise min(haut, bas + 4).
 - **Fréquence** dès 3 séances : chaque grand muscle ≥ 2 séances avec ≥ 2 séries effectives.
 - **Socle des full body** (≤ 3 séances, variation « socle » ou « identique ») : les 3 mouvements
@@ -51,6 +53,8 @@ Lire `evals/generator/LOG.md` avant de commencer : il dit ce qui a déjà été 
 - **Force en salle** : squat, développé couché et soulevé de terre chacun en reps basses au moins
   une fois ; en mode identique, le mouvement de tête tourne (validé par l'utilisateur).
 - **Muscle / forme en salle** : pas de squat barre ni de soulevé de terre imposés.
+- **Pas de doublon d'isolation** : deux isolations d'un même muscle dans une séance seulement si
+  elles dépassent 5 séries à elles deux (sinon `mergeIsolation` les fusionne).
 - Ce qui reste sous la cible doit être **signalé à l'utilisateur** dans les notes du programme.
 - Corriger un critère trop sévère est permis dans `checks.ts`, avec la justification, jamais pour
   faire passer un programme qu'on jugerait mauvais en le lisant.

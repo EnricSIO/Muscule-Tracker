@@ -7,7 +7,7 @@
    mêmes clés localStorage, même JSON côté Supabase.
    ============================================================ */
 import { useSyncExternalStore } from 'react';
-import { inferBodyweight, inferExercise } from '../engine/science';
+import { inferBodyweight, inferExercise, migrateMuscles } from '../engine/science';
 import { currentNote } from '../engine/generator';
 import { uid } from '../engine/util';
 import type { AppState, Exercise, Program, Settings, GenParams, MuscleId } from '../engine/types';
@@ -79,9 +79,16 @@ export function migrateProgram(program: Program, isLibrary = false): Program {
     program.library.forEach((p) => { delete p.library; migrateProgram(p, true); });
   }
   program.days = Array.isArray(program.days) ? program.days : [];
+  // Priorités d'un programme généré avec l'ancienne liste de muscles
+  if (program.meta && Array.isArray(program.meta.priorities)) {
+    const map: Record<string, MuscleId[]> = { back: ['lats', 'upperback'], shoulders: ['sidedelts'] };
+    program.meta.priorities = [...new Set((program.meta.priorities as string[]).flatMap((m) => map[m] || [m as MuscleId]))].slice(0, 3);
+  }
   for (const d of program.days) {
     d.exercises = Array.isArray(d.exercises) ? d.exercises : [];
     for (const ex of d.exercises) {
+      // Version à 10 muscles : « Dos » et « Épaules » deviennent dorsaux / haut du dos et avant / côté / arrière d'épaule
+      if (Array.isArray(ex.muscles)) ex.muscles = migrateMuscles(ex.muscles as string[], ex.name);
       if (!Array.isArray(ex.muscles)) {
         const inf = inferExercise(ex.name);
         ex.muscles = inf?.muscles || [];

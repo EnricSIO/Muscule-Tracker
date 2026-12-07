@@ -116,13 +116,16 @@ async function test(name, fn) {
         const t = Date.now() - 3 * 864e5;
         localStorage.setItem('muscu.v1', JSON.stringify({ program: { days: [{ id: 'd1', name: 'Ancienne A', exercises: [
           { id: 'e1', name: 'Squat', sets: 3, repMin: 5, repMax: 8, increment: 2.5, startWeight: 40, rest: 180 },
-          { id: 'e2', name: 'Tractions lestées', sets: 3, repMin: 5, repMax: 8, increment: 2.5, startWeight: 0, rest: 75 }] }] },
+          { id: 'e2', name: 'Tractions lestées', sets: 3, repMin: 5, repMax: 8, increment: 2.5, startWeight: 0, rest: 75 },
+          // Ancienne liste de muscles (« Dos », « Épaules »), réglée à la main
+          { id: 'e3', name: 'Rowing barre', sets: 3, repMin: 8, repMax: 12, increment: 2.5, startWeight: 40, rest: 120, muscles: ['back', 'shoulders'], autoMuscles: false }] }] },
           sessions: [{ id: 's1', dayId: 'd1', dayName: 'Ancienne A', date: t, end: t + 3e6, notes: '', entries: [{ exId: 'e1', name: 'Squat', sets: [{ weight: 80, reps: 8, rir: 2 }] }] }],
           active: null, settings: { barWeight: 20 } }));
       });
       await p.reload();
       const r = await S(p, () => { const s = window.muscu.state; return { name: s.program.days[0].name, n: s.sessions.length, m: s.program.days[0].exercises[0].muscles, bw: s.program.days[0].exercises[1].bw, eng: s.settings.engine }; });
       assert.equal(r.name, 'Ancienne A'); assert.equal(r.n, 1); assert.deepEqual(r.m, ['quads', 'glutes']); assert.equal(r.bw, true); assert.equal(r.eng, 'science');
+      assert.deepEqual(await S(p, () => window.muscu.state.program.days[0].exercises[2].muscles), ['upperback', 'reardelts']);
       assert.match(await p.textContent('#app'), /Ancienne A/);
       assert.deepEqual(p.errors, []);
     });
@@ -333,6 +336,29 @@ async function test(name, fn) {
       const st = await S(p, () => ({ lib: window.muscu.state.program.library.length, generated: !!window.muscu.state.program.meta?.generated }));
       assert.equal(st.lib, 1); assert.ok(st.generated);
       assert.match(await p.textContent('#app'), /Prochaine séance/);
+      assert.deepEqual(p.errors, []);
+    });
+
+    /* ----- 7 bis. Éditeur : muscle principal + muscles secondaires en nombre libre ----- */
+    await test('éditeur : muscles secondaires en nombre libre', async () => {
+      const { p } = await newPage(browser);
+      await p.click('#nav [data-v=program]');
+      // Le soulevé de terre roumain du programme de départ : ischios, et les fessiers en secondaire
+      const di = 1; const xi = 0;
+      await p.locator('.days > .card').nth(di).locator('[data-a=ex-open]').nth(xi).click();
+      const m = () => S(p, ([d, x]) => window.muscu.state.program.days[d].exercises[x].muscles, [di, xi]);
+      assert.deepEqual(await m(), ['hams', 'glutes']);
+      const card = p.locator('.days > .card').nth(di);
+      await card.locator('[data-a=sec-muscle][data-v=upperback]').click();
+      await card.locator('[data-a=sec-muscle][data-v=lats]').click();
+      assert.deepEqual(await m(), ['hams', 'glutes', 'upperback', 'lats']);
+      await card.locator('[data-a=sec-muscle][data-v=lats]').click();
+      assert.deepEqual(await m(), ['hams', 'glutes', 'upperback']);
+      // Le résumé montre tous les muscles
+      assert.match(await card.locator('.ex-sum').nth(xi).textContent(), /Ischios \+ Fessiers, Haut du dos/);
+      // Changer le principal : l'ancien secondaire du même nom en sort
+      await card.locator(`[data-p="${di}:${xi}:muscle"]`).selectOption('glutes');
+      assert.deepEqual(await m(), ['glutes', 'upperback']);
       assert.deepEqual(p.errors, []);
     });
 

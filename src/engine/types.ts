@@ -1,7 +1,10 @@
 /* Types partagés : données persistées (localStorage + Supabase) et objets du moteur. */
 import type { Cycle, PhaseKey } from './cycle';
 
-export type MuscleId = 'chest' | 'back' | 'shoulders' | 'biceps' | 'triceps' | 'quads' | 'hams' | 'glutes' | 'calves' | 'abs';
+export type MuscleId = 'chest' | 'lats' | 'upperback' | 'frontdelts' | 'sidedelts' | 'reardelts'
+  | 'biceps' | 'triceps' | 'quads' | 'hams' | 'glutes' | 'calves' | 'abs';
+/** Anciens identifiants (avant la séparation du dos et des épaules), convertis au chargement. */
+export type LegacyMuscleId = 'back' | 'shoulders';
 export type ExType = 'compound' | 'isolation';
 export type Goal = 'hypertrophy' | 'strength' | 'powerbuilding' | 'general';
 export type Equipment = 'gym' | 'db' | 'bw';

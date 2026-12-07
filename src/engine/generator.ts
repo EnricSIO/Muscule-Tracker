@@ -1,4 +1,4 @@
-import { MUSCLES, MAJOR_MUSCLES, VOLUME_TARGETS, SET_SECONDS, estimateMinutes, fitToTime, plannedVolume, inferExercise, inferBodyweight } from './science';
+import { MUSCLES, MAJOR_MUSCLES, BACK_MUSCLES, backVolume, VOLUME_TARGETS, SET_SECONDS, estimateMinutes, fitToTime, plannedVolume, inferExercise, inferBodyweight } from './science';
 import { uid, isNum } from './util';
 import { LEGACY_NOTES } from './legacyNotes';
 import type { Exercise, Program, GenParams, Note, MuscleId, Goal, Equipment, ExType, Variation, Level, Day } from './types';
@@ -67,12 +67,12 @@ export const EXDB: Record<Slot, ExDef[]> = {
     { name: 'Squat bulgare (poids du corps)', muscles: ['quads', 'glutes'], equip: 'bw', stab: 1, inc: 0, note: 'Pied arrière posé sur un banc. Descends en 3 s jusqu\'à ce que le genou arrière frôle le sol. Ajoute un sac lesté pour progresser.' },
   ],
   hinge: [
-    { name: 'Soulevé de terre roumain', muscles: ['hams', 'glutes', 'back'], equip: 'gym', stab: 2, inc: 2.5, note: 'Genoux à peine fléchis, dos neutre. Pousse les hanches en arrière jusqu\'à sentir l\'étirement des ischios, barre près des jambes.' },
-    { name: 'Soulevé de terre roumain haltères', muscles: ['hams', 'glutes', 'back'], equip: 'db', stab: 2, inc: 2, note: 'Genoux à peine fléchis, dos neutre. Pousse les hanches en arrière jusqu\'à sentir l\'étirement des ischios.' },
+    { name: 'Soulevé de terre roumain', muscles: ['hams', 'glutes'], equip: 'gym', stab: 2, inc: 2.5, note: 'Genoux à peine fléchis, dos neutre. Pousse les hanches en arrière jusqu\'à sentir l\'étirement des ischios, barre près des jambes.' },
+    { name: 'Soulevé de terre roumain haltères', muscles: ['hams', 'glutes'], equip: 'db', stab: 2, inc: 2, note: 'Genoux à peine fléchis, dos neutre. Pousse les hanches en arrière jusqu\'à sentir l\'étirement des ischios.' },
     { name: 'Extension de hanche à 45°', muscles: ['hams', 'glutes'], equip: 'gym', stab: 3, inc: 2.5, note: 'Bassin juste au bord du coussin. Descends en pliant les hanches, puis remonte en serrant les fessiers. Tiens un disque pour progresser.' },
     { name: 'Hip thrust', muscles: ['glutes', 'hams'], equip: 'gym', stab: 2, inc: 2.5, note: 'Haut du dos sur un banc, barre sur les hanches (avec une mousse). Monte jusqu\'à l\'alignement épaules-hanches-genoux, pause 1 s, menton rentré.', refs: ['plotkin2023'] },
     { name: 'Hip thrust haltère', muscles: ['glutes', 'hams'], equip: 'db', stab: 2, inc: 2, note: 'Haut du dos sur un banc, haltère sur les hanches. Monte jusqu\'à l\'alignement épaules-hanches-genoux, pause 1 s.' },
-    { name: 'Soulevé de terre', muscles: ['glutes', 'hams', 'back'], equip: 'gym', stab: 1, axial: true, main: true, inc: 2.5, note: 'Barre au-dessus du milieu du pied, dos neutre. Pousse le sol avec les jambes en gardant la barre collée aux jambes.' },
+    { name: 'Soulevé de terre', muscles: ['glutes', 'hams', 'upperback'], equip: 'gym', stab: 1, axial: true, main: true, inc: 2.5, note: 'Barre au-dessus du milieu du pied, dos neutre. Pousse le sol avec les jambes en gardant la barre collée aux jambes.' },
     { name: 'Soulevé de terre roumain unijambe', muscles: ['hams', 'glutes'], equip: 'bw', stab: 1, inc: 0, note: 'Une jambe tendue vers l\'arrière, dos neutre. Penche-toi jusqu\'à l\'étirement des ischios de la jambe d\'appui. Tiens une charge pour progresser.' },
   ],
   // Emplacement dédié aux fessiers (utilisé quand ils sont prioritaires)
@@ -105,33 +105,33 @@ export const EXDB: Record<Slot, ExDef[]> = {
     { name: 'Roulette abdominale', muscles: ['abs'], equip: 'bw', lvl: 1, inc: 0, note: 'À genoux, bassin rentré. Avance la roue aussi loin que possible sans creuser le dos, puis reviens.' },
   ],
   hpush: [
-    { name: 'Chest press machine', muscles: ['chest', 'triceps', 'shoulders'], equip: 'gym', stab: 3, inc: 5, note: 'Siège réglé pour avoir les poignées au milieu de la poitrine. Laisse les mains revenir loin vers l\'arrière, puis pousse.' },
-    { name: 'Développé incliné haltères', muscles: ['chest', 'shoulders', 'triceps'], equip: 'db', stab: 2, inc: 2, note: 'Banc à ~30°, omoplates serrées. Descends les haltères jusqu\'à l\'étirement des pectoraux, puis pousse.' },
-    { name: 'Développé couché', muscles: ['chest', 'triceps', 'shoulders'], equip: 'gym', stab: 2, main: true, inc: 2.5, note: 'Omoplates serrées, pieds au sol. Descends la barre jusqu\'à toucher le bas des pectoraux, puis pousse.' },
-    { name: 'Développé couché haltères', muscles: ['chest', 'triceps', 'shoulders'], equip: 'db', stab: 2, inc: 2, note: 'Omoplates serrées. Descends les haltères un peu sous la ligne de la poitrine, puis pousse.' },
-    { name: 'Pompes déficit', muscles: ['chest', 'triceps', 'shoulders'], equip: 'bw', stab: 2, trend: true, bw: 0.65, inc: 0, note: 'Mains sur des poignées ou des haltères, corps gainé. Descends la poitrine plus bas que les mains, puis pousse.', refs: ['wolf2023', 'ebben2011'] },
-    { name: 'Dips', muscles: ['chest', 'triceps', 'shoulders'], equip: 'bw', stab: 1, lvl: 1, bw: 1, inc: 2.5, note: 'Buste penché vers l\'avant. Descends jusqu\'à l\'étirement des pectoraux, puis pousse. Ajoute une ceinture lestée pour progresser.' },
+    { name: 'Chest press machine', muscles: ['chest', 'triceps', 'frontdelts'], equip: 'gym', stab: 3, inc: 5, note: 'Siège réglé pour avoir les poignées au milieu de la poitrine. Laisse les mains revenir loin vers l\'arrière, puis pousse.' },
+    { name: 'Développé incliné haltères', muscles: ['chest', 'frontdelts', 'triceps'], equip: 'db', stab: 2, inc: 2, note: 'Banc à ~30°, omoplates serrées. Descends les haltères jusqu\'à l\'étirement des pectoraux, puis pousse.' },
+    { name: 'Développé couché', muscles: ['chest', 'triceps', 'frontdelts'], equip: 'gym', stab: 2, main: true, inc: 2.5, note: 'Omoplates serrées, pieds au sol. Descends la barre jusqu\'à toucher le bas des pectoraux, puis pousse.' },
+    { name: 'Développé couché haltères', muscles: ['chest', 'triceps', 'frontdelts'], equip: 'db', stab: 2, inc: 2, note: 'Omoplates serrées. Descends les haltères un peu sous la ligne de la poitrine, puis pousse.' },
+    { name: 'Pompes déficit', muscles: ['chest', 'triceps', 'frontdelts'], equip: 'bw', stab: 2, trend: true, bw: 0.65, inc: 0, note: 'Mains sur des poignées ou des haltères, corps gainé. Descends la poitrine plus bas que les mains, puis pousse.', refs: ['wolf2023', 'ebben2011'] },
+    { name: 'Dips', muscles: ['chest', 'triceps', 'frontdelts'], equip: 'bw', stab: 1, lvl: 1, bw: 1, inc: 2.5, note: 'Buste penché vers l\'avant. Descends jusqu\'à l\'étirement des pectoraux, puis pousse. Ajoute une ceinture lestée pour progresser.' },
   ],
   vpush: [
-    { name: 'Développé épaules machine', muscles: ['shoulders', 'triceps'], equip: 'gym', stab: 3, inc: 2.5, note: 'Siège réglé pour avoir les poignées à hauteur d\'oreilles. Dos contre le dossier, pousse vers le haut.' },
-    { name: 'Développé épaules haltères', muscles: ['shoulders', 'triceps'], equip: 'db', stab: 2, inc: 2, note: 'Assis, dossier presque vertical. Descends les haltères à hauteur d\'oreilles, puis pousse.' },
-    { name: 'Développé militaire', muscles: ['shoulders', 'triceps'], equip: 'gym', stab: 1, axial: true, main: true, inc: 2.5, note: 'Debout, fessiers et abdos serrés. Pousse la barre au-dessus de la tête, tête qui passe sous la barre.' },
-    { name: 'Pompes piquées (pike)', muscles: ['shoulders', 'triceps'], equip: 'bw', stab: 2, inc: 0, note: 'Hanches hautes, corps en V. Descends la tête vers le sol entre les mains, puis pousse. Surélève les pieds pour progresser.' },
+    { name: 'Développé épaules machine', muscles: ['frontdelts', 'triceps', 'sidedelts'], equip: 'gym', stab: 3, inc: 2.5, note: 'Siège réglé pour avoir les poignées à hauteur d\'oreilles. Dos contre le dossier, pousse vers le haut.' },
+    { name: 'Développé épaules haltères', muscles: ['frontdelts', 'triceps', 'sidedelts'], equip: 'db', stab: 2, inc: 2, note: 'Assis, dossier presque vertical. Descends les haltères à hauteur d\'oreilles, puis pousse.' },
+    { name: 'Développé militaire', muscles: ['frontdelts', 'triceps', 'sidedelts'], equip: 'gym', stab: 1, axial: true, main: true, inc: 2.5, note: 'Debout, fessiers et abdos serrés. Pousse la barre au-dessus de la tête, tête qui passe sous la barre.' },
+    { name: 'Pompes piquées (pike)', muscles: ['frontdelts', 'triceps', 'sidedelts'], equip: 'bw', stab: 2, inc: 0, note: 'Hanches hautes, corps en V. Descends la tête vers le sol entre les mains, puis pousse. Surélève les pieds pour progresser.' },
   ],
   hpull: [
-    { name: 'Rowing machine appui poitrine', muscles: ['back', 'biceps'], equip: 'gym', stab: 3, inc: 5, note: 'Poitrine contre l\'appui. Laisse les épaules partir vers l\'avant, puis tire les coudes vers l\'arrière.' },
-    { name: 'Tirage horizontal poulie', muscles: ['back', 'biceps'], equip: 'gym', stab: 3, inc: 2.5, note: 'Assis, dos droit. Laisse les épaules partir vers l\'avant, puis tire la poignée vers le ventre en serrant les omoplates.' },
-    { name: 'Rowing poitrine appuyée', muscles: ['back', 'biceps'], equip: 'db', stab: 2, inc: 2, note: 'Buste à plat ventre sur un banc incliné. Laisse les bras pendre, puis tire les coudes vers l\'arrière.' },
-    { name: 'Rowing haltère unilatéral', muscles: ['back', 'biceps'], equip: 'db', stab: 2, inc: 2, note: 'Main et genou sur le banc. Laisse le bras pendre, puis tire le coude vers la hanche.' },
-    { name: 'Rowing barre', muscles: ['back', 'biceps'], equip: 'gym', stab: 1, axial: true, main: true, inc: 2.5, note: 'Buste penché à ~45°, dos neutre. Tire la barre vers le nombril.' },
-    { name: 'Rowing inversé', muscles: ['back', 'biceps'], equip: 'bw', stab: 2, bw: 0.6, inc: 0, note: 'Sous une barre, corps gainé. Tire la poitrine vers la barre. Surélève les pieds pour progresser.' },
-    { name: 'Rowing inversé prise large', muscles: ['back', 'shoulders'], equip: 'bw', stab: 2, bw: 0.6, inc: 0, note: 'Sous une barre, mains écartées, coudes à 90°. Tire la poitrine vers la barre.' },
+    { name: 'Rowing machine appui poitrine', muscles: ['upperback', 'lats', 'reardelts', 'biceps'], equip: 'gym', stab: 3, inc: 5, note: 'Poitrine contre l\'appui. Laisse les épaules partir vers l\'avant, puis tire les coudes vers l\'arrière.' },
+    { name: 'Tirage horizontal poulie', muscles: ['upperback', 'lats', 'reardelts', 'biceps'], equip: 'gym', stab: 3, inc: 2.5, note: 'Assis, dos droit. Laisse les épaules partir vers l\'avant, puis tire la poignée vers le ventre en serrant les omoplates.' },
+    { name: 'Rowing poitrine appuyée', muscles: ['upperback', 'lats', 'reardelts', 'biceps'], equip: 'db', stab: 2, inc: 2, note: 'Buste à plat ventre sur un banc incliné. Laisse les bras pendre, puis tire les coudes vers l\'arrière.' },
+    { name: 'Rowing haltère unilatéral', muscles: ['lats', 'upperback', 'biceps'], equip: 'db', stab: 2, inc: 2, note: 'Main et genou sur le banc. Laisse le bras pendre, puis tire le coude vers la hanche.' },
+    { name: 'Rowing barre', muscles: ['upperback', 'lats', 'reardelts', 'biceps'], equip: 'gym', stab: 1, axial: true, main: true, inc: 2.5, note: 'Buste penché à ~45°, dos neutre. Tire la barre vers le nombril.' },
+    { name: 'Rowing inversé', muscles: ['upperback', 'lats', 'reardelts', 'biceps'], equip: 'bw', stab: 2, bw: 0.6, inc: 0, note: 'Sous une barre, corps gainé. Tire la poitrine vers la barre. Surélève les pieds pour progresser.' },
+    { name: 'Rowing inversé prise large', muscles: ['upperback', 'reardelts', 'lats'], equip: 'bw', stab: 2, bw: 0.6, inc: 0, note: 'Sous une barre, mains écartées, coudes à 90°. Tire la poitrine vers la barre.' },
   ],
   vpull: [
-    { name: 'Tirage vertical', muscles: ['back', 'biceps'], equip: 'gym', stab: 3, inc: 2.5, note: 'Cuisses bloquées. Laisse les bras se tendre en haut, puis tire les coudes vers les hanches.' },
-    { name: 'Tractions', muscles: ['back', 'biceps'], equip: 'bw', stab: 1, main: true, bw: 1, inc: 2.5, note: 'Pars bras tendus, monte le menton au-dessus de la barre. Moins de 5 répétitions ? Utilise un élastique ou fais des descentes lentes. Ajoute du lest pour progresser.' },
-    { name: 'Tirage vertical prise neutre', muscles: ['back', 'biceps'], equip: 'gym', stab: 3, inc: 2.5, note: 'Poignée en V, buste légèrement incliné. Laisse les bras se tendre en haut, puis tire vers le haut de la poitrine.' },
-    { name: 'Tractions supination', muscles: ['back', 'biceps'], equip: 'bw', stab: 1, bw: 1, inc: 2.5, note: 'Paumes vers toi. Pars bras tendus, monte le menton au-dessus de la barre.' },
+    { name: 'Tirage vertical', muscles: ['lats', 'biceps', 'upperback'], equip: 'gym', stab: 3, inc: 2.5, note: 'Cuisses bloquées. Laisse les bras se tendre en haut, puis tire les coudes vers les hanches.' },
+    { name: 'Tractions', muscles: ['lats', 'biceps', 'upperback'], equip: 'bw', stab: 1, main: true, bw: 1, inc: 2.5, note: 'Pars bras tendus, monte le menton au-dessus de la barre. Moins de 5 répétitions ? Utilise un élastique ou fais des descentes lentes. Ajoute du lest pour progresser.' },
+    { name: 'Tirage vertical prise neutre', muscles: ['lats', 'biceps', 'upperback'], equip: 'gym', stab: 3, inc: 2.5, note: 'Poignée en V, buste légèrement incliné. Laisse les bras se tendre en haut, puis tire vers le haut de la poitrine.' },
+    { name: 'Tractions supination', muscles: ['lats', 'biceps', 'upperback'], equip: 'bw', stab: 1, bw: 1, inc: 2.5, note: 'Paumes vers toi. Pars bras tendus, monte le menton au-dessus de la barre.' },
   ],
   chest_iso: [
     { name: 'Écarté à la poulie', muscles: ['chest'], equip: 'gym', trend: true, inc: 2.5, note: 'Bras légèrement fléchis, figés. Ouvre jusqu\'à l\'étirement des pectoraux, puis ramène les mains devant toi.', refs: ['wolf2023'] },
@@ -139,18 +139,18 @@ export const EXDB: Record<Slot, ExDef[]> = {
     { name: 'Écarté haltères', muscles: ['chest'], equip: 'db', inc: 2, note: 'Allongé sur un banc, bras légèrement fléchis. Ouvre jusqu\'à l\'étirement des pectoraux, puis ramène.' },
   ],
   side_delt: [
-    { name: 'Élévations latérales poulie', muscles: ['shoulders'], equip: 'gym', trend: true, inc: 1, hiRep: true, note: 'Poulie basse, câble qui passe derrière toi. Monte le bras sur le côté jusqu\'à l\'horizontale.', refs: ['wolf2023'] },
-    { name: 'Élévations latérales machine', muscles: ['shoulders'], equip: 'gym', inc: 2.5, hiRep: true, note: 'Coudes contre les coussins. Monte jusqu\'à l\'horizontale, retour contrôlé.' },
-    { name: 'Élévations latérales haltères', muscles: ['shoulders'], equip: 'db', inc: 1, hiRep: true, note: 'Coudes légèrement fléchis. Monte les bras sur les côtés jusqu\'à l\'horizontale, sans élan.' },
-    { name: 'Élévations en Y (Y-raise)', muscles: ['shoulders'], equip: 'db', inc: 1, hiRep: true, note: 'À plat ventre sur un banc incliné. Monte les bras en Y, pouces vers le haut.' },
-    { name: 'Pompes piquées pieds surélevés', muscles: ['shoulders', 'triceps'], equip: 'bw', type: 'compound', stab: 2, bw: 0.7, inc: 0, note: 'Pieds sur un banc, hanches au-dessus des épaules. Descends la tête vers le sol entre les mains, puis pousse.' },
+    { name: 'Élévations latérales poulie', muscles: ['sidedelts'], equip: 'gym', trend: true, inc: 1, hiRep: true, note: 'Poulie basse, câble qui passe derrière toi. Monte le bras sur le côté jusqu\'à l\'horizontale.', refs: ['wolf2023'] },
+    { name: 'Élévations latérales machine', muscles: ['sidedelts'], equip: 'gym', inc: 2.5, hiRep: true, note: 'Coudes contre les coussins. Monte jusqu\'à l\'horizontale, retour contrôlé.' },
+    { name: 'Élévations latérales haltères', muscles: ['sidedelts'], equip: 'db', inc: 1, hiRep: true, note: 'Coudes légèrement fléchis. Monte les bras sur les côtés jusqu\'à l\'horizontale, sans élan.' },
+    { name: 'Élévations en Y (Y-raise)', muscles: ['sidedelts'], equip: 'db', inc: 1, hiRep: true, note: 'À plat ventre sur un banc incliné. Monte les bras en Y, pouces vers le haut.' },
+    { name: 'Pompes piquées pieds surélevés', muscles: ['sidedelts', 'frontdelts', 'triceps'], equip: 'bw', type: 'compound', stab: 2, bw: 0.7, inc: 0, note: 'Pieds sur un banc, hanches au-dessus des épaules. Descends la tête vers le sol entre les mains, puis pousse.' },
   ],
   rear_delt: [
-    { name: 'Oiseau à la machine', muscles: ['shoulders', 'back'], equip: 'gym', inc: 2.5, hiRep: true, note: 'Face à la machine (pec deck réglé en arrière), bras presque tendus. Écarte vers l\'arrière.' },
-    { name: 'Oiseau à la poulie', muscles: ['shoulders', 'back'], equip: 'gym', inc: 1, hiRep: true, note: 'Câbles croisés devant toi, bras presque tendus. Écarte vers l\'arrière.' },
-    { name: 'Face pull', muscles: ['shoulders', 'back'], equip: 'gym', inc: 2.5, hiRep: true, note: 'Corde à hauteur de visage. Tire vers le front en écartant les mains, coudes hauts.' },
-    { name: 'Oiseau haltères', muscles: ['shoulders', 'back'], equip: 'db', inc: 1, hiRep: true, note: 'À plat ventre sur un banc incliné, bras presque tendus. Écarte vers l\'arrière.' },
-    { name: 'Face pull au poids du corps', muscles: ['shoulders', 'back'], equip: 'bw', bw: 0.5, inc: 0, hiRep: true, note: 'Sous une barre haute, corps gainé et incliné. Tire la barre vers le front en écartant les coudes.' },
+    { name: 'Oiseau à la machine', muscles: ['reardelts', 'upperback'], equip: 'gym', inc: 2.5, hiRep: true, note: 'Face à la machine (pec deck réglé en arrière), bras presque tendus. Écarte vers l\'arrière.' },
+    { name: 'Oiseau à la poulie', muscles: ['reardelts', 'upperback'], equip: 'gym', inc: 1, hiRep: true, note: 'Câbles croisés devant toi, bras presque tendus. Écarte vers l\'arrière.' },
+    { name: 'Face pull', muscles: ['reardelts', 'upperback'], equip: 'gym', inc: 2.5, hiRep: true, note: 'Corde à hauteur de visage. Tire vers le front en écartant les mains, coudes hauts.' },
+    { name: 'Oiseau haltères', muscles: ['reardelts', 'upperback'], equip: 'db', inc: 1, hiRep: true, note: 'À plat ventre sur un banc incliné, bras presque tendus. Écarte vers l\'arrière.' },
+    { name: 'Face pull au poids du corps', muscles: ['reardelts', 'upperback'], equip: 'bw', bw: 0.5, inc: 0, hiRep: true, note: 'Sous une barre haute, corps gainé et incliné. Tire la barre vers le front en écartant les coudes.' },
   ],
   biceps: [
     { name: 'Curl Bayesian à la poulie', muscles: ['biceps'], equip: 'gym', trend: true, inc: 1, note: 'Dos à la poulie, un pas en avant, bras qui part derrière le corps. Plie le coude sans le bouger.', refs: ['wolf2023'] },
@@ -159,8 +159,8 @@ export const EXDB: Record<Slot, ExDef[]> = {
     { name: 'Curl barre EZ', muscles: ['biceps'], equip: 'gym', inc: 2.5, note: 'Coudes fixes le long du corps. Monte sans élan, descente contrôlée.' },
     { name: 'Curl marteau', muscles: ['biceps'], equip: 'db', inc: 1, note: 'Paumes face à face, coudes fixes. Monte sans élan.' },
     { name: 'Curl au poids du corps', muscles: ['biceps'], equip: 'bw', bw: 0.5, inc: 0, note: 'Sous une barre, paumes vers le haut, corps gainé. Plie les coudes pour amener le front vers la barre, coudes fixes.' },
-    { name: 'Tractions supination prise serrée', muscles: ['biceps', 'back'], equip: 'bw', type: 'compound', stab: 1, bw: 1, inc: 2.5, note: 'Paumes vers toi, mains à largeur d\'épaules. Pars bras tendus, monte le menton au-dessus de la barre.' },
-    { name: 'Rowing inversé supination', muscles: ['biceps', 'back'], equip: 'bw', type: 'compound', stab: 2, bw: 0.6, inc: 0, note: 'Sous une barre, paumes vers toi, coudes serrés. Tire la poitrine vers la barre.' },
+    { name: 'Tractions supination prise serrée', muscles: ['biceps', 'lats'], equip: 'bw', type: 'compound', stab: 1, bw: 1, inc: 2.5, note: 'Paumes vers toi, mains à largeur d\'épaules. Pars bras tendus, monte le menton au-dessus de la barre.' },
+    { name: 'Rowing inversé supination', muscles: ['biceps', 'lats', 'upperback'], equip: 'bw', type: 'compound', stab: 2, bw: 0.6, inc: 0, note: 'Sous une barre, paumes vers toi, coudes serrés. Tire la poitrine vers la barre.' },
   ],
   triceps: [
     { name: 'Extension triceps poulie au-dessus de la tête', muscles: ['triceps'], equip: 'gym', trend: true, inc: 2.5, note: 'Dos à la poulie, corde derrière la tête, coudes vers l\'avant. Tends les bras au-dessus de la tête.', refs: ['maeo2023'] },
@@ -179,9 +179,9 @@ export const sessionSets = (exs: Pick<Exercise, 'sets' | 'muscles'>[], m: Muscle
   exs.reduce((a, e) => { const i = (e.muscles || []).indexOf(m); return a + (i < 0 ? 0 : (e.sets || 0) * (i === 0 ? 1 : 0.5)); }, 0);
 
 export const COMPOUND_SLOTS = new Set<Slot>(['squat', 'hinge', 'hpush', 'vpush', 'hpull', 'vpull']);
-export const PRIORITY_SLOT: Record<MuscleId, Slot> = { chest: 'chest_iso', back: 'hpull', shoulders: 'side_delt', biceps: 'biceps', triceps: 'triceps', quads: 'quads_iso', hams: 'hams_iso', glutes: 'glute_iso', calves: 'calves', abs: 'abs' };
+export const PRIORITY_SLOT: Record<MuscleId, Slot> = { chest: 'chest_iso', lats: 'vpull', upperback: 'hpull', frontdelts: 'vpush', sidedelts: 'side_delt', reardelts: 'rear_delt', biceps: 'biceps', triceps: 'triceps', quads: 'quads_iso', hams: 'hams_iso', glutes: 'glute_iso', calves: 'calves', abs: 'abs' };
 /** Emplacement de repli quand le matériel n'offre rien pour l'emplacement habituel (ex. pas d'isolation pectoraux au poids du corps). */
-const FALLBACK_SLOT: Partial<Record<MuscleId, Slot>> = { chest: 'hpush', back: 'vpull', shoulders: 'vpush', quads: 'squat', hams: 'hinge' };
+const FALLBACK_SLOT: Partial<Record<MuscleId, Slot>> = { chest: 'hpush', lats: 'vpull', upperback: 'hpull', sidedelts: 'vpush', reardelts: 'hpull', quads: 'squat', hams: 'hinge' };
 /** Emplacement à utiliser pour ajouter un exercice direct d'un muscle avec ce matériel. */
 export function slotFor(m: MuscleId, equipment: Equipment): Slot {
   const s = PRIORITY_SLOT[m];
@@ -397,13 +397,35 @@ export function swapExercise(ex: Exercise, p: { goal: Goal | string }, def: ExDe
  * 3. dès 3 séances, un grand muscle travaillé une seule fois par semaine (au moins 2 séries effectives par séance)
  *    gagne une deuxième séance, quitte à prendre une série à un muscle qui a de la marge.
  */
+/** Deux exercices d'isolation pour un même muscle dans une séance, à 5 séries au plus à eux deux :
+ *  le second rejoint le premier (même volume, une installation de moins). */
+function mergeIsolation(days: Day[]): void {
+  const paired = (d: Day, i: number) => !!d.exercises[i].superset || !!d.exercises[i - 1]?.superset;
+  for (const d of days) {
+    for (let i = 0; i < d.exercises.length; i++) {
+      const e = d.exercises[i];
+      if (e.type !== 'isolation' || !e.muscles[0]) continue;
+      const k = d.exercises.findIndex((x, j) => j < i && x.type === 'isolation' && x.muscles[0] === e.muscles[0]);
+      if (k < 0 || d.exercises[k].sets + e.sets > 5) continue;
+      // On retire celui qui n'est pas en superset (sinon le partenaire perdrait son repos prévu)
+      const [keep, drop] = !paired(d, i) ? [k, i] : !paired(d, k) ? [i, k] : [-1, -1];
+      if (keep < 0) continue;
+      const K = d.exercises[keep], D = d.exercises[drop];
+      K.sets += D.sets;
+      for (const m of D.muscles.slice(1)) if (!K.muscles.includes(m)) K.muscles.push(m);
+      d.exercises.splice(drop, 1);
+      i = Math.min(i, drop) - 1;
+    }
+  }
+}
+
 function repair(days: Day[], p: GenParams, T: { min: number; max: number }, addTo: (d: Day, slot: Slot) => boolean): void {
   const prios = p.priorities || [];
   const vol = () => plannedVolume({ days }, p.days).vol;
-  const chestOnly = prios.includes('chest') && !prios.includes('back');
+  const chestOnly = prios.includes('chest') && !prios.some((m) => BACK_MUSCLES.includes(m));
   const baseLo = (m: MuscleId) => (prios.includes(m) ? Math.min(T.max, T.min + 4) : T.min);
   // Le dos vise aussi au moins 80 % du volume des pectoraux (équilibre poussée / tirage)
-  const lo = (m: MuscleId) => (m === 'back' && !chestOnly ? Math.max(baseLo(m), 0.8 * vol().chest) : baseLo(m));
+  const lo = baseLo;
   const margin = (d: Day) => p.duration - estimateMinutes(d.exercises);
   const capOk = (d: Day) => (Object.keys(MUSCLES) as MuscleId[]).every((m) => sessionSets(d.exercises, m) <= SESSION_SET_CAP + 1e-9);
   const hits = (d: Day, m: MuscleId) => sessionSets(d.exercises, m) >= 2 - 1e-9;
@@ -412,7 +434,7 @@ function repair(days: Day[], p: GenParams, T: { min: number; max: number }, addT
   // Full body à socle commun : les 3 mouvements principaux en tête de séance ne sont jamais retirés
   const coreN = p.days <= 3 && (p.variation || 'core') !== 'varied' ? 3 : 1;
   /** Équilibre poussée / tirage (sauf si seuls les pectoraux sont prioritaires). */
-  const balanced = () => { const v = vol(); return chestOnly || v.back >= 0.8 * v.chest - 1e-9; };
+  const balanced = () => { const v = vol(); return chestOnly || backVolume(v) >= 0.8 * v.chest - 1e-9; };
   /** Applique une modification ; l'annule si la séance dépasse la durée ou le plafond. */
   const attempt = (d: Day, apply: () => (() => void) | null): boolean => {
     const bal = balanced();
@@ -424,7 +446,16 @@ function repair(days: Day[], p: GenParams, T: { min: number; max: number }, addT
   };
   const addSet = (d: Day, e: Exercise) => e.sets < 5 && attempt(d, () => { e.sets++; return () => { e.sets--; }; });
   /** Ajoute un exercice direct du muscle ; s'il ne rentre pas, le met en superset avec un accessoire d'un autre muscle (repos après le tour). */
-  const addExercise = (d: Day, m: MuscleId, sets: number) => attempt(d, () => {
+  const addExercise = (d: Day, m: MuscleId, sets: number): boolean => {
+    // Déjà un exercice d'isolation pour ce muscle : on lui ajoute des séries plutôt qu'un doublon,
+    // tant qu'il en porte 5 au plus (deux élévations latérales à 2 séries n'apportent rien de plus)
+    const iso = d.exercises.find((e) => e.type === 'isolation' && e.muscles[0] === m);
+    if (iso && iso.sets + sets <= 5) {
+      return attempt(d, () => { iso.sets += sets; return () => { iso.sets -= sets; }; });
+    }
+    return addExerciseNew(d, m, sets);
+  };
+  const addExerciseNew = (d: Day, m: MuscleId, sets: number) => attempt(d, () => {
     const n = d.exercises.length;
     if (!addTo(d, slotFor(m, p.equipment)) || d.exercises.length === n) return null;
     const e = d.exercises[n];
@@ -811,7 +842,9 @@ export function generateProgram(p: GenParams): { program: Program; notes: Note[]
   // Réparation finale : le réglage de durée a pu laisser du temps libre, des muscles sous la cible ou travaillés
   // une seule fois par semaine, ou au contraire des muscles très au-delà. Chaque modification est annulée si elle
   // fait dépasser la durée ou le plafond de séries par séance.
+  mergeIsolation(days);
   repair(days, p, T, addTo);
+  mergeIsolation(days);
 
   // Nettoyage des champs internes (on garde `slot` pour proposer des alternatives)
   for (const d of days) for (const e of d.exercises) { delete e.trend; delete e.refs; }

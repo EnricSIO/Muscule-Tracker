@@ -874,12 +874,24 @@ export function exerciseNameDone(di: number, xi: number): void {
   programChanged();
   refresh();
 }
-export function setMuscle(di: number, xi: number, slotIdx: 0 | 1, m: string): void {
+/** Muscle principal (compte 1 série par série) ; il sort des secondaires s'il y était. */
+export function setPrimaryMuscle(di: number, xi: number, m: string): void {
   editProgram((p) => {
     const ex = p.days[di].exercises[xi];
-    const arr: (string | undefined)[] = [...ex.muscles];
-    arr[slotIdx] = m || undefined;
-    ex.muscles = arr.filter((x): x is MuscleId => !!x).filter((x, i, all) => all.indexOf(x) === i);
+    const rest = ex.muscles.slice(1).filter((x) => x !== m);
+    ex.muscles = m ? [m as MuscleId, ...rest] : [];
+    ex.autoMuscles = false;
+  });
+}
+
+/** Ajoute ou retire un muscle secondaire (compte une demi-série par série), en nombre libre. */
+export function toggleSecondaryMuscle(di: number, xi: number, m: MuscleId): void {
+  editProgram((p) => {
+    const ex = p.days[di].exercises[xi];
+    if (!ex.muscles.length) return;
+    const [primary, ...rest] = ex.muscles;
+    if (m === primary) return;
+    ex.muscles = [primary, ...(rest.includes(m) ? rest.filter((x) => x !== m) : [...rest, m])];
     ex.autoMuscles = false;
   });
 }

@@ -19,32 +19,83 @@ import { isNum } from './util';
    ============================================================ */
 
 export const MUSCLES: Record<MuscleId, string> = {
-  chest: 'Pectoraux', back: 'Dos', shoulders: 'Épaules', biceps: 'Biceps', triceps: 'Triceps',
-  quads: 'Quadriceps', hams: 'Ischios', glutes: 'Fessiers', calves: 'Mollets', abs: 'Abdos',
+  chest: 'Pectoraux', lats: 'Dorsaux', upperback: 'Haut du dos',
+  frontdelts: 'Épaules avant', sidedelts: 'Épaules latérales', reardelts: 'Épaules arrière',
+  biceps: 'Biceps', triceps: 'Triceps', quads: 'Quadriceps', hams: 'Ischios', glutes: 'Fessiers', calves: 'Mollets', abs: 'Abdos',
 };
-export const zeroMuscles = (): Record<MuscleId, number> => ({ chest: 0, back: 0, shoulders: 0, biceps: 0, triceps: 0, quads: 0, hams: 0, glutes: 0, calves: 0, abs: 0 });
-export const MAJOR_MUSCLES: MuscleId[] = ['chest', 'back', 'shoulders', 'quads', 'hams', 'glutes', 'biceps', 'triceps'];
+/** Ce que recouvre chaque muscle, pour les listes de choix et les explications. */
+export const MUSCLE_DETAIL: Partial<Record<MuscleId, string>> = {
+  lats: 'grand dorsal : tractions, tirages vers le bas',
+  upperback: 'trapèzes et rhomboïdes : rowings, haussements d\'épaules',
+  frontdelts: 'deltoïde antérieur : développés',
+  sidedelts: 'deltoïde latéral : élévations latérales',
+  reardelts: 'deltoïde postérieur : oiseau, face pull, rowings',
+};
+const ZERO = Object.freeze(Object.fromEntries((Object.keys(MUSCLES) as MuscleId[]).map((m) => [m, 0]))) as Record<MuscleId, number>;
+/** Un compteur à zéro par muscle (copie d'un modèle : appelé des millions de fois par le générateur). */
+export const zeroMuscles = (): Record<MuscleId, number> => ({ ...ZERO });
+/**
+ * Muscles suivis (cible de volume, fréquence). L'avant d'épaule n'y est pas : les développés
+ * (couché, incliné, militaire) le travaillent déjà beaucoup, un exercice direct est rarement utile.
+ */
+export const MAJOR_MUSCLES: MuscleId[] = ['chest', 'lats', 'upperback', 'sidedelts', 'reardelts', 'quads', 'hams', 'glutes', 'biceps', 'triceps'];
+/** Les deux muscles du dos, ensemble face aux pectoraux pour l'équilibre poussée / tirage. */
+export const BACK_MUSCLES: MuscleId[] = ['lats', 'upperback'];
+/**
+ * Volume de tirage comparable aux pectoraux, pour l'équilibre poussée / tirage : une série de traction
+ * ou de rowing compte 1 sur son muscle principal et 0,5 sur l'autre muscle du dos (1,5 au total).
+ */
+export const backVolume = (vol: Record<MuscleId, number>): number => (vol.lats + vol.upperback) / 1.5;
 
-// [motif, muscle principal, muscles secondaires, type] — l'ordre compte (le plus spécifique d'abord)
+// [motif, muscle principal, muscles secondaires, type] — l'ordre compte (le plus spécifique d'abord).
+// Un muscle secondaire compte pour une demi-série (Pelland 2026). Les tirages verticaux visent les dorsaux ;
+// les rowings le haut du dos (trapèzes, rhomboïdes) et l'arrière d'épaule, les dorsaux d'autant plus que
+// les coudes restent près du corps (rowing haltère, prise serrée).
 export const EXERCISE_LIBRARY: [RegExp, MuscleId, MuscleId[], ExType][] = [
-  [/leg ?curl|curl (allong|assis|ischio)|ischio/i, 'hams', [], 'isolation'],
-  [/leg ?ext|extension (des )?(jambes|quadri)/i, 'quads', [], 'isolation'],
-  [/roumain|jambes tendues|rdl|good ?morning/i, 'hams', ['glutes', 'back'], 'compound'],
-  [/soulev|deadlift|\bsdt\b/i, 'glutes', ['hams', 'back'], 'compound'],
-  [/hip ?thrust|pont fessier|glute/i, 'glutes', ['hams'], 'compound'],
+  [/leg ?curl|curl (allong|assis|ischio)|ischio|nordic/i, 'hams', [], 'isolation'],
+  [/leg ?ext|extension (des )?(jambes|quadri)|sissy/i, 'quads', [], 'isolation'],
+  [/roumain|jambes tendues|rdl|good ?morning/i, 'hams', ['glutes'], 'compound'],
+  [/soulev|deadlift|\bsdt\b/i, 'glutes', ['hams', 'upperback'], 'compound'],
+  [/hip ?thrust|pont fessier|glute|lombaire|hyperext|extension (de|des) hanche/i, 'glutes', ['hams'], 'compound'],
   [/squat|presse|leg ?press|hack|fente|lunge|bulgare|step/i, 'quads', ['glutes'], 'compound'],
   [/mollet|calf|calves/i, 'calves', [], 'isolation'],
   [/écart|ecart|fly|pec ?deck|butterfly|cross/i, 'chest', [], 'isolation'],
-  [/dips/i, 'chest', ['triceps', 'shoulders'], 'compound'],
-  [/développé (couché|incliné|décliné|haltères)|developpe (couche|incline)|bench|pompe|push.?up|chest press/i, 'chest', ['triceps', 'shoulders'], 'compound'],
-  [/militaire|overhead|ohp|développé (assis|épaule)|arnold|shoulder press/i, 'shoulders', ['triceps'], 'compound'],
-  [/élévation|elevation|lateral|latéral|oiseau|rear delt|face ?pull/i, 'shoulders', [], 'isolation'],
-  [/traction|pull.?up|chin|tirage|rowing|row\b|rameur|pull.?down|tbar|t-bar/i, 'back', ['biceps'], 'compound'],
-  [/pull.?over|shrug|haussement|lombaire|hyperext/i, 'back', [], 'isolation'],
+  [/dips/i, 'chest', ['triceps', 'frontdelts'], 'compound'],
+  [/développé (couché|incliné|décliné|haltères)|developpe (couche|incline)|bench|pompes? (?!piqu)|^pompes?$|push.?up|chest press/i, 'chest', ['triceps', 'frontdelts'], 'compound'],
+  [/militaire|overhead|ohp|développé (assis|épaule)|arnold|shoulder press|pompes? piqu|pike|handstand/i, 'frontdelts', ['triceps', 'sidedelts'], 'compound'],
+  [/(élévation|elevation)s? (frontale|avant)|front raise/i, 'frontdelts', [], 'isolation'],
+  [/oiseau|rear delt|face ?pull|arrière d.épaule|reverse fly/i, 'reardelts', ['upperback'], 'isolation'],
+  [/traction|pull.?up|chin|tirage (vertical|poitrine|nuque|prise)|pull.?down|^tirage$/i, 'lats', ['biceps', 'upperback'], 'compound'],
+  [/rowing (haltère|unilat|kroc)|row (one|single)|rowing.*(serrée|supination|neutre)|tirage horizontal.*serr/i, 'lats', ['upperback', 'biceps'], 'compound'],
+  [/rowing|row\b|rameur|tirage horizontal|tbar|t-bar|rowing inversé|inverted/i, 'upperback', ['lats', 'reardelts', 'biceps'], 'compound'],
+  // Après les tirages : « Rowing haltère unilatéral » contient « latéral »
+  [/élévation|elevation|lateral|latéral|y.?raise/i, 'sidedelts', [], 'isolation'],
+  [/pull.?over/i, 'lats', [], 'isolation'],
+  [/shrug|haussement/i, 'upperback', [], 'isolation'],
   [/curl|biceps/i, 'biceps', [], 'isolation'],
   [/triceps|barre au front|skull|pushdown|kick.?back|extension/i, 'triceps', [], 'isolation'],
   [/crunch|gainage|planche|abdo|relevé|releve|ab ?wheel|roulette/i, 'abs', [], 'isolation'],
 ];
+
+const LEGACY_BACK: MuscleId[] = ['lats', 'upperback'];
+const LEGACY_SHOULDERS: MuscleId[] = ['sidedelts', 'frontdelts', 'reardelts'];
+/**
+ * Convertit une liste de muscles d'une ancienne version (« Dos », « Épaules ») vers les muscles actuels,
+ * d'après le nom de l'exercice : « Dos » devient le muscle du dos que l'exercice vise (dorsaux pour une
+ * traction, haut du dos pour un rowing), « Épaules » la partie de l'épaule visée. Sans indice, dorsaux
+ * et épaules latérales. Les doublons sont retirés, l'ordre (principal d'abord) est gardé.
+ */
+export function migrateMuscles(muscles: string[], name: string | undefined): MuscleId[] {
+  if (!muscles.some((m) => m === 'back' || m === 'shoulders')) return muscles.filter((m): m is MuscleId => m in MUSCLES);
+  const inf = inferExercise(name)?.muscles || [];
+  const pick = (family: MuscleId[], fallback: MuscleId) => inf.find((m) => family.includes(m)) || fallback;
+  const out: MuscleId[] = [];
+  for (const m of muscles) {
+    const x = m === 'back' ? pick(LEGACY_BACK, 'lats') : m === 'shoulders' ? pick(LEGACY_SHOULDERS, 'sidedelts') : m;
+    if (x in MUSCLES && !out.includes(x as MuscleId)) out.push(x as MuscleId);
+  }
+  return out;
+}
 
 /** Exercices au poids du corps (lestables) : part du poids du corps déplacée. */
 export function inferBodyweight(name: string | undefined): number {
