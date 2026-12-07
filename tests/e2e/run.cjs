@@ -17,7 +17,7 @@ let failures = 0;
 
 /* ---------- Fausse base Supabase (en mémoire) pour tester la synchro ---------- */
 function fakeSupabase() {
-  const DB = { users: {}, sessions: [], profiles: [] };
+  const DB = { users: {}, sessions: [], profiles: [], watch_tokens: [] };
   let n = 0;
   const filt = (rows, u) => {
     let r = rows;
@@ -581,6 +581,47 @@ async function test(name, fn) {
       await A.p.waitForFunction(() => !window.muscu.sync.getUser());
       assert.equal(await S(A.p, () => window.muscu.state.sessions.length), 0);
       assert.deepEqual(A.p.errors, []); assert.deepEqual(B.p.errors, []);
+    });
+    await test('montre : associer, séance de la montre prise en compte, dissocier', async () => {
+      const fake = fakeSupabase();
+      const A = await newPage(browser, { supabase: true });
+      await A.ctx.route('https://fake.supabase.co/**', fake.handler);
+      await A.p.reload();
+      await A.p.click('#nav [data-v=more]');
+      await A.p.click('[data-a=auth-mode][data-m=signup]');
+      await A.p.fill('input[name=email]', 'montre@example.com'); await A.p.fill('input[name=password]', 'secret123');
+      await A.p.click('form button.primary');
+      await A.p.waitForFunction(() => window.muscu.sync.getUser() && window.muscu.sync.getLastSync() > 0 && window.muscu.sync.pendingCount() === 0);
+      // Association : le code est affiché une fois, seul son hash part dans la base
+      await A.p.click('[data-a=watch-pair]');
+      const token = (await A.p.textContent('[data-watch-token]')).trim();
+      assert.match(token, /^mt_[A-Za-z0-9_-]{43}$/);
+      assert.equal(fake.DB.watch_tokens.length, 1);
+      assert.equal(fake.DB.watch_tokens[0].token_hash, require('node:crypto').createHash('sha256').update(token).digest('hex'));
+      assert.ok(!JSON.stringify(fake.DB).includes(token));
+      await A.p.waitForSelector('[data-a=watch-unpair]');
+      // Séance enregistrée par la montre pendant une décharge : décomptée une seule fois par l'app
+      await S(A.p, () => { window.muscu.state.settings.deload = { left: 2 }; window.muscu.logic.programChanged(); });
+      await A.p.waitForFunction(() => window.muscu.sync.pendingCount() === 0, null, { timeout: 8000 });
+      const day = await S(A.p, () => window.muscu.state.program.days[0]);
+      const t0 = Date.now() - 3600e3;
+      fake.DB.sessions.push({ user_id: fake.DB.watch_tokens[0].user_id, id: `w-${t0}`, day_id: day.id, day_name: day.name,
+        started_at: new Date(t0).toISOString(), ended_at: new Date(t0 + 3000e3).toISOString(), notes: '', prs: [], updated_at: new Date().toISOString(),
+        entries: [{ exId: day.exercises[0].id, name: day.exercises[0].name, sets: [{ weight: 40, reps: 8 }] }], source: 'watch', deload: true, hr: { avg: 120 } });
+      await S(A.p, () => window.muscu.sync.syncNow());
+      await A.p.waitForFunction(() => window.muscu.sync.pendingCount() === 0, null, { timeout: 8000 });
+      const st = await S(A.p, () => ({ dl: window.muscu.state.settings.deload, applied: window.muscu.state.settings.watchApplied, s: window.muscu.state.sessions.map((x) => x.source || 'app') }));
+      assert.deepEqual(st.dl, { left: 1 });
+      assert.deepEqual(st.applied, [`w-${t0}`]);
+      assert.deepEqual(st.s, ['watch']);
+      assert.deepEqual(fake.DB.profiles[0].settings.deload, { left: 1 });
+      await S(A.p, () => window.muscu.sync.syncNow());
+      assert.deepEqual(await S(A.p, () => window.muscu.state.settings.deload), { left: 1 });
+      // Dissocier
+      await A.p.click('[data-a=watch-unpair]');
+      await A.p.waitForSelector('[data-a=watch-pair]:has-text("Associer")');
+      assert.equal(fake.DB.watch_tokens.length, 0);
+      assert.deepEqual(A.p.errors, []);
     });
   } finally {
     await browser.close();

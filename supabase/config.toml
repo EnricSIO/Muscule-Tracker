@@ -1,0 +1,6 @@
+# Configuration Supabase CLI (seulement ce qui diffère des valeurs par défaut).
+project_id = "zqjteutvdozplyrgnlfn"
+
+[functions.watch]
+# La montre s'authentifie avec son propre jeton (pas un JWT Supabase) : vérifié dans la fonction.
+verify_jwt = false

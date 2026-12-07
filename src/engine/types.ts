@@ -45,6 +45,10 @@ export interface Session {
   entries: Entry[];
   prs?: PR[];
   deload?: boolean;
+  /** Où la séance a été faite (absent = app). */
+  source?: 'app' | 'watch';
+  /** Fréquence cardiaque (montre). */
+  hr?: { avg?: number; max?: number };
 }
 
 export interface Exercise {
@@ -141,6 +145,8 @@ export interface Settings {
   coachLog: CoachEntry[];
   /** Périodisation : null = aucune (progression continue). */
   cycle: Cycle | null;
+  /** Séances de la montre déjà prises en compte (décharge, plateaux). */
+  watchApplied?: string[];
 }
 
 /** Recommandation pour la prochaine séance d'un exercice. */

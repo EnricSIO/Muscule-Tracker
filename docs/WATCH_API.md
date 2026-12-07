@@ -1,7 +1,9 @@
 # API montre (Garmin Connect IQ) — v1
 
 > Contrat entre Muscule-Tracker (ce repo) et l'app montre « Application Garmin » (dossier séparé).
-> Statut : **validé v1** (fusion des deux brouillons). Toute évolution incompatible = `v: 2`.
+> Statut : **validé v1**, implémenté côté serveur (branche `watch-api`, puis main). Toute évolution incompatible = `v: 2`.
+>
+> URL : `https://zqjteutvdozplyrgnlfn.supabase.co/functions/v1/watch` (`/plan`, `/session`).
 
 ## Répartition
 
@@ -28,8 +30,11 @@
    (Garmin Connect › appareil › Connect IQ › Muscu › Paramètres). Bouton « Révoquer ».
 2. Le serveur ne garde que `sha256(jeton)` dans `watch_tokens (user_id, token_hash, created_at, last_used_at)`.
    Un nouveau jeton remplace l'ancien (un seul par utilisateur en v1).
-3. Toutes les requêtes : `Authorization: Bearer <jeton>`. L'URL de la fonction est fixe (dans l'app montre)
-   et la clé publique `anon` est envoyée en header `apikey` si la passerelle Supabase l'exige.
+3. Toutes les requêtes : `Authorization: Bearer <jeton>`. La fonction est déployée sans vérification JWT
+   (`verify_jwt = false`) : le header `apikey` n'est **pas** nécessaire (accepté s'il est envoyé).
+4. Réglages Connect IQ conseillés : `token` (libellé « Jeton », seul réglage que l'utilisateur remplit) ;
+   `apiUrl` avec l'URL ci-dessus par défaut. L'app montre s'appelle « Muscu » dans Garmin Connect
+   (c'est le chemin indiqué dans l'app : ta montre › Activités et applications › Muscu › Paramètres).
 
 ## Endpoints (Edge Function `watch`)
 
@@ -99,3 +104,28 @@ corps `{ "error": "<code>" }`. Réponse `/plan` < 8 Ko (noms tronqués à 24 car
 - `rir` facultatif par série ; absent → le serveur ne suppose rien (la série compte, sans RIR).
 - Exercice non fait : absent ou `sets` vide. `hr` facultatif (stocké, non utilisé en v1).
 - `id` : préfixe `w-` + epoch ms du début ; une deuxième requête avec le même `id` ne crée rien.
+
+## Côté serveur (implémentation)
+
+- `src/engine/coach.ts` : cibles, records, décharge, plateaux en fonctions pures sur `{ program, sessions, settings, now }`
+  (l'app et le serveur utilisent le même code).
+- `src/engine/watch.ts` : `buildWatchPlan`, `validateWatchSession`, `fromWatch`, `catchUp`, conversions de lignes.
+- `supabase/functions/watch/index.ts` : l'Edge Function ; `engine.js` à côté est **généré** (`npm run build:watch`,
+  vérifié par la CI).
+- `supabase/migrations/` : `sessions.source`, `sessions.hr`, `sessions.deload`, table `watch_tokens` (RLS).
+- Séance reçue : enregistrée avec ses records et `source = 'watch'`. La décharge et les plateaux sont appliqués
+  par l'app à la synchro suivante (une seule fois, `settings.watchApplied`) ; en attendant, le serveur les
+  simule en mémoire pour que `next` soit déjà juste.
+- Limite connue : les semaines de cycle sont calculées en UTC côté serveur (décalage de quelques heures possible
+  le lundi par rapport à l'app).
+
+## Déploiement
+
+Automatique par `.github/workflows/supabase.yml` quand `supabase/` change sur main, si les secrets GitHub
+`SUPABASE_ACCESS_TOKEN` et `SUPABASE_DB_PASSWORD` existent. Sinon, à la main :
+
+```bash
+supabase link --project-ref zqjteutvdozplyrgnlfn
+supabase db push
+supabase functions deploy watch --no-verify-jwt
+```

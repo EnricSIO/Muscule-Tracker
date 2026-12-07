@@ -13,5 +13,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run typecheck
+      - name: Fonction montre à jour avec le moteur
+        run: npm run build:watch && git diff --exit-code supabase/functions/watch/engine.js
       - run: npm test
       - run: npm run eval

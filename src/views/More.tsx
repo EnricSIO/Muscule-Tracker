@@ -1,4 +1,5 @@
 /* Profil : compte, réglages (regroupés en blocs repliables), matériel, sauvegarde, aide. */
+import { useEffect, useState } from 'react';
 import { VOLUME_TARGETS } from '../engine/science';
 import type { Settings } from '../engine/types';
 import { exportData, importData, platesLabel, programChanged, resetAll, resetCalibration, rirBiasInfo, startDeload, stopDeload } from '../state/logic';
@@ -130,6 +131,57 @@ function Account() {
   );
 }
 
+const dateShort = (t: number) => new Date(t).toLocaleString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+
+/** Montre Garmin : association par un jeton à coller dans l'app montre. */
+function Watch() {
+  const [link, setLink] = useState<Sync.WatchLink | null | undefined>(undefined);
+  const [token, setToken] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [off, setOff] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    Sync.watchLink().then((l) => { if (alive) setLink(l); }).catch(() => { if (alive) setOff(true); });
+    return () => { alive = false; };
+  }, []);
+  if (off || link === undefined) return null; // pas de réseau, ou serveur pas encore prêt
+  const act = async (fn: () => Promise<void>) => {
+    if (!navigator.onLine) { toast('Pas de connexion internet'); return; }
+    setBusy(true);
+    try { await fn(); } catch (e) { toast((e as { message?: string })?.message || 'Erreur, réessaie.'); }
+    setBusy(false);
+  };
+  const pair = () => act(async () => {
+    if (link && !confirm('Créer un nouveau code ? L\'ancien ne marchera plus sur la montre.')) return;
+    const t = await Sync.pairWatch();
+    setToken(t);
+    setLink(await Sync.watchLink());
+  });
+  const unpair = () => act(async () => {
+    if (!confirm('Dissocier la montre ? Elle ne recevra plus tes séances.')) return;
+    await Sync.unpairWatch();
+    setToken(''); setLink(null);
+    toast('Montre dissociée');
+  });
+  const copy = () => navigator.clipboard?.writeText(token).then(() => toast('Code copié'), () => toast('Sélectionne le code pour le copier'));
+  return (
+    <><h2 className="sh">Montre</h2><div className="card" data-watch>
+      {!link && !token && <p className="muted small" style={{ marginTop: 0 }}>Fais ta séance depuis ta montre Garmin : elle affiche les charges et les reps prévues, tu valides tes séries, et tout revient ici.</p>}
+      {link && !token && <div className="small">Montre associée le {dateShort(link.created)}<div className="muted">{link.lastUsed ? `Dernière connexion : ${dateShort(link.lastUsed)}` : 'Pas encore connectée'}</div></div>}
+      {token && <>
+        <p className="small" style={{ marginTop: 0 }}><b>Ton code montre</b>, affiché une seule fois :</p>
+        <code className="watch-token" data-watch-token onClick={(e) => { const r = document.createRange(); r.selectNodeContents(e.currentTarget); const sel = getSelection(); sel?.removeAllRanges(); sel?.addRange(r); }}>{token}</code>
+        <button className="btn sm" style={{ marginTop: 8 }} onClick={copy}>Copier le code</button>
+        <p className="muted small">Sur ton téléphone, dans l'app Garmin Connect : ta montre › Activités et applications › Muscu › Paramètres, colle ce code dans « Jeton ». Garde-le pour toi : il donne accès à tes séances.</p>
+      </>}
+      <div className="row gap" style={{ marginTop: 10 }}>
+        <button className={`btn sm${link ? '' : ' primary'}`} data-a="watch-pair" disabled={busy} onClick={pair}>{link ? 'Nouveau code' : 'Associer ma montre'}</button>
+        {link && <button className="btn sm ghost danger" data-a="watch-unpair" disabled={busy} onClick={unpair}>Dissocier</button>}
+      </div>
+    </div></>
+  );
+}
+
 const VOLUME_HELP = {
   efficient: 'Meilleur rapport gains / temps / fatigue : chaque série compte beaucoup, idéal si tu as peu de temps ou récupères mal.',
   optimal: 'Plus de croissance au total : les gains continuent d\'augmenter jusqu\'à ~20 séries, de moins en moins vite.',
@@ -150,6 +202,7 @@ export function More() {
     <>
       <h1>Profil</h1>
       <Account />
+      {user && <Watch />}
       <h2 className="sh">Réglages</h2>
       <Section id="train" icon="sliders" title="Mon entraînement" sub={trainSub}>
         {science() && <>

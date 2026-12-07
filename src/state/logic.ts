@@ -4,34 +4,32 @@
    Chaque action modifie `state` / `ui` puis appelle commit() ou refresh().
    ============================================================ */
 import {
-  computeRirBias, deloadAdvice, estimateMinutes, exerciseTrend, exerciseType, fitToTime, inferBodyweight, inferExercise,
-  liveAdjust, restAfter, sci, scienceTarget, setRirBias, smoothedE1, targetRir, withOffset, EPLEY_K, repsK,
+  deloadAdvice, estimateMinutes, exerciseTrend, exerciseType, fitToTime, inferBodyweight, inferExercise,
+  liveAdjust, setRirBias, targetRir, withOffset, repsK,
 } from '../engine/science';
 import { alternativesFor, findDef, generateProgram, swapExercise, trendNote, type ExDef } from '../engine/generator';
 import { isNum, uid } from '../engine/util';
 import { DEFAULT_SCHEME, defaultIncrement } from '../engine/exercise-defaults';
-import { DUP_ORDER, cyclePosition, exercisePlan, intensityLabel, type CycleMode, type CyclePos, type ExPlan } from '../engine/cycle';
+import { type CycleMode, type CyclePos, type ExPlan } from '../engine/cycle';
 import type {
-  Active, ActiveEntry, ActiveSet, CoachEntry, Day, Entry, Exercise, GenParams, HistItem, MuscleId, Program, Session, SetLog, Target,
+  Active, ActiveEntry, ActiveSet, Day, Entry, Exercise, GenParams, HistItem, MuscleId, Program, Session, SetLog, Target,
 } from '../engine/types';
+import * as C from '../engine/coach';
 import * as Sync from '../sync/sync';
 import { commit, go, migrate, newExercise, refresh, save, science, state, toast, ui, replaceState, freshState, STORAGE_KEY } from './store';
 import { DAY, WEEK, fmt, norm, num, startOfWeek } from './format';
 import { startTimer, stopTimer } from './timer';
+
+/** Contexte du coach : l'état courant de l'app. */
+export const ctx = (): C.Ctx => ({ program: state.program, sessions: state.sessions, settings: state.settings, now: Date.now() });
 
 /** Le programme ou les réglages ont changé : sauvegarde + synchro. */
 export function programChanged(): void { save(); Sync.profileChanged(); }
 
 /* ---------------- Recherches ---------------- */
 
-export function findEx(exId: string | undefined): Exercise | null {
-  for (const d of state.program.days) for (const e of d.exercises) if (e.id === exId) return e;
-  return null;
-}
-export function findExByName(name: string): Exercise | null {
-  for (const d of state.program.days) for (const e of d.exercises) if (norm(e.name) === norm(name)) return e;
-  return null;
-}
+export const findEx = (exId: string | undefined): Exercise | null => C.findEx(ctx(), exId);
+export const findExByName = (name: string): Exercise | null => C.findExByName(ctx(), name);
 /** Exercice d'une entrée de séance : celui du programme, ou celui choisi en remplacement pendant la séance. */
 export function exOfEntry(e: Pick<ActiveEntry, 'exId' | 'name'> & { exDef?: Exercise }): Exercise | null {
   return findEx(e.exId) || e.exDef || findExByName(e.name);
@@ -41,69 +39,24 @@ export function entryEx(e: Pick<ActiveEntry, 'exId' | 'name' | 'plan'> & { exDef
   const ex = exOfEntry(e);
   return ex && e.plan ? { ...ex, ...e.plan, rir: e.plan.rir ?? ex.rir, rangeChangedAt: undefined } : ex;
 }
-export function findDay(dayId: string | null): Day | null { return state.program.days.find((d) => d.id === dayId) || null; }
+export const findDay = (dayId: string | null): Day | null => C.findDay(ctx(), dayId);
 
-/**
- * Entrées passées d'un exercice (plus récente d'abord).
- * Si l'exercice n'a jamais été fait sous cet identifiant (nouveau programme),
- * on reprend l'historique d'un exercice du même nom : la progression continue.
- */
-export function exHistory(ref: Exercise | string, { includeDeload = true } = {}): (HistItem & { session: Session; entry: Entry })[] {
-  const id = typeof ref === 'string' ? ref : ref.id;
-  const ex = typeof ref === 'string' ? findEx(ref) : ref;
-  const collect = (match: (x: Entry) => boolean) => {
-    const out: (HistItem & { session: Session; entry: Entry })[] = [];
-    for (let i = state.sessions.length - 1; i >= 0; i--) {
-      const s = state.sessions[i];
-      if (!includeDeload && s.deload) continue;
-      const e = s.entries.find(match);
-      if (e && e.sets.length) out.push({ session: s, entry: e });
-    }
-    return out;
-  };
-  let out = collect((x) => x.exId === id);
-  if (!out.length && ex && ex.name) out = collect((x) => norm(x.name) === norm(ex.name));
-  return out;
-}
+/** Entrées passées d'un exercice (plus récente d'abord). */
+export const exHistory = (ref: Exercise | string, opts: { includeDeload?: boolean } = {}): (HistItem & { session: Session; entry: Entry })[] =>
+  C.exHistory(ctx(), ref, opts);
 
-export const topWeight = (entry: { sets: SetLog[] }): number => Math.max(...entry.sets.map((s) => s.weight));
-export const e1rm = (w: number, r: number, k = EPLEY_K): number => (w > 0 && r > 0 ? w * (1 + r / k) : 0);
-/** Part du poids du corps à ajouter à la charge (exercices lestés). */
-export function bwOffset(ex: Partial<Exercise> | null | undefined): number {
-  const bw = state.settings.bodyWeight;
-  return ex && ex.bw && bw && bw > 0 ? bw * (ex.bwFactor || 1) : 0;
-}
-export const entryOffset = (entry: Pick<Entry, 'exId' | 'name'>): number => bwOffset(findEx(entry.exId) || findExByName(entry.name));
+import { topWeight, e1rm, roundTo, loadLabel, groupIds, groupLabels } from '../engine/coach';
+export { topWeight, e1rm, roundTo, loadLabel, groupIds, groupLabels };
+export const bwOffset = (ex: Partial<Exercise> | null | undefined): number => C.bwOffset(ctx(), ex);
+export const entryOffset = (entry: Pick<Entry, 'exId' | 'name'>): number => C.entryOffset(ctx(), entry);
 /** Part du poids du corps d'un exercice, retrouvé par son nom. */
 export const nameOffset = (name: string): number => bwOffset(findExByName(name));
-/**
- * Charge ou 1RM à afficher. Les calculs comptent le poids du corps des exercices lestés,
- * mais on affiche le lest : « PDC + 50 kg » plutôt que 131 kg.
- */
-export function loadLabel(total: number, off: number, digits = 1): string {
-  const r = (x: number) => fmt(Math.round(x * 10 ** digits) / 10 ** digits);
-  if (!(off > 0)) return `${r(total)} kg`;
-  const add = total - off;
-  if (Math.abs(add) < 0.5) return 'PDC';
-  return add > 0 ? `PDC + ${r(add)} kg` : `PDC − ${r(-add)} kg`;
-}
 /** Meilleur 1RM estimé d'une séance (Epley, poids du corps compris pour les exercices lestés). */
-export const entryBest = (entry: Pick<Entry, 'exId' | 'name' | 'sets'>): number => {
-  const off = entryOffset(entry);
-  const k = repsK(findEx(entry.exId) || findExByName(entry.name) || { name: entry.name });
-  return Math.max(0, ...entry.sets.map((s) => e1rm(s.weight + off, s.reps, k)));
-};
+export const entryBest = (entry: Pick<Entry, 'exId' | 'name' | 'sets'>): number => C.entryBest(ctx(), entry);
 export const volume = (entries: { sets: SetLog[] }[]): number => entries.reduce((a, e) => a + e.sets.reduce((b, s) => b + s.weight * s.reps, 0), 0);
 
-export function roundTo(x: number, step: number): number {
-  const st = step > 0 ? step : 2.5;
-  return Math.round(x / st) * st;
-}
-export const restFallback = (): number | undefined => (science() ? undefined : state.settings.rest);
-export function restFor(ex: Partial<Exercise> | null): number {
-  if (!ex) return state.settings.rest;
-  return restAfter(ex, restFallback());
-}
+export const restFallback = (): number | undefined => C.restFallback(ctx());
+export const restFor = (ex: Partial<Exercise> | null): number => C.restFor(ctx(), ex);
 
 /** Facteur de calibration : durée réelle / durée estimée sur les dernières séances de ce jour. */
 export function durationFactor(day: Day): number {
@@ -125,75 +78,13 @@ export function dayMinutes(day: Day): number {
 
 /* ---------------- Progression ---------------- */
 
-/** Mode classique : double progression avec incrément fixe et deload après N échecs. */
-function classicTarget(ex: Exercise, h: HistItem[]): Target {
-  const n = Math.max(1, ex.sets | 0);
-  const fill = (r: number) => Array<number>(n).fill(r);
-  const refs = ['helms2016'];
-  if (!h.length) {
-    return { weight: ex.startWeight || 0, reps: fill(ex.repMin), kind: 'start', refs,
-      msg: `Première fois : vise ${ex.repMin}–${ex.repMax} reps propres et ajuste la charge.`,
-      why: 'Sans historique, on part de la charge de départ du programme.' };
-  }
-  const last = h[0].entry;
-  const w = topWeight(last);
-  const work = last.sets.filter((s) => s.weight === w);
-  const failedAt = (entry: { sets: SetLog[] }) => {
-    const tw = topWeight(entry);
-    const ws = entry.sets.filter((s) => s.weight === tw);
-    return ws.length < n || ws.some((s) => s.reps < ex.repMin);
-  };
-  const why = `Double progression : +1 rep par série jusqu'à ${ex.repMax}, puis +${fmt(ex.increment)} kg et retour à ${ex.repMin} reps.`;
-
-  if (work.length >= n && work.every((s) => s.reps >= ex.repMax)) {
-    if (!(ex.increment > 0)) {
-      return { weight: w, reps: fill(ex.repMax), kind: 'max', why, refs,
-        msg: 'Haut de fourchette atteint Ajoute du lest ou monte la fourchette de reps.' };
-    }
-    return { weight: w + ex.increment, reps: fill(ex.repMin), kind: 'up', why, refs,
-      msg: `${ex.repMax} reps sur toutes les séries → +${fmt(ex.increment)} kg` };
-  }
-  if (failedAt(last)) {
-    let fails = 0;
-    for (const { entry } of h) {
-      if (topWeight(entry) !== w || !failedAt(entry)) break;
-      fails++;
-    }
-    const after = state.settings.deloadAfter;
-    if (after > 0 && fails >= after && w > 0) {
-      const pct = state.settings.deloadPct;
-      const nw = Math.max(0, roundTo(w * (1 - pct / 100), ex.increment));
-      return { weight: nw, reps: fill(ex.repMin), kind: 'deload', why, refs,
-        msg: `${fails} séances sous ${ex.repMin} reps → deload −${pct} %, on repart plus fort.` };
-    }
-    return { weight: w, why, refs,
-      reps: Array.from({ length: n }, (_, i) => Math.min(ex.repMax, Math.max(ex.repMin, work[i]?.reps ?? ex.repMin))),
-      kind: 'retry', msg: `Pas encore ${ex.repMin} reps partout → même charge, on retente.` };
-  }
-  return { weight: w, why, refs,
-    reps: Array.from({ length: n }, (_, i) => Math.min(ex.repMax, (work[i]?.reps ?? ex.repMin) + 1)),
-    kind: 'reps', msg: 'Même charge, +1 rep par série.' };
-}
-
 /* ---------------- Cycles (périodisation) ---------------- */
 
 /** Position dans le cycle en cours (null : pas de périodisation, ou mode classique). */
-export function cyclePos(now = Date.now()): CyclePos | null {
-  const c = state.settings.cycle;
-  if (!c || !science()) return null;
-  return cyclePosition(c, state.settings.goal, now, startOfWeek);
-}
-export const cycleDeloadWeek = (): boolean => cyclePos()?.def.phase === 'deload';
-
+export const cyclePos = (now = Date.now()): CyclePos | null => C.cyclePos(ctx(), now);
+export const cycleDeloadWeek = (): boolean => C.cycleDeloadWeek(ctx());
 /** Paramètres de la semaine pour un exercice (null sans cycle). */
-export function planFor(ex: Exercise): ExPlan | null {
-  const pos = cyclePos();
-  if (!pos) return null;
-  // Ondulatoire : l'intensité tourne à chaque fois que l'exercice est fait dans le cycle
-  const k = pos.def.phase === 'dup'
-    ? exHistory(ex, { includeDeload: false }).filter((h) => h.session.date >= pos.cycleStart && h.entry.ph && DUP_ORDER.includes(h.entry.ph)).length : 0;
-  return exercisePlan(pos, { type: exerciseType(ex), repMin: ex.repMin, repMax: ex.repMax, sets: ex.sets }, targetRir(ex, state.settings), k);
-}
+export const planFor = (ex: Exercise): ExPlan | null => C.planFor(ctx(), ex);
 
 /** Choisit le mode de cycle (null = aucun) ; un nouveau cycle commence cette semaine. */
 export function setCycle(mode: CycleMode | null): void {
@@ -201,78 +92,7 @@ export function setCycle(mode: CycleMode | null): void {
   programChanged(); refresh();
 }
 
-export function computeTarget(ex0: Exercise, plan: ExPlan | null = planFor(ex0)): Target {
-  const cyc = plan && !plan.deload ? plan : null;
-  const ex: Exercise = cyc ? { ...ex0, repMin: cyc.repMin, repMax: cyc.repMax, rir: cyc.rir ?? ex0.rir, sets: cyc.sets, rangeChangedAt: undefined } : ex0;
-  const all = exHistory(ex0, { includeDeload: false });
-  // Avec un cycle, la progression se fait entre séances de la même phase (ou de la même intensité en ondulatoire)
-  let h = all;
-  if (cyc) {
-    const pos = cyclePos()!;
-    const since = pos.def.phase === 'dup' ? Date.now() - 6 * WEEK : pos.phaseStart;
-    h = all.filter((x) => x.entry.ph === cyc.key && x.session.date >= since);
-  }
-  const off = bwOffset(ex);
-  let t = science() ? scienceTarget(ex, h, state.settings, off) : classicTarget(ex, h);
-  if (cyc && !h.length && all.length) t = phaseStart(ex, all, cyc, off);
-  if (t.kind === 'start' && ex.autoFrom) {
-    t = { ...t, msg: `Nouvelle variante (remplace ${ex.autoFrom}) : charge de départ estimée prudemment, ajuste si besoin.`,
-      why: `L'app a remplacé ${ex.autoFrom} après un plateau. La charge de départ correspond à ~80 % de ton niveau sur l'ancien exercice ; le RIR que tu noteras la recalibrera dès la séance suivante.` };
-  }
-  if (science() && h.length >= 4) {
-    const tr = exerciseTrend(withOffset(h, off), targetRir(ex, state.settings));
-    if (tr && tr.plateauWeeks) {
-      t = { ...t, plateau: tr.plateauWeeks,
-        why: `${t.why} Pas de record depuis ${tr.plateauWeeks} semaines : si ça continue, change de variante ou de fourchette de reps pour relancer la progression.` };
-    }
-  }
-  // Reprise après une pause sur cet exercice : la force se maintient ~4 semaines, puis baisse progressivement
-  if (all.length && t.weight + off > 0 && t.kind !== 'start') {
-    const gapDays = (Date.now() - all[0].session.date) / DAY;
-    // La force maximale tient ~4 semaines (Bosquet 2013) et revient vite à la reprise (Halonen 2024)
-    const f = gapDays >= 56 ? 0.85 : gapDays >= 28 ? 0.92 : 1;
-    if (f < 1) {
-      const w = Math.max(0, roundTo((t.weight + off) * f - off, ex.increment || 2.5));
-      const weeks = Math.floor(gapDays / 7);
-      t = { ...t, weight: w, reps: Array(t.reps.length).fill(ex.repMin), kind: 'down',
-        msg: `Reprise après ${weeks} semaine${weeks > 1 ? 's' : ''} sans cet exercice : −${Math.round((1 - f) * 100)} % pour repartir en douceur.`,
-        why: 'Jusqu\'à environ 4 semaines d\'arrêt, la force maximale se maintient ; au-delà, elle baisse progressivement. On reprend un peu plus léger, et le RIR que tu noteras recalibre la charge dès la séance suivante : après une pause, on retrouve son niveau en quelques semaines.',
-        refs: ['bosquet2013', 'halonen2024'] };
-    }
-  }
-  const dl = state.settings.deload;
-  if ((dl && dl.left > 0) || plan?.deload) {
-    const n = Math.max(1, Math.ceil(t.reps.length / 2));
-    // On garde la charge : c'est le volume et l'effort qui baissent (Bickel 2011, Bell 2023)
-    const w = t.weight;
-    const rir = (isNum(t.rir) ? t.rir : 2) + 2;
-    t = { ...t, weight: w, reps: t.reps.slice(0, n), rir, kind: 'deload',
-      msg: `${plan?.deload && !(dl && dl.left > 0) ? 'Semaine de décharge du cycle' : 'Décharge'} : ${n} série${n > 1 ? 's' : ''}, même charge, garde ~${rir} reps en réserve.`,
-      why: 'Diviser les séries par deux et s\'arrêter plus loin de l\'échec dissipe la fatigue accumulée. On garde la charge : réduire le volume en conservant l\'intensité suffit à garder ses acquis, alors qu\'arrêter complètement fait perdre un peu de force. La progression reprend ensuite là où elle s\'était arrêtée ; les séances de décharge ne sont pas prises en compte dans les calculs.',
-      refs: ['bell2023', 'bickel2011', 'coleman2024'] };
-  }
-  return t;
-}
-
-/** Début de phase : charge recalculée depuis le 1RM estimé pour la nouvelle fourchette et le nouveau RIR. */
-function phaseStart(ex: Exercise, all: HistItem[], plan: ExPlan, off: number): Target {
-  const q = targetRir(ex, state.settings);
-  const n = Math.max(1, ex.sets | 0);
-  const lastW = Math.max(0, ...all[0].entry.sets.map((x) => x.weight));
-  const base = { rir: q, reps: Array(n).fill(ex.repMin), kind: 'phase' as const, refs: ['zourdos2016', 'helms2018', 'moesgaard2022'] };
-  const K = repsK(ex);
-  const e1 = smoothedE1(withOffset(all, off), q, K);
-  if (!(ex.increment > 0) || !(e1 > 0) || !(lastW + off > 0)) {
-    return { ...base, weight: lastW,
-      msg: `${plan.label} : ${ex.repMin}–${ex.repMax} reps, garde ~${q} rep${q > 1 ? 's' : ''} en réserve.`,
-      why: `Nouvelle phase du cycle : on change de fourchette de reps. Ajuste la difficulté pour finir à ~${q} reps de l'échec ; le RIR que tu noteras guidera la suite.` };
-  }
-  const w = Math.max(0, roundTo(sci.loadFor(e1, ex.repMin, q, K) - off, ex.increment));
-  const pct = intensityLabel(ex.repMin, ex.repMin, q);
-  return { ...base, weight: w,
-    msg: `${plan.label} : ${ex.repMin}–${ex.repMax} reps à ~${q} RIR → ${fmt(w)} kg${off ? ' de lest' : ''} (${pct} de ton 1RM).`,
-    why: `Nouvelle phase du cycle. La charge est calculée depuis ton 1RM estimé (${loadLabel(e1, off, 0)}) pour ${ex.repMin} reps à ~${q} reps de l'échec, soit ${pct} du 1RM. Ce n'est pas un pourcentage figé : le RIR que tu notes ajuste la charge dès les séries suivantes, ce qui suit ta forme du jour mieux qu'un % fixe.` };
-}
+export const computeTarget = (ex: Exercise, plan: ExPlan | null = planFor(ex)): Target => C.computeTarget(ctx(), ex, plan);
 
 export const KIND_LABEL: Record<Target['kind'], string> = {
   phase: 'Phase', reset: '↻ Relance', start: 'Nouveau', up: '↑ Charge', reps: '+ reps', retry: 'Consolide', down: '↓ Charge', deload: 'Décharge', max: 'Top',
@@ -280,23 +100,8 @@ export const KIND_LABEL: Record<Target['kind'], string> = {
 
 /* ---------------- Échec & calibration du RIR ---------------- */
 
-function calibrationSamples(): (SetLog & { t: number; name: string })[] {
-  const from = state.settings.rirBiasResetAt || 0;
-  const out: (SetLog & { t: number; name: string })[] = [];
-  for (let i = state.sessions.length - 1; i >= 0 && out.length < 12; i--) {
-    const s = state.sessions[i];
-    if (s.date < from) break;
-    for (const e of s.entries) for (const set of e.sets) {
-      if (set.fail && isNum(set.est) && isNum(set.at)) out.push({ ...set, t: s.date, name: e.name });
-    }
-  }
-  return out;
-}
 /** Biais de RIR personnel, appliqué à tous les calculs du moteur. */
-export function rirBiasInfo(): { bias: number; raw: number; n: number; last: number } {
-  const samples = calibrationSamples();
-  return { ...computeRirBias(samples), last: samples[0]?.t || 0 };
-}
+export const rirBiasInfo = (): { bias: number; raw: number; n: number; last: number } => C.rirBiasInfo(ctx());
 export function refreshRirBias(): void { setRirBias(science() ? rirBiasInfo().bias : 0); }
 function calibrationDue(): boolean {
   const st = state.settings;
@@ -311,72 +116,10 @@ export function resetCalibration(): void {
 
 /* ---------------- Coach automatique : plateaux ---------------- */
 
-function coachLog(entry: Omit<CoachEntry, 'id' | 't' | 'seen'>): void {
-  const log = state.settings.coachLog || [];
-  state.settings.coachLog = [{ id: uid(), t: Date.now(), seen: false, ...entry }, ...log].slice(0, 30);
-}
-
-/** Nouvelle fourchette de reps pour relancer un exercice qui stagne. */
-function rangeForPlateau(ex: Exercise): Pick<CoachEntry, 'kind' | 'text' | 'why' | 'refs'> {
-  const [a, b] = [ex.repMin, ex.repMax];
-  let r: [number, number];
-  if (state.settings.goal === 'strength' && exerciseType(ex) === 'compound') r = b <= 5 ? [5, 8] : [3, 5];
-  else if (b <= 10) r = [a + 4, b + 5];
-  else r = [Math.max(5, a - 4), Math.max(8, b - 5)];
-  ex.baseRange = ex.baseRange || [a, b];
-  ex.repMin = r[0]; ex.repMax = r[1];
-  ex.rangeChangedAt = Date.now();
-  return { kind: 'range', text: `${ex.name} : fourchette ${a}–${b} → ${r[0]}–${r[1]} reps.`,
-    why: 'Pas de record depuis plus de 3 semaines. Changer de fourchette apporte un stimulus nouveau ; la charge est recalculée depuis ton 1RM estimé, tu ne repars pas de zéro.',
-    refs: ['schoenfeld2017load', 'kassiano2022'] };
-}
-
-/** Remplace un exercice qui stagne par une variante du même mouvement (charge estimée prudemment). */
-function swapForPlateau(day: Day, i: number, h: HistItem[], off: number, q: number): Pick<CoachEntry, 'kind' | 'text' | 'why' | 'refs'> | null {
-  const ex = day.exercises[i];
-  const equipment = state.program.meta?.equipment || 'gym';
-  const alts = alternativesFor(ex, { equipment }, day.exercises);
-  const alt = alts.find((x) => x.sameMove) || alts[0];
-  if (!alt) return null;
-  const nx = swapExercise(ex, { goal: state.settings.goal }, alt.def, alt.slot);
-  if (ex.baseRange && exerciseType(nx) === exerciseType(ex)) { nx.repMin = ex.baseRange[0]; nx.repMax = ex.baseRange[1]; }
-  delete nx.baseRange; delete nx.rangeChangedAt;
-  const e1 = smoothedE1(withOffset(h, off), q, repsK(ex)) * 0.8; // prudence : un nouvel exercice ne transfère pas 100 % de la force
-  nx.startWeight = Math.max(0, roundTo(sci.loadFor(e1, nx.repMin, q, repsK(nx)) - bwOffset(nx), nx.increment || 2.5));
-  nx.autoFrom = ex.name;
-  day.exercises[i] = nx;
-  return { kind: 'swap', text: `${ex.name} → ${nx.name} (${nx.repMin}–${nx.repMax} reps, départ ~${fmt(nx.startWeight)} kg${nx.bw ? ' de lest' : ''}).`,
-    why: `Plateau persistant malgré le changement de fourchette : une variante du même mouvement sollicite le muscle autrement. Charge de départ estimée prudemment (80 % de ton 1RM sur ${ex.name}).`,
-    refs: ['kassiano2022'] };
-}
-
 /** Détecte les plateaux et ajuste le programme tout seul (mode science). Renvoie le nombre de changements. */
 export function autoAdjustPlateaus(): number {
-  if (!science() || state.active) return 0;
-  const now = Date.now();
-  let n = 0;
-  for (const d of state.program.days) {
-    for (let i = 0; i < d.exercises.length; i++) {
-      const ex = d.exercises[i];
-      if (!(ex.increment > 0) || !ex.name || now - (ex.autoAt || 0) < 28 * DAY) continue;
-      const h = exHistory(ex, { includeDeload: false });
-      if (h.length < 4 || (ex.autoAt && h[0].session.date < ex.autoAt)) continue;
-      const off = bwOffset(ex);
-      const q = targetRir(ex, state.settings);
-      const tr = exerciseTrend(withOffset(h, off), q);
-      if (!tr || tr.plateauWeeks < 3) continue;
-      const prev: Exercise = JSON.parse(JSON.stringify(ex));
-      const stage = ex.autoStage || 0;
-      // Avec un cycle, les fourchettes de reps tournent déjà : on passe directement à une variante
-      const change = state.settings.cycle ? swapForPlateau(d, i, h, off, q) : (stage % 2 === 1 && swapForPlateau(d, i, h, off, q)) || rangeForPlateau(ex);
-      if (!change) continue;
-      const cur = d.exercises[i];
-      cur.autoAt = now;
-      cur.autoStage = stage + 1;
-      coachLog({ ...change, day: d.name, newId: cur.id, prev, weeks: tr.plateauWeeks });
-      n++;
-    }
-  }
+  if (state.active) return 0;
+  const n = C.autoAdjustPlateaus(ctx());
   if (n) programChanged();
   return n;
 }
@@ -399,20 +142,6 @@ export function undoCoach(id: string): boolean {
 export function coachSeen(): void { (state.settings.coachLog || []).forEach((x) => { x.seen = true; }); programChanged(); refresh(); }
 
 /* ---------------- Supersets ---------------- */
-
-/** Identifiant de groupe pour chaque exercice (les exercices liés au suivant partagent le même). */
-export function groupIds(exs: Pick<Exercise, 'superset'>[]): number[] {
-  let g = 0;
-  return exs.map((ex, i) => { const id = g; if (!(ex.superset && i < exs.length - 1)) g++; return id; });
-}
-export function groupLabels(exs: Pick<Exercise, 'superset'>[]): string[] {
-  const ids = groupIds(exs);
-  return ids.map((id, i) => {
-    const size = ids.filter((x) => x === id).length;
-    const letter = String.fromCharCode(65 + id);
-    return size > 1 ? `${letter}${ids.slice(0, i + 1).filter((x) => x === id).length}` : letter;
-  });
-}
 
 /* ---------------- Outils : disques & échauffement ---------------- */
 
@@ -529,11 +258,7 @@ export function upcoming(a: Active, ei: number, si: number): { ei: number; si: n
   return null;
 }
 
-export function bestBefore(name: string): number {
-  let best = 0;
-  for (const s of state.sessions) for (const e of s.entries) if (norm(e.name) === norm(name)) best = Math.max(best, entryBest(e));
-  return best;
-}
+export const bestBefore = (name: string): number => C.bestBefore(ctx(), name);
 
 /** Valide / dévalide une série : record, ajustement en direct, minuteur de repos. Renvoie l'exercice à faire défiler. */
 export function toggleSet(ei: number, si: number): number | null {
@@ -645,25 +370,16 @@ export function finishSession(): void {
   const notDone = a.entries.reduce((n, e) => n + e.sets.filter((s) => !s.done).length, 0);
   if (notDone && !confirm(`${notDone} série(s) non validée(s) seront ignorées. Terminer quand même ?`)) return;
 
-  const prs: Session['prs'] = [];
-  for (const e of entries) {
-    const before = bestBefore(e.name);
-    const now = entryBest(e);
-    if (before > 0 && now > before) prs.push({ name: e.name, value: now, before });
-  }
-  const session: Session = { id: a.id, dayId: a.dayId, dayName: a.dayName, date: a.start, end: Date.now(), notes: a.notes.trim(), entries, prs };
+  const session: Session = { id: a.id, dayId: a.dayId, dayName: a.dayName, date: a.start, end: Date.now(), notes: a.notes.trim(), entries };
   if (a.deload) session.deload = true;
+  const c = ctx();
+  session.prs = C.sessionPRs(c, entries);
   state.sessions.push(session);
   state.active = null;
-  if (a.deload && state.settings.deload) {
-    state.settings.deload.left--;
-    if (state.settings.deload.left <= 0) {
-      state.settings.deload = null;
-      state.settings.lastDeloadAt = Date.now();
-      toast('Décharge terminée : la progression reprend');
-    }
+  if (a.deload) {
+    if (C.applyDeload(c, session)) toast('Décharge terminée : la progression reprend');
     Sync.profileChanged();
-  } else if (a.deload) { state.settings.lastDeloadAt = Date.now(); Sync.profileChanged(); }
+  }
   stopTimer();
   save();
   Sync.sessionChanged(session.id);
@@ -724,7 +440,7 @@ export function swapInSession(ei: number, def: ExDef | null, slot: string | null
         const prev: Exercise = JSON.parse(JSON.stringify(progEx));
         const repl = def ? swapExercise(progEx, { goal: state.settings.goal }, def, slot || '') : swapExercise(progEx, { goal: state.settings.goal }, null, customName || '');
         d.exercises[i] = repl;
-        coachLog({ kind: 'pain', text: `${progEx.name} → ${repl.name} dans ton programme.`, day: d.name, newId: repl.id, prev,
+        C.coachLog(ctx(), { kind: 'pain', text: `${progEx.name} → ${repl.name} dans ton programme.`, day: d.name, newId: repl.id, prev,
           why: 'Douleur signalée 2 fois en moins de 2 mois sur cet exercice : je le remplace par une alternative qui travaille les mêmes muscles. Si la douleur persiste, consulte un professionnel de santé.', refs: [] });
       }
       msg += ' · remplacé dans ton programme';
@@ -762,14 +478,7 @@ export function stopDeload(): void { state.settings.deload = null; state.setting
 export function snoozeDeload(): void { state.settings.deloadSnooze = Date.now() + WEEK; programChanged(); refresh(); }
 
 /** Séance suggérée : celle qui suit la dernière faite. */
-export function nextDay(): Day | null {
-  const days = state.program.days;
-  if (!days.length) return null;
-  const last = state.sessions[state.sessions.length - 1];
-  if (!last) return days[0];
-  const i = days.findIndex((d) => d.id === last.dayId);
-  return days[(i + 1) % days.length] || days[0];
-}
+export const nextDay = (): Day | null => C.nextDay(ctx());
 
 /* ---------------- Édition du programme ---------------- */
 

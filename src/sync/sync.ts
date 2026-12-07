@@ -10,6 +10,8 @@
 import type { SupabaseClient, User } from '@supabase/supabase-js';
 import { SUPABASE_KEY, SUPABASE_URL } from '../config';
 import type { Session, SyncMeta } from '../engine/types';
+import type { Ctx } from '../engine/coach';
+import { catchUp, sessionFromRow, sessionToRow, unapplied, type SessionRow } from '../engine/watch';
 import { DEFAULT_SETTINGS, defaultProgram, migrateProgram, refresh, save, state, ui } from '../state/store';
 
 // Tests : window.__MUSCU_SUPABASE__ = null (sans base) ou { url, key } (fausse base), défini avant le chargement.
@@ -86,32 +88,9 @@ function schedule(ms: number) {
 
 /* ---------- Conversion local <-> base ---------- */
 
-interface Row {
-  user_id: string; id: string; day_id: string | null; day_name: string; started_at: string; ended_at: string | null;
-  notes: string; entries: Session['entries']; prs: Session['prs']; updated_at: string;
-}
-const toRow = (s: Session): Row => ({
-  user_id: user!.id,
-  id: s.id,
-  day_id: s.dayId ?? null,
-  day_name: s.dayName || '',
-  started_at: new Date(s.date).toISOString(),
-  ended_at: s.end ? new Date(s.end).toISOString() : null,
-  notes: s.notes || '',
-  entries: s.entries || [],
-  prs: s.prs || [],
-  updated_at: new Date().toISOString(),
-});
-const fromRow = (r: Row): Session => ({
-  id: r.id,
-  dayId: r.day_id,
-  dayName: r.day_name,
-  date: Date.parse(r.started_at),
-  end: r.ended_at ? Date.parse(r.ended_at) : Date.parse(r.started_at),
-  notes: r.notes || '',
-  entries: r.entries || [],
-  prs: r.prs || [],
-});
+type Row = SessionRow;
+const toRow = (s: Session): Row => sessionToRow(s, user!.id);
+const fromRow = sessionFromRow;
 
 /* ---------- Synchronisation ---------- */
 
@@ -139,7 +118,12 @@ export async function syncNow(): Promise<void> {
       const ids = [...m.pending];
       const rows = state.sessions.filter((s) => ids.includes(s.id)).map(toRow);
       for (let i = 0; i < rows.length; i += 200) {
-        const { error } = await sb.from('sessions').upsert(rows.slice(i, i + 200), { onConflict: 'user_id,id' });
+        const chunk = rows.slice(i, i + 200);
+        let { error } = await sb.from('sessions').upsert(chunk, { onConflict: 'user_id,id' });
+        // Base pas encore migrée (colonnes deload / source / hr absentes) : on envoie sans elles
+        if (error && error.code === 'PGRST204') {
+          ({ error } = await sb.from('sessions').upsert(chunk.map(({ deload: _d, source: _s, hr: _h, ...r }) => r), { onConflict: 'user_id,id' }));
+        }
         if (error) throw error;
       }
       m.pending = m.pending.filter((i) => !ids.includes(i));
@@ -177,6 +161,7 @@ export async function syncNow(): Promise<void> {
     const remoteIds = new Set(remote.map((s) => s.id));
     const localOnly = state.sessions.filter((s) => m.pending.includes(s.id) && !remoteIds.has(s.id));
     state.sessions = [...remote.filter((s) => !m.deleted.includes(s.id)), ...localOnly].sort((a, b) => a.date - b.date);
+    applyWatchSessions();
 
     m.lastSync = Date.now();
     lastError = '';
@@ -193,6 +178,16 @@ export async function syncNow(): Promise<void> {
     running = false;
     if (again) { again = false; setTimeout(syncNow, 50); }
   }
+}
+
+/** Séances faites sur la montre : décharge et plateaux, comme une séance de l'app (une seule fois). */
+function applyWatchSessions(): void {
+  if (state.active) return; // on attend la fin de la séance en cours
+  const c: Ctx = { program: state.program, sessions: state.sessions, settings: state.settings, now: Date.now() };
+  if (!unapplied(c).length) return;
+  catchUp(c);
+  state.sessions = c.sessions;
+  profileChanged();
 }
 
 export function pendingCount(): number {
@@ -298,3 +293,44 @@ export async function init(): Promise<void> {
 export const getUser = (): User | null => user;
 export const getLastError = (): string => lastError;
 export const getLastSync = (): number => meta().lastSync;
+
+/* ---------- Montre (Garmin) ---------- */
+
+/** Adresse de l'API montre (Edge Function `watch`) et clé publique, à régler dans l'app montre. */
+export const watchApiUrl = (): string => (URL_ ? `${URL_.replace(/\/+$/, '')}/functions/v1/watch` : '');
+export const publicKey = (): string => KEY_;
+
+export interface WatchLink { created: number; lastUsed: number | null }
+
+/** Montre associée au compte (null : aucune). */
+export async function watchLink(): Promise<WatchLink | null> {
+  if (!sb || !user) return null;
+  const { data, error } = await sb.from('watch_tokens').select('created_at,last_used_at').eq('user_id', user.id).maybeSingle();
+  if (error) throw error;
+  return data ? { created: Date.parse(data.created_at), lastUsed: data.last_used_at ? Date.parse(data.last_used_at) : null } : null;
+}
+
+const b64url = (b: Uint8Array): string => btoa(String.fromCharCode(...b)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+async function sha256Hex(text: string): Promise<string> {
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+  return Array.from(new Uint8Array(buf), (x) => x.toString(16).padStart(2, '0')).join('');
+}
+
+/** Crée (ou remplace) le jeton de la montre. Le jeton n'est renvoyé qu'ici : seul son hash est enregistré. */
+export async function pairWatch(): Promise<string> {
+  if (!sb || !user) throw new Error('Connecte-toi d\'abord');
+  const token = `mt_${b64url(crypto.getRandomValues(new Uint8Array(32)))}`;
+  const { error } = await sb.from('watch_tokens').upsert(
+    { user_id: user.id, token_hash: await sha256Hex(token), created_at: new Date().toISOString(), last_used_at: null },
+    { onConflict: 'user_id' },
+  );
+  if (error) throw error;
+  return token;
+}
+
+/** Dissocie la montre : son jeton ne marche plus. */
+export async function unpairWatch(): Promise<void> {
+  if (!sb || !user) return;
+  const { error } = await sb.from('watch_tokens').delete().eq('user_id', user.id);
+  if (error) throw error;
+}
