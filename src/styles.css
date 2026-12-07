@@ -606,7 +606,10 @@ input[type='checkbox'] { width: 20px; height: 20px; accent-color: var(--now); fl
   .today .start-bar .btn.big { max-width: none; }
 }
 @media (min-width: 1024px) {
+  /* Assiduité : cases carrées calées sur la largeur de la colonne (sans boucle entre hauteur des lignes et ratio) */
   .dash .heat { max-width: 420px; grid-template-columns: repeat(12, minmax(0, 1fr)); }
+  .dash .heat-col { grid-template-rows: none; grid-auto-rows: auto; min-width: 0; }
+  .dash .heat-cell { width: 100%; min-width: 0; }
   .dash .chart { max-width: 460px; }
   /* Colonne de séance plus étroite : champs de l'exercice sur deux colonnes */
   .days .ex-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }

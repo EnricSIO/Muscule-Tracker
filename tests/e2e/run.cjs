@@ -433,7 +433,11 @@ async function test(name, fn) {
         await S(p, () => { const { store } = window.muscu; const d = store.state.program.days[0]; const t = Date.now() - 864e5;
           store.state.sessions = [{ id: 'h1', dayId: d.id, dayName: d.name, date: t, end: t + 3e6, notes: '', prs: [], entries: [{ exId: d.exercises[0].id, name: d.exercises[0].name, sets: [{ weight: 60, reps: 8, rir: 2 }] }] }];
           store.commit(); });
-        await p.click('#nav [data-v=progress]'); await p.click('[data-t=sessions]');
+        await p.click('#nav [data-v=progress]');
+        // Assiduité : des cases de calendrier, pas des tuiles géantes
+        const cell = await p.locator('.heat-cell').first().boundingBox();
+        assert.ok(cell.width > 10 && cell.width < 60 && Math.abs(cell.width - cell.height) < 2, `cases d'assiduité : ${Math.round(cell.width)} px (${width})`);
+        await p.click('[data-t=sessions]');
         assert.ok(await p.locator('.md-detail h2').isVisible(), 'détail de la séance');
         for (const v of ['today', 'program', 'programs', 'generate', 'history', 'stats', 'more', 'science']) {
           await S(p, (view) => window.muscu.store.go(view), v);
