@@ -55,6 +55,8 @@ export const EXERCISE_LIBRARY: [RegExp, MuscleId, MuscleId[], ExType][] = [
   [/leg ?curl|curl (allong|assis|ischio)|ischio|nordic/i, 'hams', [], 'isolation'],
   [/leg ?ext|extension (des )?(jambes|quadri)|sissy/i, 'quads', [], 'isolation'],
   [/roumain|jambes tendues|rdl|good ?morning/i, 'hams', ['glutes'], 'compound'],
+  // Trap bar : buste plus droit, genoux plus fléchis, les quadriceps travaillent davantage
+  [/(soulev|deadlift).*(trap|hex)|(trap|hex).?bar/i, 'glutes', ['quads', 'hams', 'upperback'], 'compound'],
   [/soulev|deadlift|\bsdt\b/i, 'glutes', ['hams', 'upperback'], 'compound'],
   [/hip ?thrust|pont fessier|glute|lombaire|hyperext|extension (de|des) hanche/i, 'glutes', ['hams'], 'compound'],
   [/squat|presse|leg ?press|hack|fente|lunge|bulgare|step/i, 'quads', ['glutes'], 'compound'],
@@ -95,6 +97,18 @@ export function migrateMuscles(muscles: string[], name: string | undefined): Mus
     if (x in MUSCLES && !out.includes(x as MuscleId)) out.push(x as MuscleId);
   }
   return out;
+}
+
+/**
+ * Ancienne limite à 2 muscles par exercice : une liste enregistrée cohérente avec la bibliothèque
+ * (tous ses muscles y figurent) est complétée par les muscles qui manquaient, sans changer son ordre.
+ * Ex. soulevé de terre [Ischios, Haut du dos] → [Ischios, Haut du dos, Fessiers].
+ * Une liste qui s'en écarte (choix de l'utilisateur) reste telle quelle.
+ */
+export function completeMuscles(muscles: MuscleId[], name: string | undefined): MuscleId[] {
+  const inf = inferExercise(name)?.muscles;
+  if (!inf || !muscles.length || !muscles.every((m) => inf.includes(m))) return muscles;
+  return [...muscles, ...inf.filter((m) => !muscles.includes(m))];
 }
 
 /** Exercices au poids du corps (lestables) : part du poids du corps déplacée. */

@@ -218,6 +218,17 @@ test('muscles : conversion des anciens « Dos » et « Épaules » selon l\'exer
   assert.deepEqual(S.migrateMuscles(['lats', 'biceps'], 'Tractions'), ['lats', 'biceps']);
 });
 
+test('muscles : listes limitées à 2 muscles complétées, choix personnels gardés', () => {
+  // Soulevé de terre enregistré [Ischios, Haut du dos] : les fessiers manquaient
+  assert.deepEqual(S.completeMuscles(['hams', 'upperback'], 'Soulevé de terre'), ['hams', 'upperback', 'glutes']);
+  assert.deepEqual(S.completeMuscles(['hams', 'upperback'], 'Soulevé de terre à la trap barre'), ['hams', 'upperback', 'glutes', 'quads']);
+  assert.deepEqual(S.inferExercise('Trap bar deadlift')?.muscles, ['glutes', 'quads', 'hams', 'upperback']);
+  // Liste qui s'écarte de la bibliothèque : choix de l'utilisateur, inchangée
+  assert.deepEqual(S.completeMuscles(['hams', 'abs'], 'Soulevé de terre'), ['hams', 'abs']);
+  // Nom inconnu : inchangée
+  assert.deepEqual(S.completeMuscles(['chest'], 'Mon exercice'), ['chest']);
+});
+
 test('volume : une traction compte pour les dorsaux, pas comme un rowing', () => {
   const v = S.volumeByMuscle([{ name: 'Tractions', sets: [{ weight: 0, reps: 8, rir: 2 }, { weight: 0, reps: 8, rir: 2 }] }], () => null);
   assert.equal(v.lats, 2); assert.equal(v.upperback, 1); assert.equal(v.biceps, 1); assert.equal(v.reardelts, 0);

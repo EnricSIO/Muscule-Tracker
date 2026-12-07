@@ -125,7 +125,7 @@ async function test(name, fn) {
       await p.reload();
       const r = await S(p, () => { const s = window.muscu.state; return { name: s.program.days[0].name, n: s.sessions.length, m: s.program.days[0].exercises[0].muscles, bw: s.program.days[0].exercises[1].bw, eng: s.settings.engine }; });
       assert.equal(r.name, 'Ancienne A'); assert.equal(r.n, 1); assert.deepEqual(r.m, ['quads', 'glutes']); assert.equal(r.bw, true); assert.equal(r.eng, 'science');
-      assert.deepEqual(await S(p, () => window.muscu.state.program.days[0].exercises[2].muscles), ['upperback', 'reardelts']);
+      assert.deepEqual(await S(p, () => window.muscu.state.program.days[0].exercises[2].muscles), ['upperback', 'reardelts', 'lats', 'biceps']);
       assert.match(await p.textContent('#app'), /Ancienne A/);
       assert.deepEqual(p.errors, []);
     });

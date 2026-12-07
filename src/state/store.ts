@@ -7,7 +7,7 @@
    mêmes clés localStorage, même JSON côté Supabase.
    ============================================================ */
 import { useSyncExternalStore } from 'react';
-import { inferBodyweight, inferExercise, migrateMuscles } from '../engine/science';
+import { completeMuscles, inferBodyweight, inferExercise, migrateMuscles } from '../engine/science';
 import { currentNote } from '../engine/generator';
 import { uid } from '../engine/util';
 import type { AppState, Exercise, Program, Settings, GenParams, MuscleId } from '../engine/types';
@@ -89,6 +89,7 @@ export function migrateProgram(program: Program, isLibrary = false): Program {
     for (const ex of d.exercises) {
       // Version à 10 muscles : « Dos » et « Épaules » deviennent dorsaux / haut du dos et avant / côté / arrière d'épaule
       if (Array.isArray(ex.muscles)) ex.muscles = migrateMuscles(ex.muscles as string[], ex.name);
+      if (Array.isArray(ex.muscles) && (program.musclesRev || 0) < 2) ex.muscles = completeMuscles(ex.muscles, ex.name);
       if (!Array.isArray(ex.muscles)) {
         const inf = inferExercise(ex.name);
         ex.muscles = inf?.muscles || [];
@@ -104,6 +105,7 @@ export function migrateProgram(program: Program, isLibrary = false): Program {
       if (ex.bw === undefined) { const f = inferBodyweight(ex.name); ex.bw = f > 0; ex.bwFactor = f || 1; }
     }
   }
+  program.musclesRev = 2;
   return program;
 }
 

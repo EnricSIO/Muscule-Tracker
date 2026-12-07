@@ -1009,7 +1009,7 @@ export function saveGenerated(use: boolean): void {
 }
 export function newEmptyProgram(): void {
   if (state.active) { toast('Termine la séance en cours d\'abord'); return; }
-  const p: Program = { id: uid(), name: 'Nouveau programme', days: [{ id: uid(), name: 'Séance A', exercises: [] }] };
+  const p: Program = { id: uid(), name: 'Nouveau programme', musclesRev: 2, days: [{ id: uid(), name: 'Séance A', exercises: [] }] };
   state.program.library = [...(state.program.library || []), p];
   activateProgram(p.id);
   go('program');

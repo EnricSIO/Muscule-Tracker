@@ -904,7 +904,7 @@ export function generateProgram(p: GenParams): { program: Program; notes: Note[]
 
   const name = `${GOALS[p.goal].short} · ${split.name} ${p.days} j`;
   return {
-    program: { id: uid(), name, days, meta: { generated: true, createdAt: Date.now(), ...p, priorities: [...(p.priorities || [])] } },
+    program: { id: uid(), name, days, musclesRev: 2, meta: { generated: true, createdAt: Date.now(), ...p, priorities: [...(p.priorities || [])] } },
     notes,
   };
 }

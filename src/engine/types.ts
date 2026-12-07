@@ -96,6 +96,8 @@ export interface Program {
   days: Day[];
   meta?: GenParams & { generated?: boolean; createdAt?: number };
   library?: Program[];
+  /** 2 : les listes de muscles ont été complétées (fin de la limite à 2 muscles par exercice). */
+  musclesRev?: number;
 }
 
 export interface CoachEntry {
