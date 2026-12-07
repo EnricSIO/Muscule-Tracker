@@ -70,17 +70,17 @@ export const EXDB: Record<Slot, ExDef[]> = {
     { name: 'Soulevé de terre roumain', muscles: ['hams', 'glutes'], equip: 'gym', stab: 2, inc: 2.5, note: 'Genoux à peine fléchis, dos neutre. Pousse les hanches en arrière jusqu\'à sentir l\'étirement des ischios, barre près des jambes.' },
     { name: 'Soulevé de terre roumain haltères', muscles: ['hams', 'glutes'], equip: 'db', stab: 2, inc: 2, note: 'Genoux à peine fléchis, dos neutre. Pousse les hanches en arrière jusqu\'à sentir l\'étirement des ischios.' },
     { name: 'Extension de hanche à 45°', muscles: ['hams', 'glutes'], equip: 'gym', stab: 3, inc: 2.5, note: 'Bassin juste au bord du coussin. Descends en pliant les hanches, puis remonte en serrant les fessiers. Tiens un disque pour progresser.' },
-    { name: 'Hip thrust', muscles: ['glutes', 'hams'], equip: 'gym', stab: 2, inc: 2.5, note: 'Haut du dos sur un banc, barre sur les hanches (avec une mousse). Monte jusqu\'à l\'alignement épaules-hanches-genoux, pause 1 s, menton rentré.', refs: ['plotkin2023'] },
-    { name: 'Hip thrust haltère', muscles: ['glutes', 'hams'], equip: 'db', stab: 2, inc: 2, note: 'Haut du dos sur un banc, haltère sur les hanches. Monte jusqu\'à l\'alignement épaules-hanches-genoux, pause 1 s.' },
+    { name: 'Hip thrust', muscles: ['glutes'], equip: 'gym', stab: 2, inc: 2.5, note: 'Haut du dos sur un banc, barre sur les hanches (avec une mousse). Monte jusqu\'à l\'alignement épaules-hanches-genoux, pause 1 s, menton rentré.', refs: ['plotkin2023'] },
+    { name: 'Hip thrust haltère', muscles: ['glutes'], equip: 'db', stab: 2, inc: 2, note: 'Haut du dos sur un banc, haltère sur les hanches. Monte jusqu\'à l\'alignement épaules-hanches-genoux, pause 1 s.' },
     { name: 'Soulevé de terre', muscles: ['glutes', 'hams', 'upperback'], equip: 'gym', stab: 1, axial: true, main: true, inc: 2.5, note: 'Barre au-dessus du milieu du pied, dos neutre. Pousse le sol avec les jambes en gardant la barre collée aux jambes.' },
     { name: 'Soulevé de terre roumain unijambe', muscles: ['hams', 'glutes'], equip: 'bw', stab: 1, inc: 0, note: 'Une jambe tendue vers l\'arrière, dos neutre. Penche-toi jusqu\'à l\'étirement des ischios de la jambe d\'appui. Tiens une charge pour progresser.' },
   ],
   // Emplacement dédié aux fessiers (utilisé quand ils sont prioritaires)
   glute_iso: [
-    { name: 'Hip thrust', muscles: ['glutes', 'hams'], equip: 'gym', type: 'compound', stab: 2, inc: 2.5, note: 'Haut du dos sur un banc, barre sur les hanches (avec une mousse). Monte jusqu\'à l\'alignement épaules-hanches-genoux, pause 1 s, menton rentré.', refs: ['plotkin2023'] },
+    { name: 'Hip thrust', muscles: ['glutes'], equip: 'gym', type: 'compound', stab: 2, inc: 2.5, note: 'Haut du dos sur un banc, barre sur les hanches (avec une mousse). Monte jusqu\'à l\'alignement épaules-hanches-genoux, pause 1 s, menton rentré.', refs: ['plotkin2023'] },
     { name: 'Abduction de hanche à la machine', muscles: ['glutes'], equip: 'gym', inc: 2.5, hiRep: true, note: 'Buste penché vers l\'avant, mains sur la machine. Écarte les genoux le plus loin possible, retour contrôlé.' },
-    { name: 'Hip thrust haltère', muscles: ['glutes', 'hams'], equip: 'db', type: 'compound', stab: 2, inc: 2, note: 'Haut du dos sur un banc, haltère sur les hanches. Monte jusqu\'à l\'alignement épaules-hanches-genoux, pause 1 s.' },
-    { name: 'Pont fessier unijambe', muscles: ['glutes', 'hams'], equip: 'bw', inc: 0, note: 'Allongé sur le dos, un pied au sol. Pousse dans le talon pour monter le bassin, pause 2 s en haut.' },
+    { name: 'Hip thrust haltère', muscles: ['glutes'], equip: 'db', type: 'compound', stab: 2, inc: 2, note: 'Haut du dos sur un banc, haltère sur les hanches. Monte jusqu\'à l\'alignement épaules-hanches-genoux, pause 1 s.' },
+    { name: 'Pont fessier unijambe', muscles: ['glutes'], equip: 'bw', inc: 0, note: 'Allongé sur le dos, un pied au sol. Pousse dans le talon pour monter le bassin, pause 2 s en haut.' },
   ],
   hams_iso: [
     { name: 'Leg curl assis', muscles: ['hams'], equip: 'gym', trend: true, inc: 2.5, note: 'Cuisses bien bloquées sous le boudin. Plie les genoux au maximum, puis remonte lentement jusqu\'à la jambe tendue.', refs: ['maeo2021'] },

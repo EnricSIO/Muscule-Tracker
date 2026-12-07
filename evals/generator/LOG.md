@@ -76,3 +76,10 @@ Essais abandonnés :
 - Même protection limitée au retrait d'exercices entiers : 94,1 → 92,3 %.
 
 Le test unitaire « priorités : volume en hausse » garde une exception documentée : haltères, 2 × 45 min, haut du dos prioritaire. Tous les muscles y sont déjà sous la cible, il n'y a aucune marge à prendre ailleurs, et le volume reste égal (jamais en baisse).
+
+## 2026-12-07 : muscles recrutés, vérifiés sur les études
+
+Les muscles de chaque exercice ont été confrontés aux études qui mesurent la croissance (IRM, échographie), plus fiables que l'activité électrique (EMG). La plupart étaient déjà justes : squat sans ischios (Kubo 2019), presse avec fessiers (Maeo), tirage vertical avec biceps (Gentil 2015).
+
+1. **Hip thrust et pont fessier : fessiers seuls.** L'IRM n'y montre presque aucune croissance des ischios (Plotkin 2023). L'extension de hanche à 45° garde les ischios. 94,1 → 93,5 % (couverture 98,2 → 98,1 %, priorités 96,8 → 96,4 %, fréquence 97,1 → 96,8 %). Baisse acceptée : l'ancien score comptait des séries d'ischios que l'exercice ne donne pas.
+2. **Trap bar : quadriceps en plus** (EMG du vaste latéral plus élevée qu'à la barre droite, Camara 2016).

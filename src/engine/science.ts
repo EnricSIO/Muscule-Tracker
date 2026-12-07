@@ -58,7 +58,9 @@ export const EXERCISE_LIBRARY: [RegExp, MuscleId, MuscleId[], ExType][] = [
   // Trap bar : buste plus droit, genoux plus fléchis, les quadriceps travaillent davantage
   [/(soulev|deadlift).*(trap|hex)|(trap|hex).?bar/i, 'glutes', ['quads', 'hams', 'upperback'], 'compound'],
   [/soulev|deadlift|\bsdt\b/i, 'glutes', ['hams', 'upperback'], 'compound'],
-  [/hip ?thrust|pont fessier|glute|lombaire|hyperext|extension (de|des) hanche/i, 'glutes', ['hams'], 'compound'],
+  // Hip thrust et pont : fessiers seuls, les ischios ne grossissent quasiment pas (Plotkin 2023, IRM)
+  [/hip ?thrust|pont fessier|glute/i, 'glutes', [], 'compound'],
+  [/lombaire|hyperext|extension (de|des) hanche/i, 'glutes', ['hams'], 'compound'],
   [/squat|presse|leg ?press|hack|fente|lunge|bulgare|step/i, 'quads', ['glutes'], 'compound'],
   [/mollet|calf|calves/i, 'calves', [], 'isolation'],
   [/écart|ecart|fly|pec ?deck|butterfly|cross/i, 'chest', [], 'isolation'],
@@ -173,7 +175,7 @@ export const REFS: Record<string, string> = {
   pedrosa2022: 'Pedrosa et al. (2022). Les amplitudes partielles en position allongée donnent d\'excellents résultats (leg extension). Eur J Sport Sci.',
   wolf2023: 'Wolf et al. (2023). Amplitude partielle vs complète : revue systématique et méta-analyse (avantage aux longueurs musculaires longues). Int J Strength Cond.',
   kassiano2023: 'Kassiano et al. (2023). Plus d\'hypertrophie des mollets avec des partielles en position étirée. J Strength Cond Res.',
-  plotkin2023: 'Plotkin et al. (2023). Hip thrust et squat : hypertrophie des fessiers similaire. PeerJ.',
+  plotkin2023: 'Plotkin et al. (2023). Hip thrust et squat (IRM) : hypertrophie des fessiers similaire ; plus de quadriceps et d\'adducteurs avec le squat, presque rien aux ischios dans les deux cas. Front Physiol 14:1279170.',
   grgic2018: 'Grgic et al. (2018). Fréquence d\'entraînement et gains de force : revue systématique et méta-analyse. Sports Med.',
   kassiano2022: 'Kassiano et al. (2022). Varier les exercices favorise-t-il les gains ? Revue systématique. J Strength Cond Res.',
   ebben2011: 'Ebben et al. (2011). Les pompes mobilisent environ 64 % du poids du corps. J Strength Cond Res.',
