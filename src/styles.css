@@ -346,6 +346,7 @@ input[type='checkbox'] { width: 20px; height: 20px; accent-color: var(--now); fl
 .link-chip { font: 700 15px var(--hand); color: var(--note); margin: 0 0 4px 36px; }
 .ex-body { padding: 6px 0 10px; }
 .ex-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 10px; }
+.ex-grid.ex-basic { grid-template-columns: repeat(auto-fit, minmax(68px, 1fr)); }
 .tips { list-style: none; padding: 0; margin: 10px 0 0; }
 .tips li { display: grid; grid-template-columns: 76px 1fr; gap: 10px; font-size: 15px; padding: 10px 0; border-top: 1px solid var(--line); }
 .tips li:first-child { border-top: 0; }

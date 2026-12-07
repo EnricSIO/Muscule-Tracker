@@ -401,6 +401,17 @@ async function test(name, fn) {
       assert.equal(exs[1].bw, true);
       // Les réglages avancés restent repliés
       assert.equal(await p.locator('[data-a=rest-set]').count(), 0);
+      // La charge se saisit directement (facultative) et sert de départ à la 1re séance
+      // (un exercice qu'on vient d'ajouter reste ouvert)
+      await p.fill('[data-p="0:0:startWeight"]', '8');
+      await p.locator('[data-p="0:0:startWeight"]').blur();
+      assert.equal(await S(p, () => window.muscu.state.program.days[0].exercises[0].startWeight), 8);
+      // Depuis la feuille du jour : « Régler cet exercice » ouvre tous ses réglages
+      await p.click('#nav [data-v=today]');
+      await p.locator('.exrow').first().click();
+      await p.click('[data-a=ex-settings]');
+      await p.waitForSelector('[data-p="0:0:increment"]');
+      assert.ok(await p.locator('[data-a=rest-set]').count() > 0);
       assert.deepEqual(p.errors, []);
     });
 

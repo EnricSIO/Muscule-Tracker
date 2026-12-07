@@ -1016,6 +1016,14 @@ export function saveGenerated(use: boolean): void {
     programChanged(); toast('Programme enregistré'); ui.gen = null; go('programs');
   }
 }
+/** Ouvre l'exercice dans l'éditeur du programme, tous ses réglages affichés (depuis la feuille du jour). */
+export function editExerciseSettings(exId: string): void {
+  if (!state.program.days.some((d) => d.exercises.some((e) => e.id === exId))) return;
+  ui.openEx.add(exId); ui.exAdv.add(exId); ui.reorder = null;
+  go('program');
+  requestAnimationFrame(() => document.querySelector(`[data-ex="${exId}"]`)?.scrollIntoView({ block: 'start' }));
+}
+
 export function newEmptyProgram(): void {
   if (state.active) { toast('Termine la séance en cours d\'abord'); return; }
   const p: Program = { id: uid(), name: 'Nouveau programme', musclesRev: 2, days: [{ id: uid(), name: 'Séance A', exercises: [] }] };

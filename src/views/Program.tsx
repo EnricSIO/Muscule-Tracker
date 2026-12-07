@@ -3,7 +3,7 @@ import { MUSCLES, analyzeProgram, defaultRest, effectiveRests, exerciseMuscles, 
 import { inferBodyweight } from '../engine/science';
 import type { Exercise, MuscleId } from '../engine/types';
 import {
-  addExercise, duplicateDay, editProgram, exerciseNameDone, groupLabels, moveDay, moveExercise, programChanged, restFallback, restFor, setExerciseField, setPrimaryMuscle, toggleSecondaryMuscle,
+  addExercise, duplicateDay, editProgram, exHistory, exerciseNameDone, groupLabels, moveDay, moveExercise, programChanged, restFallback, restFor, setExerciseField, setPrimaryMuscle, toggleSecondaryMuscle,
 } from '../state/logic';
 import { go, refresh, science, state, ui } from '../state/store';
 import { mmssRest } from '../state/format';
@@ -19,6 +19,8 @@ import React, { useRef, useState, type PointerEvent as RPointerEvent } from 'rea
 function ExEditor({ ex, di, xi, label, list }: { ex: Exercise; di: number; xi: number; label: string; list: Exercise[] }) {
   const open = ui.openEx.has(ex.id);
   const adv = ui.exAdv.has(ex.id);
+  // Exercice déjà fait au moins une fois : la charge vient des séances, plus de la charge de départ
+  const done = exHistory(ex).length > 0;
   const muscles = exerciseMuscles(ex);
   const linkedPrev = xi > 0 && list[xi - 1].superset;
   const rest = restFor(ex);
@@ -37,7 +39,7 @@ function ExEditor({ ex, di, xi, label, list }: { ex: Exercise; di: number; xi: n
   const toggleOpen = () => { open ? ui.openEx.delete(ex.id) : ui.openEx.add(ex.id); refresh(); };
   const setRest = (v: number) => editProgram((p) => { p.days[di].exercises[xi].rest = v; });
   return (
-    <div className={`ex-edit ${ex.superset ? 'linked' : ''} ${linkedPrev ? 'linked-prev' : ''}`}>
+    <div className={`ex-edit ${ex.superset ? 'linked' : ''} ${linkedPrev ? 'linked-prev' : ''}`} data-ex={ex.id}>
       <button className="ex-sum" data-a="ex-open" onClick={toggleOpen}>
         <span className="lbl-badge">{label}</span>
         <span className="grow"><b>{ex.name || <span className="muted">Nouvel exercice</span>}</b><br /><span className="muted small">{summary}</span></span>
@@ -53,35 +55,21 @@ function ExEditor({ ex, di, xi, label, list }: { ex: Exercise; di: number; xi: n
             {f('sets', 'Séries', numTxt(ex.sets), 'numeric')}
             {f('repMin', 'Reps min', numTxt(ex.repMin), 'numeric')}
             {f('repMax', 'Reps max', numTxt(ex.repMax), 'numeric')}
+            {/* Avant la 1re séance : la charge de départ (facultative). Ensuite, l'app la calcule d'après les séances. */}
+            {!done && f('startWeight', ex.bw ? 'Lest (kg)' : 'Charge (kg)', numTxt(ex.startWeight, false), 'decimal', 'facultatif')}
           </div>
           <p className="muted small ex-auto">{muscles.length
             ? <>Muscles : {muscles.map((m) => MUSCLES[m]).join(', ')}. </>
             : <>Muscles non reconnus d'après le nom : précise-les dans les réglages. </>}
             L'app règle le reste : repos, charges et progression.</p>
-          <button className="link small" data-a="ex-adv" aria-expanded={adv} onClick={() => { adv ? ui.exAdv.delete(ex.id) : ui.exAdv.add(ex.id); refresh(); }}>
-            {adv ? 'Moins de réglages' : 'Plus de réglages'}</button>
+          <button className="link small" style={{ textAlign: 'left' }} data-a="ex-adv" aria-expanded={adv} onClick={() => { adv ? ui.exAdv.delete(ex.id) : ui.exAdv.add(ex.id); refresh(); }}>
+            {adv ? 'Moins de réglages' : 'Tous les réglages (hausse de charge, repos, muscles…)'}</button>
           {adv && <div className="ex-adv">
-          <div className="ex-muscles">
-            <label className="field"><span>Muscle principal</span>
-              <select data-p={`${di}:${xi}:muscle`} value={muscles[0] || ''} onChange={(e) => setPrimaryMuscle(di, xi, e.target.value)}>{mOpts}</select></label>
-            {muscles.length > 0 && (
-              <div className="field" role="group" aria-labelledby={`sec-l-${di}-${xi}`}>
-                <span id={`sec-l-${di}-${xi}`}>Travaille aussi (compte ½ série)</span>
-                <div className="chips">
-                  {(Object.entries(MUSCLES) as [MuscleId, string][]).filter(([k]) => k !== muscles[0]).map(([k, v]) => {
-                    const on = muscles.includes(k);
-                    return <button key={k} type="button" className={`chip sm ${on ? 'on' : ''}`} aria-pressed={on} data-a="sec-muscle" data-v={k} onClick={() => toggleSecondaryMuscle(di, xi, k)}>{v}</button>;
-                  })}
-                </div>
-              </div>
-            )}
-          </div>
           <div className="ex-grid">
             <label className="field"><span>Type</span>
               <select value={exerciseType(ex)} onChange={(e) => editProgram((p) => { const x = p.days[di].exercises[xi]; x.type = e.target.value as Exercise['type']; x.autoMuscles = false; })}>
                 <option value="compound">Plusieurs articulations</option><option value="isolation">Isolation</option></select></label>
             {f('increment', 'Hausse de charge (kg)', numTxt(ex.increment, false), 'decimal')}
-            {f('startWeight', 'Charge de départ (kg)', numTxt(ex.startWeight, false), 'decimal', 'demandée à la 1re séance')}
             {science() ? f('rir', 'Reps en réserve visées', numTxt(ex.rir, false), 'numeric', String(targetRir({ ...ex, rir: null }, state.settings))) : <span />}
           </div>
           <div className="field" style={{ marginTop: 8 }}><span id={`rest-l-${di}-${xi}`}>{inGroup ? 'Repos après cet exercice (avant le suivant du superset), en s' : 'Repos entre séries (s)'}</span>
@@ -105,6 +93,21 @@ function ExEditor({ ex, di, xi, label, list }: { ex: Exercise; di: number; xi: n
               onChange={(e) => editProgram((p) => { p.days[di].exercises[xi].superset = e.target.checked; })} /> Superset avec « {list[xi + 1].name || 'exercice suivant'} »</label>
             {ex.superset && <div className="muted small">Alterné (A → repos → B → repos) : mets un repos sur chaque exercice. Enchaîné (A → B → repos) : « Enchaîner » sur le premier.</div>}
           </>}
+          <div className="ex-muscles" style={{ marginTop: 12 }}>
+            <label className="field"><span>Muscle principal</span>
+              <select data-p={`${di}:${xi}:muscle`} value={muscles[0] || ''} onChange={(e) => setPrimaryMuscle(di, xi, e.target.value)}>{mOpts}</select></label>
+            {muscles.length > 0 && (
+              <div className="field" role="group" aria-labelledby={`sec-l-${di}-${xi}`}>
+                <span id={`sec-l-${di}-${xi}`}>Travaille aussi (compte ½ série)</span>
+                <div className="chips">
+                  {(Object.entries(MUSCLES) as [MuscleId, string][]).filter(([k]) => k !== muscles[0]).map(([k, v]) => {
+                    const on = muscles.includes(k);
+                    return <button key={k} type="button" className={`chip sm ${on ? 'on' : ''}`} aria-pressed={on} data-a="sec-muscle" data-v={k} onClick={() => toggleSecondaryMuscle(di, xi, k)}>{v}</button>;
+                  })}
+                </div>
+              </div>
+            )}
+          </div>
           </div>}
           <div className="row between" style={{ marginTop: 8 }}>
             {list.length > 1 ? <button className="link" data-a="reorder-open" onClick={() => { ui.reorder = di; refresh(); }}>Changer l'ordre</button> : <span />}

@@ -5,7 +5,7 @@ import { isNum } from '../engine/util';
 import type { Day, Exercise, Target } from '../engine/types';
 import {
   KIND_LABEL, coachSeen, computeTarget, cyclePos, planFor, dayMinutes, deloadStatus, durationFactor, entryBest, exHistory, groupLabels, nextDay, restFallback,
-  snoozeDeload, startDeload, startSession, stopDeload, undoCoach, findEx, newEmptyProgram,
+  snoozeDeload, startDeload, startSession, stopDeload, undoCoach, findEx, newEmptyProgram, editExerciseSettings,
 } from '../state/logic';
 import { go, refresh, science, state, toast, ui } from '../state/store';
 import { DAY, WEEK, dateLabel, daysAgo, fmt, r1, refShort, refsLine, repsLabel, startOfWeek, weightLabel } from '../state/format';
@@ -52,7 +52,8 @@ export function ExRow({ ex, t, label, k, phase, now }: { ex: Exercise; t: Target
         <span className="load">{w}{unit && <small>{unit}</small>}</span>
         <span className="presc"><b>{repsLabel(t.reps)}</b><br />{phase && <em className="ph-tag">{phase} · </em>}{science() && isNum(t.rir) ? `RIR ${t.rir}` : ''}</span>
       </button>
-      {open && <div className="exrow-why"><div className="small">{t.msg}</div><Why t={t} />{t.plateau ? <div className="small" style={{ color: 'var(--warn)', marginTop: 6 }}>Plateau depuis {t.plateau} semaines</div> : null}</div>}
+      {open && <div className="exrow-why"><div className="small">{t.msg}</div><Why t={t} />{t.plateau ? <div className="small" style={{ color: 'var(--warn)', marginTop: 6 }}>Plateau depuis {t.plateau} semaines</div> : null}
+        <button className="link small" style={{ marginTop: 8 }} data-a="ex-settings" onClick={() => editExerciseSettings(ex.id)}>Pas d'accord ? Régler cet exercice</button></div>}
     </>
   );
 }
