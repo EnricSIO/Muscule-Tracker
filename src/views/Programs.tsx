@@ -5,7 +5,7 @@ import { MUSCLES, VOLUME_TARGETS, analyzeProgram, estimateMinutes } from '../eng
 import { EQUIP, GOALS, LEVELS, VARIATIONS, alternativesFor, findDef } from '../engine/generator';
 import type { Day, Exercise, GenParams, MuscleId, Program } from '../engine/types';
 import {
-  activateProgram, cloneProgram, findProgram, genParams, genSwap, groupLabels, newEmptyProgram, programChanged, runGenerator, saveGenerated,
+  activateProgram, cloneProgram, findProgram, genParams, genSwap, groupLabels, openQuick, programChanged, runGenerator, saveGenerated,
 } from '../state/logic';
 import { go, refresh, state, toast, ui } from '../state/store';
 import { mmssRest } from '../state/format';
@@ -37,8 +37,8 @@ export function Programs() {
       <button className="link" onClick={() => go('program')}><Icon name="chevron" size="xs" className="back-chev" /> Programme actif</button>
       <h1>Mes programmes</h1>
       <div className="row gap" style={{ marginBottom: 12 }}>
-        <button className="btn primary grow" data-v="generate" onClick={() => go('generate')}>Générer un programme</button>
-        <button className="btn" onClick={newEmptyProgram}>+ Vide</button>
+        <button className="btn primary grow" data-v="generate" onClick={() => go('generate')}>L'app me crée un programme</button>
+        <button className="btn grow" data-a="quick-open" onClick={openQuick}>J'écris le mien</button>
       </div>
       <section className="card prog active-prog"><div className="row between"><b>{cur.name}</b><span className="badge">Actif</span></div>
         <div className="muted small">{programSummary(cur)}</div>
@@ -103,6 +103,7 @@ const VARIATION_HELP = {
 export function Generate() {
   const g = genParams();
   const p = g.p;
+  const more = ui.sections.has('gen-more');
   const set = <K extends keyof GenParams>(k: K) => (v: GenParams[K]) => { p[k] = v; refresh(); };
   const togglePrio = (m: MuscleId) => {
     p.priorities = p.priorities.includes(m) ? p.priorities.filter((x) => x !== m) : [...p.priorities, m].slice(-3);
@@ -146,14 +147,17 @@ export function Generate() {
   return (
     <>
       <button className="link" onClick={() => go('programs')}><Icon name="chevron" size="xs" className="back-chev" /> Mes programmes</button>
-      <h1>Générateur</h1>
-      <p className="muted small" style={{ marginTop: -6 }}>Choisis tes critères : le programme est construit à partir des recommandations de la recherche (fréquence, volume, fourchettes de reps, exercices), puis reste entièrement modifiable.</p>
+      <h1>Crée mon programme</h1>
+      <p className="muted small" style={{ marginTop: -6 }}>5 questions, et l'app construit ton programme d'après la recherche. Tu pourras changer n'importe quel exercice ensuite.</p>
       <div className="card gen">
         <div className="lbl">Objectif</div><Chips small value={p.goal} onPick={set('goal')} options={(Object.entries(GOALS) as [GenParams['goal'], { label: string }][]).map(([k, v]) => [k, v.label])} />
         <div className="lbl">Séances par semaine</div><Chips small value={p.days} onPick={set('days')} options={[2, 3, 4, 5, 6].map((n) => [n, String(n)])} />
         <div className="lbl">Durée max par séance</div><Chips small value={p.duration} onPick={set('duration')} options={[[45, '45 min'], [60, '1 h'], [75, '1 h 15'], [90, '1 h 30']]} />
         <div className="lbl">Niveau</div><Chips small value={p.level} onPick={set('level')} options={Object.entries(LEVELS) as [GenParams['level'], string][]} />
         <div className="lbl">Matériel</div><Chips small value={p.equipment} onPick={set('equipment')} options={Object.entries(EQUIP) as [GenParams['equipment'], string][]} />
+        <button className="link small" style={{ marginTop: 14 }} data-a="gen-more" aria-expanded={more}
+          onClick={() => { more ? ui.sections.delete('gen-more') : ui.sections.add('gen-more'); refresh(); }}>{more ? 'Moins d\'options' : 'Plus d\'options (volume, variation, muscles à prioriser)'}</button>
+        {more && <>
         <div className="lbl">Volume par muscle / semaine</div>
         <Chips small value={p.volume} onPick={set('volume')} options={(Object.entries(VOLUME_TARGETS) as [GenParams['volume'], { label: string; range: string }][]).map(([k, v]) => [k, `${v.label} (${v.range})`])} />
         <div className="lbl">Variation entre les séances</div>
@@ -164,7 +168,8 @@ export function Generate() {
           <button key={k} className={`chip sm ${p.priorities.includes(k) ? 'on' : ''}`} aria-pressed={p.priorities.includes(k)} data-a="gen-prio" data-v={k} onClick={() => togglePrio(k)}>{v}</button>
         ))}</div>
         <label className="row check-row"><input type="checkbox" id="gen-trend" checked={p.trend} onChange={(e) => { p.trend = e.target.checked; refresh(); }} /> Privilégier les exercices qui chargent le muscle étiré (au moins aussi efficaces)</label>
-        <button className="btn primary big" data-a="gen-run" onClick={() => runGenerator(false)}>Générer</button>
+        </>}
+        <button className="btn primary big" data-a="gen-run" onClick={() => runGenerator(false)}>Créer le programme</button>
       </div>
       {preview}
     </>

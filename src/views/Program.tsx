@@ -14,13 +14,14 @@ import React, { useRef, useState, type PointerEvent as RPointerEvent } from 'rea
 
 function ExEditor({ ex, di, xi, label, list }: { ex: Exercise; di: number; xi: number; label: string; list: Exercise[] }) {
   const open = ui.openEx.has(ex.id);
+  const adv = ui.exAdv.has(ex.id);
   const muscles = exerciseMuscles(ex);
   const linkedPrev = xi > 0 && list[xi - 1].superset;
-  const q = targetRir(ex, state.settings);
   const rest = restFor(ex);
   const inGroup = ex.superset || linkedPrev;
   const eff = effectiveRests(list, restFallback())[xi];
-  const summary = `${ex.sets}×${ex.repMin}–${ex.repMax}${science() ? ` · ${q} RIR` : ''} · ${inGroup ? `repos après : ${rest ? mmssRest(rest) : 'enchaîne'}` : mmssRest(rest)}${muscles.length ? ` · ${MUSCLES[muscles[0]] || ''}${muscles.length > 1 ? ` + ${muscles.slice(1).map((m) => MUSCLES[m]).join(', ')}` : ''}` : ''}`;
+  // Résumé lisible par un débutant : séries × reps et muscle principal ; les détails sont dans les réglages
+  const summary = `${ex.sets} × ${ex.repMin}–${ex.repMax}${inGroup ? ` · superset${rest === 0 ? ', enchaîné' : ''}` : ''}${muscles.length ? ` · ${MUSCLES[muscles[0]] || ''}${muscles.length > 1 ? ` + ${muscles.slice(1).map((m) => MUSCLES[m]).join(', ')}` : ''}` : ''}`;
   const mOpts = (
     <><option value="">—</option>{(Object.entries(MUSCLES) as [MuscleId, string][]).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</>
   );
@@ -44,6 +45,18 @@ function ExEditor({ ex, di, xi, label, list }: { ex: Exercise; di: number; xi: n
           <label className="field name"><span>Nom</span>
             <Field data-p={`${di}:${xi}:name`} placeholder="ex : Développé couché" value={ex.name} autoFocus={!ex.name}
               onValue={(v) => setExerciseField(di, xi, 'name', v)} onDone={() => exerciseNameDone(di, xi)} /></label>
+          <div className="ex-grid ex-basic">
+            {f('sets', 'Séries', numTxt(ex.sets), 'numeric')}
+            {f('repMin', 'Reps min', numTxt(ex.repMin), 'numeric')}
+            {f('repMax', 'Reps max', numTxt(ex.repMax), 'numeric')}
+          </div>
+          <p className="muted small ex-auto">{muscles.length
+            ? <>Muscles : {muscles.map((m) => MUSCLES[m]).join(', ')}. </>
+            : <>Muscles non reconnus d'après le nom : précise-les dans les réglages. </>}
+            L'app règle le reste : repos, charges et progression.</p>
+          <button className="link small" data-a="ex-adv" aria-expanded={adv} onClick={() => { adv ? ui.exAdv.delete(ex.id) : ui.exAdv.add(ex.id); refresh(); }}>
+            {adv ? 'Moins de réglages' : 'Plus de réglages'}</button>
+          {adv && <div className="ex-adv">
           <div className="ex-muscles">
             <label className="field"><span>Muscle principal</span>
               <select data-p={`${di}:${xi}:muscle`} value={muscles[0] || ''} onChange={(e) => setPrimaryMuscle(di, xi, e.target.value)}>{mOpts}</select></label>
@@ -62,13 +75,10 @@ function ExEditor({ ex, di, xi, label, list }: { ex: Exercise; di: number; xi: n
           <div className="ex-grid">
             <label className="field"><span>Type</span>
               <select value={exerciseType(ex)} onChange={(e) => editProgram((p) => { const x = p.days[di].exercises[xi]; x.type = e.target.value as Exercise['type']; x.autoMuscles = false; })}>
-                <option value="compound">Polyarticulaire</option><option value="isolation">Isolation</option></select></label>
-            {f('sets', 'Séries', numTxt(ex.sets), 'numeric')}
-            {f('repMin', 'Reps min', numTxt(ex.repMin), 'numeric')}
-            {f('repMax', 'Reps max', numTxt(ex.repMax), 'numeric')}
-            {f('increment', '+ kg', numTxt(ex.increment, false), 'decimal')}
-            {f('startWeight', 'Départ kg', numTxt(ex.startWeight, false), 'decimal')}
-            {science() ? f('rir', 'RIR cible', numTxt(ex.rir, false), 'numeric', String(targetRir({ ...ex, rir: null }, state.settings))) : <span />}
+                <option value="compound">Plusieurs articulations</option><option value="isolation">Isolation</option></select></label>
+            {f('increment', 'Hausse de charge (kg)', numTxt(ex.increment, false), 'decimal')}
+            {f('startWeight', 'Charge de départ (kg)', numTxt(ex.startWeight, false), 'decimal', 'demandée à la 1re séance')}
+            {science() ? f('rir', 'Reps en réserve visées', numTxt(ex.rir, false), 'numeric', String(targetRir({ ...ex, rir: null }, state.settings))) : <span />}
           </div>
           <div className="field" style={{ marginTop: 8 }}><span id={`rest-l-${di}-${xi}`}>{inGroup ? 'Repos après cet exercice (avant le suivant du superset), en s' : 'Repos entre séries (s)'}</span>
             <div className="row" style={{ gap: 6 }}>
@@ -91,6 +101,7 @@ function ExEditor({ ex, di, xi, label, list }: { ex: Exercise; di: number; xi: n
               onChange={(e) => editProgram((p) => { p.days[di].exercises[xi].superset = e.target.checked; })} /> Superset avec « {list[xi + 1].name || 'exercice suivant'} »</label>
             {ex.superset && <div className="muted small">Alterné (A → repos → B → repos) : mets un repos sur chaque exercice. Enchaîné (A → B → repos) : « Enchaîner » sur le premier.</div>}
           </>}
+          </div>}
           <div className="row between" style={{ marginTop: 8 }}>
             {list.length > 1 ? <button className="link" data-a="reorder-open" onClick={() => { ui.reorder = di; refresh(); }}>Changer l'ordre</button> : <span />}
             <button className="icon-btn danger" aria-label="Supprimer l'exercice" onClick={() => {

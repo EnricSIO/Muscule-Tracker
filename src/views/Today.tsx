@@ -5,7 +5,7 @@ import { isNum } from '../engine/util';
 import type { Day, Exercise, Target } from '../engine/types';
 import {
   KIND_LABEL, coachSeen, computeTarget, cyclePos, planFor, dayMinutes, deloadStatus, durationFactor, entryBest, exHistory, groupLabels, nextDay, restFallback,
-  snoozeDeload, startDeload, startSession, stopDeload, undoCoach, findEx,
+  snoozeDeload, startDeload, startSession, stopDeload, undoCoach, findEx, openQuick,
 } from '../state/logic';
 import { go, refresh, science, state, toast, ui } from '../state/store';
 import { DAY, WEEK, dateLabel, daysAgo, fmt, r1, refShort, refsLine, repsLabel, startOfWeek, weightLabel } from '../state/format';
@@ -144,6 +144,8 @@ export function Today() {
     return <div className="empty">Aucune séance dans ton programme.<br /><br /><button className="btn primary" onClick={() => go('program')}>Créer mon programme</button></div>;
   }
   const ss = state.sessions;
+  // Premier lancement : aucune séance et le programme de départ, jamais modifié ni remplacé
+  const fresh = !ss.length && !state.program.meta && state.program.name === 'Programme de départ' && !(state.program.library || []).length;
   const weekCount = ss.filter((s) => s.date >= startOfWeek(Date.now())).length;
   const last = ss[ss.length - 1];
   const others = state.program.days.filter((d) => d.id !== nd.id);
@@ -170,6 +172,19 @@ export function Today() {
         <span className="row" style={{ gap: 10, flexWrap: 'nowrap' }}><span data-sync-status>{syncTxt}</span>
           <button className="help-btn" aria-label="Découvrir l'app" data-a="tour-open" onClick={openTour}><Icon name="help" size="sm" /></button></span>
       </div>
+      {fresh && (
+        <section className="start" aria-labelledby="start-h">
+          <h1 id="start-h">On commence ?</h1>
+          <p className="muted" style={{ margin: '4px 0 14px' }}>L'app calcule tes charges et les fait progresser à chaque séance. Il lui faut juste ton programme.</p>
+          <button className="start-choice" data-a="start-quick" onClick={openQuick}>
+            <b>J'ai déjà un programme</b><span className="muted small">Écris-le comme sur un papier, une ligne par exercice. 1 minute.</span>
+            <Icon name="chevron" size="sm" className="muted" /></button>
+          <button className="start-choice" data-a="start-generate" onClick={() => go('generate')}>
+            <b>Je n'en ai pas</b><span className="muted small">L'app t'en crée un sur mesure en quelques questions.</span>
+            <Icon name="chevron" size="sm" className="muted" /></button>
+          <p className="muted small" style={{ margin: '14px 0 0' }}>Ou essaie tout de suite avec le programme de départ ci-dessous.</p>
+        </section>
+      )}
       <div className="hero">
         <h1><span className="sr-only">Prochaine séance : </span>{nd.name}</h1>
         <div className="meta">{nd.exercises.length} exercice{nd.exercises.length > 1 ? 's' : ''} · ~{dayMinutes(nd)} min{science() ? '' : ' · mode classique'}</div>

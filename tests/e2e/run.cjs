@@ -346,6 +346,8 @@ async function test(name, fn) {
       // Le soulevé de terre roumain du programme de départ : ischios, et les fessiers en secondaire
       const di = 1; const xi = 0;
       await p.locator('.days > .card').nth(di).locator('[data-a=ex-open]').nth(xi).click();
+      // Les muscles sont dans « Plus de réglages » (l'essentiel seul est affiché par défaut)
+      await p.locator('.days > .card').nth(di).locator('[data-a=ex-adv]').click();
       const m = () => S(p, ([d, x]) => window.muscu.state.program.days[d].exercises[x].muscles, [di, xi]);
       assert.deepEqual(await m(), ['hams', 'glutes']);
       const card = p.locator('.days > .card').nth(di);
@@ -371,10 +373,36 @@ async function test(name, fn) {
       await reps.click(); await reps.fill(''); await reps.type('12');
       assert.equal(await p.evaluate(() => document.activeElement?.getAttribute('data-p')), '0:0:repMax');
       assert.equal(await S(p, () => window.muscu.state.program.days[0].exercises[0].repMax), 12);
+      await p.click('[data-a=ex-adv]');
       await p.click('[data-a=rest-set][data-v="180"]');
       assert.equal(await S(p, () => window.muscu.state.program.days[0].exercises[0].rest), 180);
       await p.check('[data-p="0:0:superset"]');
       assert.equal(await S(p, () => window.muscu.state.program.days[0].exercises[0].superset), true);
+      assert.deepEqual(p.errors, []);
+    });
+
+    /* ----- 7 ter. Premier lancement : le programme écrit en texte, l'app déduit le reste ----- */
+    await test('premier lancement : écrire son programme en texte', async () => {
+      const { p } = await newPage(browser);
+      // Accueil : deux chemins clairs
+      await p.waitForSelector('[data-a=start-quick]');
+      await p.click('[data-a=start-quick]');
+      await p.fill('[data-quick="0"]', 'Développé couché 4x8\nTractions\nÉlévations latérales 3x12-15');
+      await p.click('[data-a=quick-add-day]');
+      await p.fill('[data-quick="1"]', '- Squat : 4 séries de 6\nLeg curl');
+      assert.equal(await p.locator('.quick-preview li').count(), 5);
+      await p.click('[data-a=quick-create]');
+      await p.waitForSelector('.hero');
+      const prog = await S(p, () => window.muscu.state.program);
+      assert.deepEqual(prog.days.map((d) => d.exercises.map((e) => `${e.name} ${e.sets}x${e.repMin}-${e.repMax}`)),
+        [['Développé couché 4x8-10', 'Tractions 3x6-10', 'Élévations latérales 3x12-15'], ['Squat 4x6-8', 'Leg curl 3x10-15']]);
+      assert.deepEqual(prog.days[0].exercises[0].muscles, ['chest', 'triceps', 'frontdelts']);
+      assert.equal(prog.days[0].exercises[1].bw, true);
+      assert.equal(prog.days[0].exercises[2].increment, 1);
+      // L'accueil propose la première séance, plus le choix de départ
+      assert.equal(await p.locator('[data-a=start-quick]').count(), 0);
+      // L'ancien programme reste dans la bibliothèque
+      assert.equal(await S(p, () => window.muscu.state.program.library.length), 1);
       assert.deepEqual(p.errors, []);
     });
 

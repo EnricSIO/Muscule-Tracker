@@ -627,3 +627,20 @@ input[type='checkbox'] { width: 20px; height: 20px; accent-color: var(--now); fl
 /* Muscles d'un exercice : principal, puis secondaires en puces */
 .ex-muscles { margin-top: 10px; display: grid; gap: 10px; }
 .ex-muscles .chips { margin-top: 6px; gap: 6px; }
+
+/* Premier lancement : deux chemins clairs */
+.start { padding: 8px 0 18px; border-bottom: 1px solid var(--line); margin-bottom: 8px; }
+.start h1 { margin: 0; }
+.start-choice { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 2px 12px; width: 100%; text-align: left;
+  padding: 14px 16px; margin-top: 10px; border: 1.5px solid var(--line-strong); border-radius: 6px; background: var(--raise); color: var(--text); font: inherit; cursor: pointer; min-height: 64px; }
+.start-choice > * { justify-self: start; }
+.start-choice > b { font-size: 17px; grid-column: 1; grid-row: 1; }
+.start-choice > .muted { grid-column: 1; grid-row: 2; }
+.start-choice > :last-child { grid-column: 2; grid-row: 1 / span 2; justify-self: end; }
+.start-choice:hover, .start-choice:focus-visible { border-color: var(--now); }
+/* Saisie rapide */
+.quick textarea { width: 100%; margin-top: 8px; line-height: 1.5; }
+.quick-preview { list-style: none; margin: 8px 0 0; padding: 0; }
+.quick-preview li { padding: 6px 0; border-top: 1px dashed var(--line); }
+.ex-auto { margin: 8px 0 4px; }
+.ex-adv { margin-top: 8px; padding-top: 4px; border-top: 1px dashed var(--line); }

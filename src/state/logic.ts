@@ -9,6 +9,7 @@ import {
 } from '../engine/science';
 import { alternativesFor, findDef, generateProgram, swapExercise, trendNote, type ExDef } from '../engine/generator';
 import { isNum, uid } from '../engine/util';
+import { defaultIncrement, parseQuickText } from '../engine/quick';
 import { DUP_ORDER, cyclePosition, exercisePlan, intensityLabel, type CycleMode, type CyclePos, type ExPlan } from '../engine/cycle';
 import type {
   Active, ActiveEntry, ActiveSet, CoachEntry, Day, Entry, Exercise, GenParams, HistItem, MuscleId, Program, Session, SetLog, Target,
@@ -866,7 +867,11 @@ export function exerciseNameDone(di: number, xi: number): void {
   if (!ex) return;
   if (ex.autoMuscles !== false) {
     const inf = inferExercise(ex.name);
-    if (inf) { ex.muscles = inf.muscles; ex.type = inf.type; }
+    if (inf) {
+      ex.muscles = inf.muscles; ex.type = inf.type;
+      // Pas de progression usuel, tant qu'il n'a pas été changé à la main (2,5 kg ou 1 kg par défaut)
+      if (ex.increment === 2.5 || ex.increment === 1) ex.increment = defaultIncrement(inf.type);
+    }
     const f = inferBodyweight(ex.name);
     if (f) { ex.bw = true; ex.bwFactor = f; }
   }
@@ -1007,6 +1012,34 @@ export function saveGenerated(use: boolean): void {
     programChanged(); toast('Programme enregistré'); ui.gen = null; go('programs');
   }
 }
+/** Saisie rapide : ouvre l'écran avec une première séance vide. */
+export function openQuick(): void {
+  if (!ui.quick) ui.quick = { days: [{ name: 'Séance A', text: '' }] };
+  go('quick');
+}
+/** Crée et active le programme écrit en texte (une ligne par exercice). */
+export function createQuickProgram(): boolean {
+  if (state.active) { toast('Termine la séance en cours d\'abord'); return false; }
+  const q = ui.quick;
+  if (!q) return false;
+  const days = q.days.map((d, i) => ({ name: d.name.trim() || `Séance ${String.fromCharCode(65 + i)}`, lines: parseQuickText(d.text) }))
+    .filter((d) => d.lines.length);
+  if (!days.length) { toast('Écris au moins un exercice'); return false; }
+  const p: Program = { id: uid(), name: 'Mon programme', musclesRev: 2, days: days.map((d) => ({
+    id: uid(), name: d.name,
+    exercises: d.lines.map((l) => newExercise(l.name, l.sets, l.repMin, l.repMax, l.increment, l.weight,
+      { muscles: l.muscles, type: l.type, bw: l.bw, bwFactor: l.bwFactor })),
+  })) };
+  state.program.library = [...(state.program.library || []), p];
+  if (!activateProgram(p.id)) return false;
+  state.settings.daysPerWeek = Math.min(7, Math.max(1, days.length));
+  ui.quick = null;
+  programChanged();
+  toast('Programme créé : ta première séance t\'attend');
+  go('today');
+  return true;
+}
+
 export function newEmptyProgram(): void {
   if (state.active) { toast('Termine la séance en cours d\'abord'); return; }
   const p: Program = { id: uid(), name: 'Nouveau programme', musclesRev: 2, days: [{ id: uid(), name: 'Séance A', exercises: [] }] };
