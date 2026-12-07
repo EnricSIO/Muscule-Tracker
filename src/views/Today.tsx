@@ -1,16 +1,16 @@
 /* Accueil : prochaine séance, indicateurs, messages du coach, durée estimée. */
 import { useState } from 'react';
-import { fitToTime } from '../engine/science';
+import { fitToTime, volumeByMuscle } from '../engine/science';
 import { isNum } from '../engine/util';
 import type { Day, Exercise, Target } from '../engine/types';
 import {
   KIND_LABEL, coachSeen, computeTarget, cyclePos, planFor, dayMinutes, deloadStatus, durationFactor, entryBest, exHistory, groupLabels, nextDay, restFallback,
-  snoozeDeload, startDeload, startSession, stopDeload, undoCoach,
+  snoozeDeload, startDeload, startSession, stopDeload, undoCoach, findEx,
 } from '../state/logic';
 import { go, refresh, science, state, toast, ui } from '../state/store';
 import { DAY, WEEK, dateLabel, daysAgo, fmt, r1, refShort, refsLine, repsLabel, startOfWeek, weightLabel } from '../state/format';
 import * as Sync from '../sync/sync';
-import { Why } from '../ui/common';
+import { MuscleBars, Why, useWide } from '../ui/common';
 import { Icon } from '../ui/Icon';
 import { openTour } from '../ui/Tour';
 import { CycleStrip } from '../ui/Cycle';
@@ -115,7 +115,29 @@ function strengthTrend(): number | null {
   return pcts.length ? pcts.reduce((a, b) => a + b, 0) / pcts.length : null;
 }
 
+/** Ordinateur : les 7 derniers jours à côté de la séance prévue (séances faites, séries par muscle). */
+function WeekPanel() {
+  const done = state.sessions.filter((s) => s.date >= Date.now() - WEEK).reverse();
+  const vol = volumeByMuscle(done.flatMap((s) => s.entries), (e) => findEx(e.exId));
+  return (
+    <>
+      <h2 className="sh">7 derniers jours · {done.length} séance{done.length > 1 ? 's' : ''}</h2>
+      {done.length
+        ? done.map((s) => (
+          <button key={s.id} className="list-btn" onClick={() => { ui.summaryId = s.id; go('summary'); }}>
+            <span><b>{s.dayName}</b><br /><span className="muted small">{dateLabel(s.date, { weekday: 'long', day: 'numeric', month: 'short' })}</span></span>
+            <span className="num" style={{ fontSize: 18 }}>{s.entries.reduce((a, e) => a + e.sets.length, 0)} séries</span>
+          </button>
+        ))
+        : <p className="muted small" style={{ margin: '12px 0' }}>Aucune séance ces 7 derniers jours.</p>}
+      <h2 className="sh">Séries par muscle · 7 derniers jours</h2>
+      <div className="card"><MuscleBars vol={vol} /></div>
+    </>
+  );
+}
+
 export function Today() {
+  const wide = useWide();
   if (state.active) return <Session />;
   const nd = nextDay();
   if (!nd) {
@@ -141,7 +163,8 @@ export function Today() {
   let nudge = false;
   try { nudge = Sync.enabled && !user && !localStorage.getItem('muscu.nudge'); } catch { /* ignore */ }
   return (
-    <>
+    <div className="today">
+    <div className="today-main">
       <div className="topline">
         <span>{state.program.name} · {dateLabel(Date.now(), { weekday: 'short', day: 'numeric', month: 'short' })}</span>
         <span className="row" style={{ gap: 10, flexWrap: 'nowrap' }}><span data-sync-status>{syncTxt}</span>
@@ -192,6 +215,9 @@ export function Today() {
       </div>
       <TimeLine day={nd} />
       <div className="start-bar"><button className="btn primary big" data-a="start" onClick={() => startSession(nd.id, ui.budget)}>Commencer la séance{ui.budget ? ` · ${ui.budget} min` : ''}</button></div>
+    </div>
+    <aside className="today-side">
+      {wide && <WeekPanel />}
       {(others.length > 0 || last) && (
         <div className="others">
           {others.length > 0 && <>
@@ -207,7 +233,8 @@ export function Today() {
           </>}
         </div>
       )}
-    </>
+    </aside>
+    </div>
   );
 }
 

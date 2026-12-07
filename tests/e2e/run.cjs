@@ -413,6 +413,37 @@ async function test(name, fn) {
       assert.deepEqual(p.errors, []);
     });
 
+    /* ----- 8 ter. Ordinateur : navigation à gauche, séances en colonnes, listes + détail ----- */
+    await test('ordinateur : mise en page large, sans débordement', async () => {
+      for (const width of [1024, 1440]) {
+        const ctx = await browser.newContext({ viewport: { width, height: 900 }, serviceWorkers: 'block' });
+        await ctx.addInitScript(() => { window.__MUSCU_SUPABASE__ = null; try { localStorage.setItem('muscu.tour.v1', '1'); } catch { /* ignore */ } });
+        const p = await ctx.newPage(); const errors = []; p.on('pageerror', (e) => errors.push(e.message));
+        await p.goto(BASE);
+        // Navigation en colonne à gauche
+        const nav = await p.locator('#nav').boundingBox();
+        assert.ok(nav.x === 0 && nav.height >= 800 && nav.width < 300, `navigation latérale (${width})`);
+        // Séance du jour : la semaine à côté, « Commencer » dans la page
+        assert.ok(await p.locator('.today-side .sh').first().isVisible());
+        // Programme : séances côte à côte
+        await p.click('#nav [data-v=program]');
+        const cols = await p.$$eval('.days > .card', (els) => els.map((e) => Math.round(e.getBoundingClientRect().top)));
+        assert.ok(cols.length >= 2 && cols[0] === cols[1], 'séances en colonnes');
+        // Progrès : liste des séances à gauche, détail à droite
+        await S(p, () => { const { store } = window.muscu; const d = store.state.program.days[0]; const t = Date.now() - 864e5;
+          store.state.sessions = [{ id: 'h1', dayId: d.id, dayName: d.name, date: t, end: t + 3e6, notes: '', prs: [], entries: [{ exId: d.exercises[0].id, name: d.exercises[0].name, sets: [{ weight: 60, reps: 8, rir: 2 }] }] }];
+          store.commit(); });
+        await p.click('#nav [data-v=progress]'); await p.click('[data-t=sessions]');
+        assert.ok(await p.locator('.md-detail h2').isVisible(), 'détail de la séance');
+        for (const v of ['today', 'program', 'programs', 'generate', 'history', 'stats', 'more', 'science']) {
+          await S(p, (view) => window.muscu.store.go(view), v);
+          assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), `débordement sur ${v} (${width})`);
+        }
+        assert.deepEqual(errors, []);
+        await ctx.close();
+      }
+    });
+
     /* ----- 8 bis. Hors-ligne : l'app se recharge sans réseau (service worker) ----- */
     await test('hors-ligne : l\'app se recharge sans réseau', async () => {
       const ctx = await browser.newContext({ ...devices['iPhone 13'] });

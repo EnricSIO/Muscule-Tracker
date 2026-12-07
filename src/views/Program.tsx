@@ -10,7 +10,7 @@ import { mmssRest } from '../state/format';
 import { Field, MuscleBars, Section, TipsList, numTxt } from '../ui/common';
 import { Icon } from '../ui/Icon';
 import { CycleSection } from '../ui/Cycle';
-import { useRef, useState, type PointerEvent as RPointerEvent } from 'react';
+import React, { useRef, useState, type PointerEvent as RPointerEvent } from 'react';
 
 function ExEditor({ ex, di, xi, label, list }: { ex: Exercise; di: number; xi: number; label: string; list: Exercise[] }) {
   const open = ui.openEx.has(ex.id);
@@ -157,10 +157,11 @@ export function ProgramView() {
     <>
       <h1 style={{ marginBottom: 2 }}>{state.program.name}</h1>
       <p className="muted" style={{ margin: '0 0 12px' }}>Programme actif · {days.length} séance{days.length > 1 ? 's' : ''} en rotation</p>
-      <div className="row gap" style={{ flexWrap: 'nowrap', marginBottom: 12 }}>
+      <div className="row gap prog-actions" style={{ flexWrap: 'nowrap', marginBottom: 12 }}>
         <button className="btn sm grow" data-v="programs" onClick={() => go('programs')}><Icon name="list" size="sm" /> Programmes</button>
         <button className="btn sm grow" data-a="go-generate" onClick={() => go('generate')}><Icon name="pen" size="sm" /> Générer</button>
       </div>
+      <div className="prog-top">
       {an && (
         <Section id="analysis" icon="chart" className={warn ? 'warn' : ''} title="Équilibre du programme"
           sub={warn ? `${warn} point${warn > 1 ? 's' : ''} à revoir` : 'Volume bien réparti'}>
@@ -170,7 +171,9 @@ export function ProgramView() {
         </Section>
       )}
       <CycleSection />
+      </div>
       <p className="muted small" style={{ margin: '14px 0 0' }}>Les séances tournent dans l'ordre. Touche un exercice pour le régler.</p>
+      <div className="days" style={{ '--cols': Math.max(1, Math.min(days.length, 3)) } as React.CSSProperties}>
       {days.map((d, di) => {
         const labels = groupLabels(d.exercises);
         return (
@@ -196,7 +199,8 @@ export function ProgramView() {
           </section>
         );
       })}
-      <button className="btn big" onClick={() => editProgram((p) => { p.days.push({ id: Math.random().toString(36).slice(2, 10), name: `Séance ${String.fromCharCode(65 + p.days.length)}`, exercises: [] }); })}>+ Ajouter une séance</button>
+      </div>
+      <button className="btn big add-day" onClick={() => editProgram((p) => { p.days.push({ id: Math.random().toString(36).slice(2, 10), name: `Séance ${String.fromCharCode(65 + p.days.length)}`, exercises: [] }); })}>+ Ajouter une séance</button>
     </>
   );
 }

@@ -25,7 +25,7 @@ export function App() {
   return (
     // Le premier toucher prépare l'audio (iOS) pour le signal de fin de repos
     <div onPointerDown={unlockAudio}>
-      <main id="app" className="app"><View /></main>
+      <main id="app" className={`app v-${ui.view}`}><View /></main>
       <TimerBar />
       <Nav />
       <Toast />

@@ -85,8 +85,9 @@ export function MuscleBars({ vol, planned = false, volumeTarget }: { vol: Record
   );
 }
 
-export function LineChart({ data }: { data: { x: number; y1: number; y2: number }[] }) {
-  const W = 320, H = 170, L = 34, R = 8, T = 10, B = 22;
+export function LineChart({ data, wide = false }: { data: { x: number; y1: number; y2: number }[]; wide?: boolean }) {
+  // Sur ordinateur, repère plus large : les textes gardent leur taille au lieu d'être agrandis avec le dessin
+  const W = wide ? 720 : 320, H = wide ? 280 : 170, L = 34, R = 8, T = 10, B = 22;
   const xs = data.map((d) => d.x);
   const ys = data.flatMap((d) => [d.y1, d.y2]).filter((v) => v > 0);
   if (!ys.length) return <p className="muted small">Pas de charge enregistrée.</p>;
@@ -95,7 +96,7 @@ export function LineChart({ data }: { data: { x: number; y1: number; y2: number 
   const x0 = Math.min(...xs), x1 = Math.max(...xs) || x0 + 1;
   const sx = (x: number) => L + ((x - x0) / Math.max(1, x1 - x0)) * (W - L - R);
   const sy = (y: number) => T + (1 - (y - y0) / (y1 - y0)) * (H - T - B);
-  const ticks = [0, 0.5, 1].map((f) => y0 + f * (y1 - y0));
+  const ticks = (wide ? [0, 0.25, 0.5, 0.75, 1] : [0, 0.5, 1]).map((f) => y0 + f * (y1 - y0));
   const path = (k: 'y1' | 'y2') => data.filter((d) => d[k] > 0).map((d, i) => `${i ? 'L' : 'M'}${sx(d.x).toFixed(1)},${sy(d[k]).toFixed(1)}`).join(' ');
   return (
     <svg className="chart" viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Progression">
@@ -151,4 +152,19 @@ export function More({ id, label = 'Pourquoi ?', children }: { id: string; label
       {open && <div className="muted small" style={{ marginTop: 6 }}>{children}</div>}
     </>
   );
+}
+
+/** Grand écran (ordinateur) : même seuil que le CSS. Se met à jour si la fenêtre change de taille. */
+export const WIDE_QUERY = '(min-width: 1024px)';
+export function useWide(): boolean {
+  const get = () => typeof matchMedia === 'function' && matchMedia(WIDE_QUERY).matches;
+  const [wide, setWide] = useState(get);
+  useEffect(() => {
+    if (typeof matchMedia !== 'function') return;
+    const mq = matchMedia(WIDE_QUERY);
+    const on = () => setWide(mq.matches);
+    mq.addEventListener('change', on);
+    return () => mq.removeEventListener('change', on);
+  }, []);
+  return wide;
 }

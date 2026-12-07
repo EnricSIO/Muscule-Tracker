@@ -256,6 +256,8 @@ The prescription table is a three-column grid (`1fr auto 78px`, 10px gap) shared
 
 Fixed layers, bottom up: the tab nav (64px + safe area); the start bar directly above it (yellow "Commencer la séance", gradient fade from slate); the timer pill floating 10px above the nav at the right; the in-session Validate button, sticky 10px above the nav. At 560px and wider, bottom sheets centre as dialogs instead of rising from the bottom edge.
 
+**Computer (1024px and wider): the planning desk.** The phone is for training; the computer is for planning and reading progress, so it gets its own layout. The phone layout below 1024px does not change. The 4 tabs move into a 232px left rail (app name on top, rows of icon plus 15px label on hairline rules, the current page marked by the same 3px yellow chalk stroke as the current line of the sheet). Pages widen by job: Séance 1180px as the sheet plus a 340px "7 derniers jours" column (sessions done, sets per muscle), with "Commencer" placed under the table instead of fixed; Programme and Progrès 1280px; the generator and the program library 980px with text kept to 72ch; Profil and the session in progress stay 760px. Programme shows "Équilibre" and "Cycle" side by side, then one column per session (3 at most side by side) so the whole week is edited at once. Progrès > Bilan uses two columns (coach notes and milestones, then volume, attendance and tonnage); Séances and Exercices are a sticky list on the left (340px, selected row marked by a 3px chalk-white stroke and a faint tint) and the full detail on the right, the most recent selected by default. Charts drawn for this width use a wider viewBox so their labels keep the body size.
+
 ## Elevation & Depth
 
 Flat. Depth is tonal: slate-deep is a hollow (fields), slate-raised is a sheet laid on top. Separation is by rules, not by lift.
@@ -302,6 +304,7 @@ Outlined chalk, filled only when primary.
 - **Steppers:** 8px strong-rule frame holding two 44px −/+ buttons (9% chalk fill) around a 38px 800 value with its unit below.
 
 ### Navigation
+- **Left rail (computer):** the same four destinations in a 232px column; see Layout.
 - **Bottom tab bar:** four tabs (Séance, Programme, Progrès, Profil), slate ground with a 1.5px strong rule on top, 22px line icons over 600 13px labels in faded chalk. The active tab turns chalk white and gets a 3px yellow chalk marker on the top rule.
 - **Segmented tabs:** underline tabs on a strong rule; 700 15px faded labels; active tab is chalk white with a 3px yellow underline. No pills, no filled segments.
 - **Top line:** program name and date in 600 13px faded chalk over a strong rule, help button at right.

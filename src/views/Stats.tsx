@@ -266,11 +266,15 @@ export function StatsBody() {
       <p className="context" style={{ margin: '12px 0 0' }}>
         <b>{thisWeek}/{state.settings.daysPerWeek}</b> cette semaine · <b>{streak} semaine{streak > 1 ? 's' : ''}</b> d'affilée{bestStreak > streak ? ` (record : ${bestStreak})` : ''} · <b>{ss.length}</b> séance{ss.length > 1 ? 's' : ''}{ss.length ? ` depuis le ${dateLabel(ss[0].date, { day: 'numeric', month: 'short' })}` : ''} · <b>{prCount}</b> record{prCount > 1 ? 's' : ''}
       </p>
+      <div className="dash">
+      <div className="dash-col">
       {report.length > 0 && <><h2 className="sh">Bilan de la semaine</h2><TipsList items={report} /></>}
       <Milestones ms={prog.milestones} />
       <LastDays />
       <Journey totals={prog.totals} />
       <Goals />
+      </div>
+      <div className="dash-col">
       <h2 className="sh">Séries par muscle · 7 derniers jours</h2>
       <div className="card"><MuscleBars vol={vol7} />
         <div style={{ marginTop: 8 }}><More id="why-vol" label="Pourquoi ces cibles ?">Chaque série en plus rapporte un peu moins que la précédente : ~5 séries par muscle donnent déjà une bonne partie des gains (meilleur rapport efficacité/temps), 10 à 20 donnent plus de croissance au total. Change ta cible dans Profil.
@@ -300,6 +304,8 @@ export function StatsBody() {
           );
         })}
       </svg></div>
+      </div>
+      </div>
     </>
   );
 }

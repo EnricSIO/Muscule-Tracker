@@ -548,3 +548,76 @@ input[type='checkbox'] { width: 20px; height: 20px; accent-color: var(--now); fl
 /* Pied de séance : ajouter un exercice à gauche, dupliquer la séance à droite */
 .day-foot { display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; }
 .card[data-day] { scroll-margin-top: 16px; }
+
+/* ============================================================
+   Ordinateur (≥ 1024 px) : on prépare et on analyse, on ne s'entraîne pas.
+   Navigation en colonne à gauche, pages plus larges, séances côte à côte.
+   Rien ici ne touche le téléphone.
+   ============================================================ */
+.nav-brand { display: none; }
+@media (min-width: 1024px) {
+  :root { --rail: 232px; }
+  body { padding-bottom: 96px; padding-left: var(--rail); }
+  .nav {
+    top: 0; bottom: 0; right: auto; width: var(--rail); height: auto;
+    display: flex; flex-direction: column; justify-content: flex-start; gap: 2px;
+    border-top: 0; border-right: 1.5px solid var(--line-strong); padding: 26px 14px;
+  }
+  .nav-brand { display: block; font: 800 20px/1 var(--display); letter-spacing: -0.02em; padding: 0 12px 28px; color: var(--text); }
+  .nav button { flex-direction: row; justify-content: flex-start; gap: 12px; font-size: 15px; min-height: 48px; padding: 0 12px; border-bottom: 1px solid var(--line); }
+  .nav button:hover { color: var(--text); }
+  /* Même marque que la ligne en cours du tableau : un trait de craie jaune à gauche */
+  .nav button.on::before { top: 0; bottom: 0; left: -14px; right: auto; width: 3px; height: auto; }
+  .app { max-width: 760px; padding: 40px 40px 40px; }
+  .app.v-program, .app.v-progress, .app.v-history, .app.v-stats, .app.v-generate, .app.v-programs { max-width: 1280px; }
+  .start-bar { left: var(--rail); bottom: 0; padding: 14px 40px 20px; }
+  .start-bar .btn.big { max-width: 680px; }
+  .timer-pill { bottom: 24px; right: 24px; }
+  h1 { font-size: 44px; margin-top: 0; }
+}
+@media (min-width: 1024px) {
+  /* Programme : équilibre et cycle côte à côte, puis toutes les séances en colonnes */
+  .prog-top { display: grid; grid-template-columns: 1fr 1fr; gap: 0 48px; align-items: start; border-bottom: 1px solid var(--line); }
+  .days { display: grid; grid-template-columns: repeat(var(--cols, 3), minmax(0, 1fr)); gap: 0 32px; align-items: start; }
+  .prog-actions { justify-content: flex-start; }
+  .prog-actions .btn.grow { flex: none; padding: 0 20px; }
+  .days > .card { border-top: 1.5px solid var(--line-strong); border-bottom: 0; margin-top: 18px; }
+  .btn.add-day { max-width: 340px; margin-top: 24px; }
+}
+@media (min-width: 1024px) {
+  /* Progrès : onglets compacts, bilan sur deux colonnes, exercices en liste + détail */
+  .v-progress .segmented, .v-history .segmented, .v-stats .segmented { max-width: 480px; }
+  .dash { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 56px; align-items: start; }
+  .md { display: grid; grid-template-columns: 340px minmax(0, 1fr); gap: 0 48px; align-items: start; margin-top: 8px; }
+  .md-list { position: sticky; top: 24px; max-height: calc(100vh - 48px); overflow-y: auto; padding-right: 8px; }
+  .md-list .list-btn { padding-left: 12px; position: relative; }
+  .md-list .list-btn:hover { background: rgba(236, 235, 227, 0.04); }
+  .md-list .list-btn.on { background: rgba(236, 235, 227, 0.06); }
+  .md-list .list-btn.on::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--text); }
+  .md-detail h2 { margin-top: 12px !important; }
+}
+@media (min-width: 1024px) {
+  /* Séance du jour : la feuille à gauche, la semaine à droite ; « Commencer » sous le tableau */
+  .app.v-today:has(.today) { max-width: 1180px; }
+  .today { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 0 64px; align-items: start; }
+  .today-side { padding-top: 4px; }
+  .today-side .sh:first-child { margin-top: 0; }
+  .today .start-bar { position: static; background: none; padding: 22px 0 0; }
+  .today .start-bar .btn.big { max-width: none; }
+}
+@media (min-width: 1024px) {
+  .dash .heat { max-width: 420px; grid-template-columns: repeat(12, minmax(0, 1fr)); }
+  .dash .chart { max-width: 460px; }
+  /* Colonne de séance plus étroite : champs de l'exercice sur deux colonnes */
+  .days .ex-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (min-width: 1024px) {
+  .md-detail .hist-sets { font-size: 16px; margin-top: 14px; }
+  .md-detail .hist-sets li { display: flex; justify-content: space-between; gap: 24px; padding: 12px 0; }
+  .md-detail .hist-sets b { display: inline; }
+}
+@media (min-width: 1024px) {
+  /* Générateur : un formulaire, pas un tableau de bord ; largeur de lecture */
+  .app.v-generate, .app.v-programs { max-width: 980px; }
+  .v-generate p, .v-programs p { max-width: 72ch; }
+}

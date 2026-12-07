@@ -19,6 +19,7 @@ export function Nav() {
   const current = NAV_OF[ui.view] || ui.view;
   return (
     <nav className="nav" id="nav">
+      <div className="nav-brand" aria-hidden="true">Muscu Log</div>
       {NAV.map(([v, ico, label]) => (
         <button key={v} data-v={v} aria-current={current === v ? 'page' : undefined} className={current === v ? 'on' : ''} onClick={() => { if (v === 'progress') ui.exName = null; go(v); }}>
           <Icon name={ico} />{label}
