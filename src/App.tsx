@@ -11,10 +11,9 @@ import { Generate, Programs } from './views/Programs';
 import { Progress } from './views/Progress';
 import { More } from './views/More';
 import { Science } from './views/Science';
-import { Quick } from './views/Quick';
 
 const VIEWS = {
-  today: Today, summary: Summary, program: ProgramView, programs: Programs, generate: Generate, quick: Quick,
+  today: Today, summary: Summary, program: ProgramView, programs: Programs, generate: Generate,
   progress: Progress, history: Progress, stats: Progress, more: More, science: Science,
 } as const;
 

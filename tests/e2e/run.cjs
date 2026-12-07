@@ -381,28 +381,26 @@ async function test(name, fn) {
       assert.deepEqual(p.errors, []);
     });
 
-    /* ----- 7 ter. Premier lancement : le programme écrit en texte, l'app déduit le reste ----- */
-    await test('premier lancement : écrire son programme en texte', async () => {
+    /* ----- 7 ter. Premier lancement : son propre programme, exercice par exercice, le nom suffit ----- */
+    await test('premier lancement : créer son programme, le nom suffit', async () => {
       const { p } = await newPage(browser);
-      // Accueil : deux chemins clairs
-      await p.waitForSelector('[data-a=start-quick]');
-      await p.click('[data-a=start-quick]');
-      await p.fill('[data-quick="0"]', 'Développé couché 4x8\nTractions\nÉlévations latérales 3x12-15');
-      await p.click('[data-a=quick-add-day]');
-      await p.fill('[data-quick="1"]', '- Squat : 4 séries de 6\nLeg curl');
-      assert.equal(await p.locator('.quick-preview li').count(), 5);
-      await p.click('[data-a=quick-create]');
-      await p.waitForSelector('.hero');
-      const prog = await S(p, () => window.muscu.state.program);
-      assert.deepEqual(prog.days.map((d) => d.exercises.map((e) => `${e.name} ${e.sets}x${e.repMin}-${e.repMax}`)),
-        [['Développé couché 4x8-10', 'Tractions 3x6-10', 'Élévations latérales 3x12-15'], ['Squat 4x6-8', 'Leg curl 3x10-15']]);
-      assert.deepEqual(prog.days[0].exercises[0].muscles, ['chest', 'triceps', 'frontdelts']);
-      assert.equal(prog.days[0].exercises[1].bw, true);
-      assert.equal(prog.days[0].exercises[2].increment, 1);
-      // L'accueil propose la première séance, plus le choix de départ
-      assert.equal(await p.locator('[data-a=start-quick]').count(), 0);
-      // L'ancien programme reste dans la bibliothèque
-      assert.equal(await S(p, () => window.muscu.state.program.library.length), 1);
+      await p.waitForSelector('[data-a=start-own]');
+      await p.click('[data-a=start-own]');
+      await p.click('[data-a=add-ex]');
+      // Le nom est proposé pendant la saisie ; rien d'autre à remplir
+      assert.ok(await p.locator('#ex-names option[value="Élévations latérales haltères"]').count());
+      await p.fill('[data-p="0:0:name"]', 'Élévations latérales haltères');
+      await p.locator('[data-p="0:0:name"]').blur();
+      await p.click('[data-a=add-ex]');
+      await p.fill('[data-p="0:1:name"]', 'Tractions');
+      await p.locator('[data-p="0:1:name"]').blur();
+      const exs = await S(p, () => window.muscu.state.program.days[0].exercises);
+      assert.deepEqual(exs.map((e) => `${e.name} ${e.sets}x${e.repMin}-${e.repMax} +${e.increment}`),
+        ['Élévations latérales haltères 3x10-15 +1', 'Tractions 3x6-10 +2.5']);
+      assert.deepEqual(exs[0].muscles, ['sidedelts']);
+      assert.equal(exs[1].bw, true);
+      // Les réglages avancés restent repliés
+      assert.equal(await p.locator('[data-a=rest-set]').count(), 0);
       assert.deepEqual(p.errors, []);
     });
 

@@ -638,9 +638,5 @@ input[type='checkbox'] { width: 20px; height: 20px; accent-color: var(--now); fl
 .start-choice > .muted { grid-column: 1; grid-row: 2; }
 .start-choice > :last-child { grid-column: 2; grid-row: 1 / span 2; justify-self: end; }
 .start-choice:hover, .start-choice:focus-visible { border-color: var(--now); }
-/* Saisie rapide */
-.quick textarea { width: 100%; margin-top: 8px; line-height: 1.5; }
-.quick-preview { list-style: none; margin: 8px 0 0; padding: 0; }
-.quick-preview li { padding: 6px 0; border-top: 1px dashed var(--line); }
 .ex-auto { margin: 8px 0 4px; }
 .ex-adv { margin-top: 8px; padding-top: 4px; border-top: 1px dashed var(--line); }

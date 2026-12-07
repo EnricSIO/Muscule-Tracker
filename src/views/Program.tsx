@@ -10,6 +10,10 @@ import { mmssRest } from '../state/format';
 import { Field, MuscleBars, Section, TipsList, numTxt } from '../ui/common';
 import { Icon } from '../ui/Icon';
 import { CycleSection } from '../ui/Cycle';
+import { EXDB } from '../engine/generator';
+
+/** Noms proposés pendant la saisie : les exercices que l'app connaît. */
+const EX_NAMES = [...new Set(Object.values(EXDB).flat().map((e) => e.name))].sort((a, b) => a.localeCompare(b, 'fr'));
 import React, { useRef, useState, type PointerEvent as RPointerEvent } from 'react';
 
 function ExEditor({ ex, di, xi, label, list }: { ex: Exercise; di: number; xi: number; label: string; list: Exercise[] }) {
@@ -43,7 +47,7 @@ function ExEditor({ ex, di, xi, label, list }: { ex: Exercise; di: number; xi: n
       {open && (
         <div className="ex-body">
           <label className="field name"><span>Nom</span>
-            <Field data-p={`${di}:${xi}:name`} placeholder="ex : Développé couché" value={ex.name} autoFocus={!ex.name}
+            <Field data-p={`${di}:${xi}:name`} list="ex-names" placeholder="ex : Développé couché" value={ex.name} autoFocus={!ex.name}
               onValue={(v) => setExerciseField(di, xi, 'name', v)} onDone={() => exerciseNameDone(di, xi)} /></label>
           <div className="ex-grid ex-basic">
             {f('sets', 'Séries', numTxt(ex.sets), 'numeric')}
@@ -175,7 +179,9 @@ function ReorderDay({ di }: { di: number }) {
 
 export function ProgramView() {
   const days = state.program.days;
-  const an = science() ? analyzeProgram(state.program, state.settings) : null;
+  // L'analyse n'a de sens qu'avec un programme un minimum rempli (sinon « à revoir » sur un programme qu'on commence)
+  const nEx = days.reduce((n, d) => n + d.exercises.length, 0);
+  const an = science() && nEx >= 3 ? analyzeProgram(state.program, state.settings) : null;
   const warn = an ? an.tips.filter((t) => t.level === 'warn').length : 0;
   return (
     <>
@@ -184,17 +190,6 @@ export function ProgramView() {
       <div className="row gap prog-actions" style={{ flexWrap: 'nowrap', marginBottom: 12 }}>
         <button className="btn sm grow" data-v="programs" onClick={() => go('programs')}><Icon name="list" size="sm" /> Programmes</button>
         <button className="btn sm grow" data-a="go-generate" onClick={() => go('generate')}><Icon name="pen" size="sm" /> Générer</button>
-      </div>
-      <div className="prog-top">
-      {an && (
-        <Section id="analysis" icon="chart" className={warn ? 'warn' : ''} title="Équilibre du programme"
-          sub={warn ? `${warn} point${warn > 1 ? 's' : ''} à revoir` : 'Volume bien réparti'}>
-          <div className="muted small" style={{ margin: '0 0 4px' }}>Volume prévu par muscle (séries/semaine, {state.settings.daysPerWeek} séances/sem.)</div>
-          <MuscleBars vol={an.vol} planned />
-          <TipsList items={an.tips} />
-        </Section>
-      )}
-      <CycleSection />
       </div>
       <p className="muted small" style={{ margin: '14px 0 0' }}>Les séances tournent dans l'ordre. Touche un exercice pour le régler.</p>
       <div className="days" style={{ '--cols': Math.max(1, Math.min(days.length, 3)) } as React.CSSProperties}>
@@ -213,7 +208,7 @@ export function ProgramView() {
             {ui.reorder === di ? <ReorderDay di={di} /> : <>
               {d.exercises.map((ex, xi) => <ExEditor key={ex.id} ex={ex} di={di} xi={xi} label={labels[xi]} list={d.exercises} />)}
               <div className="day-foot">
-                <button className="link" onClick={() => addExercise(di)}>+ Ajouter un exercice</button>
+                <button className={d.exercises.length ? 'link' : 'btn'} data-a="add-ex" onClick={() => addExercise(di)}>+ Ajouter un exercice</button>
                 {d.exercises.length > 0 && <button className="link" data-a="dup-day" aria-label={`Dupliquer ${d.name}`} onClick={() => {
                   const id = duplicateDay(di);
                   if (id) requestAnimationFrame(() => document.querySelector(`[data-day="${id}"]`)?.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }));
@@ -225,6 +220,18 @@ export function ProgramView() {
       })}
       </div>
       <button className="btn big add-day" onClick={() => editProgram((p) => { p.days.push({ id: Math.random().toString(36).slice(2, 10), name: `Séance ${String.fromCharCode(65 + p.days.length)}`, exercises: [] }); })}>+ Ajouter une séance</button>
+      <div className="prog-top" style={{ marginTop: 18 }}>
+      {an && (
+        <Section id="analysis" icon="chart" className={warn ? 'warn' : ''} title="Équilibre du programme"
+          sub={warn ? `${warn} point${warn > 1 ? 's' : ''} à revoir` : 'Volume bien réparti'}>
+          <div className="muted small" style={{ margin: '0 0 4px' }}>Volume prévu par muscle (séries/semaine, {state.settings.daysPerWeek} séances/sem.)</div>
+          <MuscleBars vol={an.vol} planned />
+          <TipsList items={an.tips} />
+        </Section>
+      )}
+      <CycleSection />
+      </div>
+      <datalist id="ex-names">{EX_NAMES.map((n) => <option key={n} value={n} />)}</datalist>
     </>
   );
 }

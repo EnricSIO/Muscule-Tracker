@@ -5,7 +5,7 @@ import { isNum } from '../engine/util';
 import type { Day, Exercise, Target } from '../engine/types';
 import {
   KIND_LABEL, coachSeen, computeTarget, cyclePos, planFor, dayMinutes, deloadStatus, durationFactor, entryBest, exHistory, groupLabels, nextDay, restFallback,
-  snoozeDeload, startDeload, startSession, stopDeload, undoCoach, findEx, openQuick,
+  snoozeDeload, startDeload, startSession, stopDeload, undoCoach, findEx, newEmptyProgram,
 } from '../state/logic';
 import { go, refresh, science, state, toast, ui } from '../state/store';
 import { DAY, WEEK, dateLabel, daysAgo, fmt, r1, refShort, refsLine, repsLabel, startOfWeek, weightLabel } from '../state/format';
@@ -176,8 +176,8 @@ export function Today() {
         <section className="start" aria-labelledby="start-h">
           <h1 id="start-h">On commence ?</h1>
           <p className="muted" style={{ margin: '4px 0 14px' }}>L'app calcule tes charges et les fait progresser à chaque séance. Il lui faut juste ton programme.</p>
-          <button className="start-choice" data-a="start-quick" onClick={openQuick}>
-            <b>J'ai déjà un programme</b><span className="muted small">Écris-le comme sur un papier, une ligne par exercice. 1 minute.</span>
+          <button className="start-choice" data-a="start-own" onClick={newEmptyProgram}>
+            <b>J'ai déjà un programme</b><span className="muted small">Ajoute tes exercices : le nom suffit, l'app règle le reste.</span>
             <Icon name="chevron" size="sm" className="muted" /></button>
           <button className="start-choice" data-a="start-generate" onClick={() => go('generate')}>
             <b>Je n'en ai pas</b><span className="muted small">L'app t'en crée un sur mesure en quelques questions.</span>

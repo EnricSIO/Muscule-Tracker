@@ -5,7 +5,7 @@ import { MUSCLES, VOLUME_TARGETS, analyzeProgram, estimateMinutes } from '../eng
 import { EQUIP, GOALS, LEVELS, VARIATIONS, alternativesFor, findDef } from '../engine/generator';
 import type { Day, Exercise, GenParams, MuscleId, Program } from '../engine/types';
 import {
-  activateProgram, cloneProgram, findProgram, genParams, genSwap, groupLabels, openQuick, programChanged, runGenerator, saveGenerated,
+  activateProgram, cloneProgram, findProgram, genParams, genSwap, groupLabels, newEmptyProgram, programChanged, runGenerator, saveGenerated,
 } from '../state/logic';
 import { go, refresh, state, toast, ui } from '../state/store';
 import { mmssRest } from '../state/format';
@@ -38,7 +38,7 @@ export function Programs() {
       <h1>Mes programmes</h1>
       <div className="row gap" style={{ marginBottom: 12 }}>
         <button className="btn primary grow" data-v="generate" onClick={() => go('generate')}>L'app me crée un programme</button>
-        <button className="btn grow" data-a="quick-open" onClick={openQuick}>J'écris le mien</button>
+        <button className="btn grow" data-a="new-own" onClick={newEmptyProgram}>Je crée le mien</button>
       </div>
       <section className="card prog active-prog"><div className="row between"><b>{cur.name}</b><span className="badge">Actif</span></div>
         <div className="muted small">{programSummary(cur)}</div>

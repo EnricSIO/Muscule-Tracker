@@ -136,7 +136,7 @@ export function replaceState(next: AppState): void { state = next; }
 
 /* ----- État d'écran (non persisté) ----- */
 
-export type View = 'today' | 'program' | 'programs' | 'generate' | 'quick' | 'progress' | 'history' | 'stats' | 'more' | 'summary' | 'science';
+export type View = 'today' | 'program' | 'programs' | 'generate' | 'progress' | 'history' | 'stats' | 'more' | 'summary' | 'science';
 
 export interface UIState {
   view: View;
@@ -166,15 +166,13 @@ export interface UIState {
   sections: Set<string>;
   /** Exercices dont les réglages avancés sont affichés. */
   exAdv: Set<string>;
-  /** Saisie rapide d'un programme : une zone de texte par séance. */
-  quick: { days: { name: string; text: string }[] } | null;
 }
 
 export const ui: UIState = {
   view: 'today', histTab: 'overview', exName: null, summaryId: null, calcWeight: '',
   authMode: 'login', authBusy: false, recovery: false, why: new Set(), openEx: new Set(), reorder: null,
   budget: null, goalForm: false, gen: null, genSwap: null, swapEntry: null, swapReason: 'busy', toast: null, focusEi: null,
-  tour: null, sections: new Set(), exAdv: new Set(), quick: null,
+  tour: null, sections: new Set(), exAdv: new Set(),
 };
 
 /* ----- Abonnement (React) ----- */
