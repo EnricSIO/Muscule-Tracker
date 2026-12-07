@@ -87,6 +87,35 @@ Les clés entre crochets renvoient à `REFS` dans `src/engine/science.ts`. Elles
 | Hip thrust / squat équivalents pour les fessiers | [plotkin2023] | ★★ | ✅ |
 | Pompes ≈ 64 % du poids du corps | [ebben2011] | ★★ | ✅ |
 
+## 7 bis. Muscles comptés pour chaque exercice
+
+Un exercice compte 1 série pour son muscle principal et ½ série pour chaque muscle secondaire [pelland2024]. Les muscles ne changent que sur une étude qui mesure la **croissance** (IRM, échographie). L'EMG mesure l'activité du muscle pendant l'effort et prédit mal sa croissance : le hip thrust active plus les fessiers que le squat, mais les fait grossir autant [plotkin2023].
+
+| Famille | Muscles comptés | Preuves | Niveau |
+|---|---|---|---|
+| Squat, hack squat, fentes, squat bulgare | Quadriceps + fessiers, pas d'ischios | Squat : quadriceps, fessiers, adducteurs, aucune croissance des ischios [kubo2019, plotkin2023]. Fentes et squat bulgare : EMG seulement, profil proche du squat. | ★★ / ★ |
+| Presse à cuisses | Quadriceps + fessiers | Fessiers et grand adducteur grossissent (IRM, Kinoshita et Maeo) ; vastes comme au leg extension. | ★★ |
+| Leg extension | Quadriceps | Droit fémoral +13 % contre +1 % à la presse (IRM, Kinoshita et Maeo) [zabaleta2021]. | ★★ |
+| Hip thrust, pont fessier | Fessiers seuls | Fessiers comme au squat, presque rien aux ischios ni aux moyen et petit fessiers [plotkin2023]. | ★★ |
+| Soulevé de terre roumain, jambes tendues | Ischios + fessiers | Jambes tendues : ischios +7 % (échographie 3D, essai randomisé 2025). | ★★ |
+| Soulevé de terre | Fessiers + ischios + haut du dos | Aucune étude de croissance trouvée. Trap bar : plus de quadriceps, moins d'ischios qu'à la barre droite (EMG, Camara 2016), d'où les quadriceps en plus. | ★ ⚠️ |
+| Leg curl, nordic | Ischios | Assis > allongé [maeo2021]. | ★★ |
+| Extension de hanche à 45° | Ischios + fessiers | EMG : fessiers et ischios très actifs (Fernández 2021). | ★ |
+| Mollets debout | Mollets | Jumeaux +9 à +12 % debout, +1 à +2 % assis [kinoshita2023]. | ★★ |
+| Développé couché, pompes, dips | Pectoraux + triceps + épaules avant | Pectoraux, triceps et deltoïde antérieur grossissent au développé (IRM). Pompes ≈ développé couché léger (Kikuchi 2017). Dips : EMG seulement. | ★★ / ★ |
+| Développé incliné | Pectoraux + épaules avant + triceps | EMG : l'inclinaison déplace l'effort vers le haut des pectoraux et l'épaule avant. | ★ |
+| Écartés, pec deck | Pectoraux | Pas d'étude de croissance comparée trouvée. | ★ |
+| Développé militaire | Épaules avant + triceps + latérales | Élévations latérales plus efficaces pour les latérales (EMG) ; aucune étude de croissance comparée. | ★ ⚠️ |
+| Élévations latérales | Épaules latérales | Haltères et poulie : croissance similaire (Frontiers 2025). | ★★ |
+| Oiseau, face pull | Épaules arrière + haut du dos | EMG seulement. | ★ |
+| Tractions, tirage vertical | Dorsaux + biceps + haut du dos | Biceps : autant de croissance qu'avec des curls (Gentil 2015). | ★★ |
+| Rowings | Haut du dos + dorsaux + épaules arrière + biceps ; prise serrée ou unilatéral : dorsaux d'abord | EMG : prise serrée plus de dorsaux, prise large plus de trapèzes. Aucune étude de croissance. | ★ ⚠️ |
+| Curls | Biceps (fléchisseurs du coude) | Pupitre et incliné : croissance régionale différente, total similaire (2025). | ★★ |
+| Extensions triceps | Triceps | Au-dessus de la tête > bras le long du corps [maeo2023]. | ★★ |
+| Abdos | Abdos | EMG seulement ; relevé de jambes : fléchisseurs de hanche très sollicités. | ★ |
+
+Testé puis non retenu : compter le haut du dos dans les élévations en Y (bas des trapèzes très actif à l'EMG, Ekstrom 2003). Preuve d'activité seulement, et le score du générateur baissait (93,5 → 93,2 %).
+
 ## 8. Fatigue, décharge, pauses
 
 | Règle de l'app | Preuves | Niveau | Statut |

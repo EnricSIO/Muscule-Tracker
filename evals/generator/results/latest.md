@@ -1,8 +1,8 @@
 # Évaluation du générateur
 
-25920 programmes générés (toutes les combinaisons de réglages), 20 critères, 71.7 s.
+25920 programmes générés (toutes les combinaisons de réglages), 20 critères, 73.3 s.
 
-**Programmes sans aucun défaut : 93,5 %** (référence : 94,1 %)
+**Programmes sans aucun défaut : 93,5 %** (référence : 93,5 %)
 
 | Critère | Réussite | Réf. | Cas concernés |
 |---|---:|---:|---:|
@@ -10,12 +10,12 @@
 | Chaque séance tient dans la durée choisie | 100,0 % | 100,0 % | 25920 |
 | Aucun exercice en double dans une séance | 100,0 % | 100,0 % | 25920 |
 | Uniquement du matériel disponible | 100,0 % | 100,0 % | 25920 |
-| Aucun grand muscle délaissé, quadriceps et ischios travaillés en direct | 98,1 % ▼ | 98,2 % | 25920 |
+| Aucun grand muscle délaissé, quadriceps et ischios travaillés en direct | 98,1 % | 98,1 % | 25920 |
 | Pas de muscle sous la cible s'il reste du temps | 100,0 % | 100,0 % | 25920 |
 | Tout muscle sous la cible est signalé à l'utilisateur | 100,0 % | 100,0 % | 25920 |
 | Aucun muscle très au-delà de la cible | 99,9 % | 99,9 % | 25920 |
-| Les muscles prioritaires reçoivent nettement plus | 96,4 % ▼ | 96,8 % | 19440 |
-| Chaque grand muscle travaillé au moins 2 fois par semaine | 96,8 % ▼ | 97,1 % | 20736 |
+| Les muscles prioritaires reçoivent nettement plus | 96,4 % | 96,4 % | 19440 |
+| Chaque grand muscle travaillé au moins 2 fois par semaine | 96,8 % | 96,8 % | 20736 |
 | Au plus 11 séries par muscle et par séance | 100,0 % | 100,0 % | 25920 |
 | Tirage au moins égal à 80 % de la poussée | 100,0 % | 100,0 % | 19440 |
 | Pas deux exercices d'isolation pour un même muscle quand un seul suffit | 99,9 % | 99,9 % | 25920 |
