@@ -100,7 +100,7 @@ Un exercice compte 1 série pour son muscle principal et ½ série pour chaque m
 | Soulevé de terre roumain, jambes tendues | Ischios + fessiers | Jambes tendues : ischios +7 % (échographie 3D, essai randomisé 2025). | ★★ |
 | Soulevé de terre | Fessiers + ischios + haut du dos | Aucune étude de croissance trouvée. Trap bar : plus de quadriceps, moins d'ischios qu'à la barre droite (EMG, Camara 2016), d'où les quadriceps en plus. | ★ ⚠️ |
 | Leg curl, nordic | Ischios | Assis > allongé [maeo2021]. | ★★ |
-| Extension de hanche à 45° | Ischios + fessiers | EMG : fessiers et ischios très actifs (Fernández 2021). | ★ |
+| Extension de hanche à 45° | Ischios + fessiers | EMG : fessiers et ischios plus actifs qu'au soulevé de terre roumain en haut du mouvement (J Sports Sci Med, 2021). | ★ |
 | Mollets debout | Mollets | Jumeaux +9 à +12 % debout, +1 à +2 % assis [kinoshita2023]. | ★★ |
 | Développé couché, pompes, dips | Pectoraux + triceps + épaules avant | Pectoraux, triceps et deltoïde antérieur grossissent au développé (IRM). Pompes ≈ développé couché léger (Kikuchi 2017). Dips : EMG seulement. | ★★ / ★ |
 | Développé incliné | Pectoraux + épaules avant + triceps | EMG : l'inclinaison déplace l'effort vers le haut des pectoraux et l'épaule avant. | ★ |
