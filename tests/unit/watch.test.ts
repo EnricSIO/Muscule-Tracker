@@ -145,3 +145,19 @@ describe('charge réglée à la main', () => {
     expect(computeTarget(c, bench).kind).not.toBe('manual');
   });
 });
+
+describe('séries ajoutées après une séance', () => {
+  it('une série de plus ne fait pas baisser la charge', () => {
+    const c = ctx([benchSession('s1', NOW - 3 * DAY, 80, 8, 'B')]);
+    const bench = c.program.days[0].exercises[0];
+    const w0 = computeTarget(c, bench).weight;
+    bench.sets = 4;
+    bench.setsChange = { at: NOW - DAY, before: 3 };
+    const t = computeTarget(c, bench);
+    expect(t.weight).toBe(w0);
+    expect(t.reps.length).toBe(4);
+    // Sans le repère, la 4e série « manquante » passerait pour un échec
+    delete bench.setsChange;
+    expect(computeTarget(c, bench).kind).toBe('retry');
+  });
+});

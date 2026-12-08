@@ -326,6 +326,12 @@ function scienceTarget(ex, hist, settings, off = 0) {
 		weight: Math.max(0, Math.round((t.weight - off) * 100) / 100)
 	};
 }
+/** Séries prévues lors d'une séance passée (le nombre de séries a pu changer depuis). */
+function setsPlanned(ex, date) {
+	const n = Math.max(1, ex.sets | 0);
+	const c = ex.setsChange;
+	return c && isNum(date) && date < c.at ? Math.max(1, Math.min(n, c.before)) : n;
+}
 function scienceCore(ex, hist, settings, off) {
 	const n = Math.max(1, ex.sets | 0);
 	const q = targetRir(ex, settings);
@@ -354,8 +360,9 @@ function scienceCore(ex, hist, settings, off) {
 	const effort = work.filter((s) => !s.fail);
 	const reported = effort.some((s) => isNum(s.rir));
 	const avgRir = effort.length ? sci.mean(effort.map((s) => setRir(s, q))) : q;
-	const allTop = work.length >= n && work.every((s) => s.reps >= ex.repMax);
-	const failed = work.length < n || work.some((s, i) => s.reps < ex.repMin - (i > 0 ? 1 : 0));
+	const n0 = setsPlanned(ex, hist[0].session?.date);
+	const allTop = work.length >= n0 && work.every((s) => s.reps >= ex.repMax);
+	const failed = work.length < n0 || work.some((s, i) => s.reps < ex.repMin - (i > 0 ? 1 : 0));
 	const easyGap = sci.mean(reps) > 12 ? 3 : 2;
 	const rirTxt = reported ? `RIR moyen ${sci.fmt(Math.round(avgRir * 10) / 10)}` : "RIR non noté";
 	if (!(w > 0) || !step) {
@@ -390,7 +397,7 @@ function scienceCore(ex, hist, settings, off) {
 			reps: fill(ex.repMin),
 			kind: "reset",
 			msg: `Nouvelle fourchette ${ex.repMin}–${ex.repMax} : ${kg(nw)} × ${ex.repMin}, calculé depuis ton 1RM estimé.`,
-			why: `Après un plateau, changer de fourchette de reps apporte un stimulus nouveau tout en conservant la force acquise. La charge est déduite de ton 1RM estimé (${sci.fmt(Math.round(est))} kg${rmNote}) pour ${ex.repMin} reps à ~${q} RIR : pas besoin de recommencer à zéro.`,
+			why: `La fourchette de reps ou l'effort visé ont changé (réglage, ou relance après un plateau) : la force acquise est conservée. La charge est déduite de ton 1RM estimé (${sci.fmt(Math.round(est))} kg${rmNote}) pour ${ex.repMin} reps à ~${q} RIR : pas besoin de recommencer à zéro.`,
 			refs: ["schoenfeld2017load", "kassiano2022"]
 		};
 	}
@@ -440,7 +447,7 @@ function scienceCore(ex, hist, settings, off) {
 		for (const h of hist) {
 			const ws = workSets(h.entry);
 			if (ws.w !== w) break;
-			if (!(ws.sets.length < n || ws.sets.some((s, i) => s.reps < ex.repMin - (i > 0 ? 1 : 0)) || ws.sets.some((s) => !s.fail && isNum(s.rir)) && sci.mean(ws.sets.filter((s) => !s.fail).map((s) => setRir(s, q))) < q - 1)) break;
+			if (!(ws.sets.length < setsPlanned(ex, h.session?.date) || ws.sets.some((s, i) => s.reps < ex.repMin - (i > 0 ? 1 : 0)) || ws.sets.some((s) => !s.fail && isNum(s.rir)) && sci.mean(ws.sets.filter((s) => !s.fail).map((s) => setRir(s, q))) < q - 1)) break;
 			struggles++;
 		}
 		const fitted = R(sci.loadFor(est, ex.repMin, q, K));
@@ -1689,13 +1696,13 @@ function classicTarget(c, ex, h) {
 	const last = h[0].entry;
 	const w = topWeight(last);
 	const work = last.sets.filter((s) => s.weight === w);
-	const failedAt = (entry) => {
+	const failedAt = (entry, date) => {
 		const tw = topWeight(entry);
 		const ws = entry.sets.filter((s) => s.weight === tw);
-		return ws.length < n || ws.some((s) => s.reps < ex.repMin);
+		return ws.length < setsPlanned(ex, date) || ws.some((s) => s.reps < ex.repMin);
 	};
 	const why = `Double progression : +1 rep par série jusqu'à ${ex.repMax}, puis +${fmt(ex.increment)} kg et retour à ${ex.repMin} reps.`;
-	if (work.length >= n && work.every((s) => s.reps >= ex.repMax)) {
+	if (work.length >= setsPlanned(ex, h[0].session.date) && work.every((s) => s.reps >= ex.repMax)) {
 		if (!(ex.increment > 0)) return {
 			weight: w,
 			reps: fill(ex.repMax),
@@ -1713,10 +1720,10 @@ function classicTarget(c, ex, h) {
 			msg: `${ex.repMax} reps sur toutes les séries → +${fmt(ex.increment)} kg`
 		};
 	}
-	if (failedAt(last)) {
+	if (failedAt(last, h[0].session.date)) {
 		let fails = 0;
-		for (const { entry } of h) {
-			if (topWeight(entry) !== w || !failedAt(entry)) break;
+		for (const { entry, session } of h) {
+			if (topWeight(entry) !== w || !failedAt(entry, session.date)) break;
 			fails++;
 		}
 		const after = c.settings.deloadAfter;

@@ -5,7 +5,7 @@
    avec les données lues dans la base. Aucune dépendance au navigateur.
    ============================================================ */
 import {
-  computeRirBias, exerciseTrend, exerciseType, repsK, restAfter, sci, scienceTarget, smoothedE1, targetRir, withOffset,
+  computeRirBias, exerciseTrend, setsPlanned, exerciseType, repsK, restAfter, sci, scienceTarget, smoothedE1, targetRir, withOffset,
   EPLEY_K,
 } from './science';
 import { alternativesFor, swapExercise } from './generator';
@@ -115,14 +115,14 @@ function classicTarget(c: Ctx, ex: Exercise, h: HistItem[]): Target {
   const last = h[0].entry;
   const w = topWeight(last);
   const work = last.sets.filter((s) => s.weight === w);
-  const failedAt = (entry: { sets: SetLog[] }) => {
+  const failedAt = (entry: { sets: SetLog[] }, date?: number) => {
     const tw = topWeight(entry);
     const ws = entry.sets.filter((s) => s.weight === tw);
-    return ws.length < n || ws.some((s) => s.reps < ex.repMin);
+    return ws.length < setsPlanned(ex, date) || ws.some((s) => s.reps < ex.repMin);
   };
   const why = `Double progression : +1 rep par série jusqu'à ${ex.repMax}, puis +${fmt(ex.increment)} kg et retour à ${ex.repMin} reps.`;
 
-  if (work.length >= n && work.every((s) => s.reps >= ex.repMax)) {
+  if (work.length >= setsPlanned(ex, h[0].session.date) && work.every((s) => s.reps >= ex.repMax)) {
     if (!(ex.increment > 0)) {
       return { weight: w, reps: fill(ex.repMax), kind: 'max', why, refs,
         msg: 'Haut de fourchette atteint Ajoute du lest ou monte la fourchette de reps.' };
@@ -130,10 +130,10 @@ function classicTarget(c: Ctx, ex: Exercise, h: HistItem[]): Target {
     return { weight: w + ex.increment, reps: fill(ex.repMin), kind: 'up', why, refs,
       msg: `${ex.repMax} reps sur toutes les séries → +${fmt(ex.increment)} kg` };
   }
-  if (failedAt(last)) {
+  if (failedAt(last, h[0].session.date)) {
     let fails = 0;
-    for (const { entry } of h) {
-      if (topWeight(entry) !== w || !failedAt(entry)) break;
+    for (const { entry, session } of h) {
+      if (topWeight(entry) !== w || !failedAt(entry, session.date)) break;
       fails++;
     }
     const after = c.settings.deloadAfter;

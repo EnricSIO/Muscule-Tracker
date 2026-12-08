@@ -394,8 +394,21 @@ async function test(name, fn) {
       await p.locator('[data-a=ex-open]').nth(0).click();
       assert.equal(await p.locator('[data-p="0:0:startWeight"]').count(), 0);
       const cur = p.locator('[data-p="0:0:curWeight"]');
-      assert.ok(Number((await cur.inputValue()).replace(',', '.')) > 0);
-      await cur.click(); await cur.fill(''); await cur.type('62,5'); await cur.blur();
+      const val = async () => Number((await cur.inputValue()).replace(',', '.'));
+      const w0 = await val();
+      assert.ok(w0 > 0);
+      // Une série de plus : même charge par série (la séance d'avant en comptait 3)
+      const sets = p.locator('[data-p="0:0:sets"]');
+      await sets.fill('4'); await sets.blur();
+      await p.waitForFunction(() => window.muscu.state.program.days[0].exercises[0].sets === 4);
+      await p.waitForTimeout(100);
+      assert.equal(await val(), w0);
+      // Fourchette plus haute : charge recalculée (plus légère), affichée et modifiable
+      const rmax = p.locator('[data-p="0:0:repMax"]'), rmin = p.locator('[data-p="0:0:repMin"]');
+      await rmax.fill('15'); await rmax.blur();
+      await rmin.fill('12'); await rmin.blur();
+      await p.waitForFunction((w) => Number(document.querySelector('[data-p="0:0:curWeight"]').value.replace(',', '.')) < w, w0, { timeout: 3000 });
+      await cur.fill('62,5'); await cur.blur();
       assert.deepEqual(await S(p, () => window.muscu.state.program.days[0].exercises[0].setWeight?.w), 62.5);
       assert.equal(await cur.inputValue(), '62,5');
       // La feuille du jour suit la charge réglée

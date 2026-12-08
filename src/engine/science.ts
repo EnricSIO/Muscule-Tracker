@@ -340,6 +340,13 @@ export function scienceTarget(ex: Exercise, hist: HistItem[], settings: Pick<Set
   return { ...t, weight: Math.max(0, Math.round((t.weight - off) * 100) / 100) };
 }
 
+/** Séries prévues lors d'une séance passée (le nombre de séries a pu changer depuis). */
+export function setsPlanned(ex: Pick<Exercise, 'sets' | 'setsChange'>, date: number | undefined): number {
+  const n = Math.max(1, ex.sets | 0);
+  const c = ex.setsChange;
+  return c && isNum(date) && date < c.at ? Math.max(1, Math.min(n, c.before)) : n;
+}
+
 export function scienceCore(ex: Exercise, hist: HistItem[], settings: Pick<Settings, 'goal'>, off: number): Target {
   const n = Math.max(1, ex.sets | 0);
   const q = targetRir(ex, settings);
@@ -364,9 +371,10 @@ export function scienceCore(ex: Exercise, hist: HistItem[], settings: Pick<Setti
   const effort = work.filter((s) => !s.fail);
   const reported = effort.some((s) => isNum(s.rir));
   const avgRir = effort.length ? sci.mean(effort.map((s) => setRir(s, q))) : q;
-  const allTop = work.length >= n && work.every((s) => s.reps >= ex.repMax);
+  const n0 = setsPlanned(ex, hist[0].session?.date);
+  const allTop = work.length >= n0 && work.every((s) => s.reps >= ex.repMax);
   // À charge égale, perdre 1 rep sur les séries suivantes est normal (fatigue, Senna 2011) : seule la 1re série doit atteindre le bas de la fourchette
-  const failed = work.length < n || work.some((s, i) => s.reps < ex.repMin - (i > 0 ? 1 : 0));
+  const failed = work.length < n0 || work.some((s, i) => s.reps < ex.repMin - (i > 0 ? 1 : 0));
   // Au-delà de 12 reps, le RIR estimé est moins fiable (Halperin 2022, Russo 2025) : il faut plus d'écart pour conclure
   const easyGap = sci.mean(reps) > 12 ? 3 : 2;
   const rirTxt = reported ? `RIR moyen ${sci.fmt(Math.round(avgRir * 10) / 10)}` : 'RIR non noté';
@@ -396,7 +404,7 @@ export function scienceCore(ex: Exercise, hist: HistItem[], settings: Pick<Setti
     const nw = R(sci.loadFor(est, ex.repMin, q, K));
     return { ...base, weight: nw, reps: fill(ex.repMin), kind: 'reset',
       msg: `Nouvelle fourchette ${ex.repMin}–${ex.repMax} : ${kg(nw)} × ${ex.repMin}, calculé depuis ton 1RM estimé.`,
-      why: `Après un plateau, changer de fourchette de reps apporte un stimulus nouveau tout en conservant la force acquise. La charge est déduite de ton 1RM estimé (${sci.fmt(Math.round(est))} kg${rmNote}) pour ${ex.repMin} reps à ~${q} RIR : pas besoin de recommencer à zéro.`,
+      why: `La fourchette de reps ou l'effort visé ont changé (réglage, ou relance après un plateau) : la force acquise est conservée. La charge est déduite de ton 1RM estimé (${sci.fmt(Math.round(est))} kg${rmNote}) pour ${ex.repMin} reps à ~${q} RIR : pas besoin de recommencer à zéro.`,
       refs: ['schoenfeld2017load', 'kassiano2022'] };
   }
 
@@ -435,7 +443,7 @@ export function scienceCore(ex: Exercise, hist: HistItem[], settings: Pick<Setti
     for (const h of hist) {
       const ws = workSets(h.entry);
       if (ws.w !== w) break;
-      const f = ws.sets.length < n || ws.sets.some((s, i) => s.reps < ex.repMin - (i > 0 ? 1 : 0)) || (ws.sets.some((s) => !s.fail && isNum(s.rir)) && sci.mean(ws.sets.filter((s) => !s.fail).map((s) => setRir(s, q))) < q - 1);
+      const f = ws.sets.length < setsPlanned(ex, h.session?.date) || ws.sets.some((s, i) => s.reps < ex.repMin - (i > 0 ? 1 : 0)) || (ws.sets.some((s) => !s.fail && isNum(s.rir)) && sci.mean(ws.sets.filter((s) => !s.fail).map((s) => setRir(s, q))) < q - 1);
       if (!f) break;
       struggles++;
     }

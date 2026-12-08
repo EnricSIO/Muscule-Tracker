@@ -566,8 +566,23 @@ export function setExerciseField(di: number, xi: number, key: string, raw: strin
   const ex = state.program.days[di]?.exercises[xi];
   if (!ex) return;
   if (key === 'name' || key === 'note') (ex as unknown as Record<string, string>)[key] = raw;
-  else if (key === 'rest' || key === 'rir') ex[key] = raw.trim() === '' ? null : Math.max(0, Math.round(num(raw, 0)));
-  else if (key === 'sets' || key === 'repMin' || key === 'repMax') ex[key] = Math.max(key === 'sets' ? 1 : 0, Math.round(num(raw, ex[key])));
+  else if (key === 'rest' || key === 'rir' || key === 'sets' || key === 'repMin' || key === 'repMax') {
+    const before = ex[key];
+    if (key === 'rest' || key === 'rir') ex[key] = raw.trim() === '' ? null : Math.max(0, Math.round(num(raw, 0)));
+    else ex[key] = Math.max(key === 'sets' ? 1 : 0, Math.round(num(raw, ex[key])));
+    // Fourchette de reps ou effort visé changés : la charge est recalculée depuis le 1RM estimé
+    // (le nombre de séries, lui, ne change pas la charge par série)
+    const h = ex[key] !== before ? exHistory(ex) : [];
+    if (key !== 'rest' && key !== 'sets' && h.length) {
+      ex.rangeChangedAt = Date.now();
+      delete ex.setWeight;
+    }
+    // Séries changées : la dernière séance reste jugée sur le nombre prévu à l'époque
+    if (key === 'sets' && h.length && isNum(before)) {
+      const pending = ex.setsChange && ex.setsChange.at > h[0].session.date;
+      ex.setsChange = { at: Date.now(), before: pending ? ex.setsChange!.before : before };
+    }
+  }
   else if (key === 'increment' || key === 'startWeight') ex[key] = Math.max(0, num(raw, 0));
   else if (key === 'curWeight') {
     // Charge de la prochaine séance, réglée à la main (vide : l'app reprend son calcul)

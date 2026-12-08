@@ -75,6 +75,8 @@ export interface Exercise {
   autoStage?: number;
   baseRange?: [number, number];
   rangeChangedAt?: number;
+  /** Nombre de séries changé à la main : les séances d'avant sont jugées sur l'ancien nombre. */
+  setsChange?: { at: number; before: number };
   autoFrom?: string;
   pain?: number[];
   /** Charge réglée à la main pour la prochaine séance (ignorée dès qu'une séance plus récente existe). */
