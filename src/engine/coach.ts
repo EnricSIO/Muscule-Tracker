@@ -33,8 +33,10 @@ export function findDay(c: Ctx, dayId: string | null): Day | null { return c.pro
 
 /**
  * Entrées passées d'un exercice (plus récente d'abord).
- * Si l'exercice n'a jamais été fait sous cet identifiant (nouveau programme),
- * on reprend l'historique d'un exercice du même nom : la progression continue.
+ * Le même exercice (même nom) avec la même fourchette de reps dans une autre séance du programme
+ * compte comme le même mouvement : une seule progression, quelle que soit la séance.
+ * Si l'exercice n'a jamais été fait (nouveau programme), on reprend l'historique d'un exercice
+ * du même nom : la progression continue.
  */
 export function exHistory(c: Ctx, ref: Exercise | string, { includeDeload = true } = {}): (HistItem & { session: Session; entry: Entry })[] {
   const id = typeof ref === 'string' ? ref : ref.id;
@@ -49,7 +51,13 @@ export function exHistory(c: Ctx, ref: Exercise | string, { includeDeload = true
     }
     return out;
   };
-  let out = collect((x) => x.exId === id);
+  const same = (x: Entry) => {
+    if (x.exId === id) return true;
+    if (!ex || norm(x.name) !== norm(ex.name)) return false;
+    const o = findEx(c, x.exId);
+    return !!o && o.repMin === ex.repMin && o.repMax === ex.repMax;
+  };
+  let out = collect(same);
   if (!out.length && ex && ex.name) out = collect((x) => norm(x.name) === norm(ex.name));
   return out;
 }
@@ -198,6 +206,7 @@ export function computeTarget(c: Ctx, ex0: Exercise, plan: ExPlan | null = planF
         why: `${t.why} Pas de record depuis ${tr.plateauWeeks} semaines : si ça continue, change de variante ou de fourchette de reps pour relancer la progression.` };
     }
   }
+  if (!cyc && science(c)) t = otherSessions(c, ex, all, t, off);
   // Charge réglée à la main depuis la dernière séance : elle prime (la progression repartira de ce qui sera fait)
   const sw = ex0.setWeight;
   if (sw && isNum(sw.w) && sw.at > (all[0]?.session.date || 0)) {
@@ -231,6 +240,52 @@ export function computeTarget(c: Ctx, ex0: Exercise, plan: ExPlan | null = planF
       refs: ['bell2023', 'bickel2011', 'coleman2024'] };
   }
   return t;
+}
+
+/**
+ * Le même exercice, fait entre-temps dans une autre séance avec une autre fourchette de reps :
+ * la charge suit l'évolution de la force estimée sur toutes les séances (en pourcentage), en
+ * partant de la dernière perf faite ici. Le pourcentage plutôt qu'une conversion directe :
+ * on est plus fort dans la fourchette qu'on travaille, une perf à 6 reps prédit mal une charge pour 12.
+ */
+function otherSessions(c: Ctx, ex: Exercise, own: HistItem[], t: Target, off: number): Target {
+  if (!own.length || ['start', 'deload', 'manual', 'phase', 'reset'].includes(t.kind) || !(ex.increment > 0)) return t;
+  const ownLast = own[0].session.date;
+  const named: HistItem[] = [];
+  for (let i = c.sessions.length - 1; i >= 0; i--) {
+    const s = c.sessions[i];
+    if (s.deload) continue;
+    const e = s.entries.find((x) => norm(x.name) === norm(ex.name) && x.sets.length);
+    if (e) named.push({ session: s, entry: e });
+  }
+  // Seulement les séances de l'autre fourchette : comparer des 1RM estimés à 6 et à 12 reps fausserait l'écart
+  const mine = new Set(own.map((x) => x.session));
+  const others = named.filter((x) => !mine.has(x.session as Session));
+  const since = others.filter((x) => x.session.date > ownLast);
+  const base = others.filter((x) => x.session.date <= ownLast);
+  if (!since.length || !base.length) return t;
+  const q = targetRir(ex, c.settings);
+  const K = repsK(ex);
+  const then = smoothedE1(withOffset(base, off), q, K);
+  const now = smoothedE1(withOffset(others, off), q, K);
+  if (!(then > 0) || !(now > 0)) return t;
+  const ratio = Math.min(1.075, Math.max(0.925, now / then));
+  if (Math.abs(ratio - 1) < 0.02) return t;
+  const lastW = topWeight(own[0].entry);
+  let nw = Math.max(0, roundTo((t.weight + off) * ratio - off, ex.increment));
+  nw = Math.min(nw, Math.max(t.weight, roundTo((lastW + off) * 1.125 - off, ex.increment)));
+  if (nw === t.weight) return t;
+  const pct = Math.round((ratio - 1) * 100);
+  const where = since[0].session.dayName ? ` (${since[0].session.dayName})` : '';
+  // Charge plus lourde : on garde les reps de la dernière fois ici, sans en ajouter
+  const ownReps = own[0].entry.sets.filter((s) => s.weight === lastW).map((s) => s.reps);
+  const reps = nw > t.weight
+    ? t.reps.map((r, i) => Math.min(r, Math.max(ex.repMin, Math.min(ex.repMax, ownReps[i] ?? ex.repMin))))
+    : t.reps;
+  return { ...t, weight: nw, reps, kind: nw > t.weight ? 'up' : 'down',
+    msg: `Force ${pct > 0 ? 'en hausse' : 'en baisse'} sur cet exercice dans une autre séance${where} : ${pct > 0 ? '+' : ''}${pct} % → ${fmt(nw)} kg${off ? ' de lest' : ''}.`,
+    why: `Tu as fait ${ex.name} dans une autre séance depuis la dernière fois ici, avec une autre fourchette de reps. Ta force estimée (1RM) y a évolué de ${pct > 0 ? '+' : ''}${pct} % : la charge d'ici suit dans la même proportion, en partant de ta dernière perf dans cette fourchette (on est plus fort dans la fourchette qu'on travaille : un pourcentage est plus juste qu'une conversion directe). Ajustement plafonné à ±7,5 %.`,
+    refs: [...t.refs, 'epley1985'] };
 }
 
 /** Début de phase : charge recalculée depuis le 1RM estimé pour la nouvelle fourchette et le nouveau RIR. */

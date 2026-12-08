@@ -161,3 +161,41 @@ describe('séries ajoutées après une séance', () => {
     expect(computeTarget(c, bench).kind).toBe('retry');
   });
 });
+
+describe('même exercice dans deux séances', () => {
+  const twoDays = (rangeB: [number, number]) => {
+    const c = ctx();
+    c.program.days[1].exercises.push(ex('benchB', 'Développé couché', { repMin: rangeB[0], repMax: rangeB[1] }));
+    return c;
+  };
+  const sess = (id: string, t: number, dayId: 'A' | 'B', w: number, reps: number) => ({
+    id, dayId, dayName: dayId === 'A' ? 'Push' : 'Pull', date: t, end: t + 3600e3, notes: '',
+    entries: [{ exId: dayId === 'A' ? 'bench' : 'benchB', name: 'Développé couché', sets: [1, 2, 3].map(() => ({ weight: w, reps, rir: 2 })) }],
+  });
+
+  it('même fourchette : une seule progression, quelle que soit la séance', () => {
+    const c = twoDays([6, 10]);
+    c.sessions.push(sess('a1', NOW - 4 * DAY, 'A', 80, 8), sess('b1', NOW - 2 * DAY, 'B', 82.5, 9));
+    const a = computeTarget(c, c.program.days[0].exercises[0]);
+    // A part de la dernière perf, faite en B (82,5 kg)
+    expect(a.weight).toBeGreaterThanOrEqual(82.5);
+  });
+
+  it('autre fourchette : B suit la progression de A en pourcentage', () => {
+    const c = twoDays([12, 15]);
+    c.sessions.push(sess('a1', NOW - 10 * DAY, 'A', 80, 8), sess('b1', NOW - 9 * DAY, 'B', 60, 12));
+    const before = computeTarget(c, c.program.days[1].exercises[1]);
+    // A progresse nettement (80 → 87,5 kg pour les mêmes reps)
+    c.sessions.push(sess('a2', NOW - 4 * DAY, 'A', 85, 8), sess('a3', NOW - 2 * DAY, 'A', 87.5, 8));
+    const after = computeTarget(c, c.program.days[1].exercises[1]);
+    expect(after.weight).toBeGreaterThan(before.weight);
+    expect(after.weight).toBeLessThanOrEqual(67.5); // plafonné : pas un saut irréaliste
+    expect(after.msg).toMatch(/autre séance/);
+  });
+
+  it('sans séance ailleurs entre-temps : rien ne change', () => {
+    const c = twoDays([12, 15]);
+    c.sessions.push(sess('a1', NOW - 9 * DAY, 'A', 80, 8), sess('b1', NOW - 2 * DAY, 'B', 60, 12));
+    expect(computeTarget(c, c.program.days[1].exercises[1]).msg).not.toMatch(/autre séance/);
+  });
+});
