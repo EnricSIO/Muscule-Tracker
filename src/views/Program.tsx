@@ -3,7 +3,7 @@ import { MUSCLES, analyzeProgram, defaultRest, effectiveRests, exerciseMuscles, 
 import { inferBodyweight } from '../engine/science';
 import type { Exercise, MuscleId } from '../engine/types';
 import {
-  addExercise, duplicateDay, editProgram, exHistory, exerciseNameDone, groupLabels, moveDay, moveExercise, programChanged, restFallback, restFor, setExerciseField, setPrimaryMuscle, toggleSecondaryMuscle,
+  addExercise, computeTarget, duplicateDay, editProgram, exHistory, exerciseFieldDone, exerciseNameDone, groupLabels, moveDay, moveExercise, programChanged, restFallback, restFor, setExerciseField, setPrimaryMuscle, toggleSecondaryMuscle,
 } from '../state/logic';
 import { go, refresh, science, state, ui } from '../state/store';
 import { mmssRest } from '../state/format';
@@ -34,7 +34,7 @@ function ExEditor({ ex, di, xi, label, list }: { ex: Exercise; di: number; xi: n
   const f = (key: string, labelTxt: string, val: string, mode: 'numeric' | 'decimal', ph = '') => (
     <label className="field"><span>{labelTxt}</span>
       <Field inputMode={mode} data-p={`${di}:${xi}:${key}`} value={val} placeholder={ph}
-        onValue={(v) => setExerciseField(di, xi, key, v)} onDone={() => exerciseNameDone(di, xi)} /></label>
+        onValue={(v) => setExerciseField(di, xi, key, v)} onDone={() => exerciseFieldDone(di, xi)} /></label>
   );
   const toggleOpen = () => { open ? ui.openEx.delete(ex.id) : ui.openEx.add(ex.id); refresh(); };
   const setRest = (v: number) => editProgram((p) => { p.days[di].exercises[xi].rest = v; });
@@ -57,6 +57,8 @@ function ExEditor({ ex, di, xi, label, list }: { ex: Exercise; di: number; xi: n
             {f('repMax', 'Reps max', numTxt(ex.repMax), 'numeric')}
             {/* Avant la 1re séance : la charge de départ (facultative). Ensuite, l'app la calcule d'après les séances. */}
             {!done && f('startWeight', ex.bw ? 'Lest (kg)' : 'Charge (kg)', numTxt(ex.startWeight, false), 'decimal', 'facultatif')}
+            {/* Ensuite : la charge prévue pour la prochaine séance, modifiable (elle prime une fois) */}
+            {done && f('curWeight', ex.bw ? 'Lest actuel (kg)' : 'Charge actuelle (kg)', numTxt(computeTarget(ex).weight, false), 'decimal')}
           </div>
           <p className="muted small ex-auto">{muscles.length
             ? <>Muscles : {muscles.map((m) => MUSCLES[m]).join(', ')}. </>

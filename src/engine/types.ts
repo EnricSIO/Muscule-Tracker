@@ -11,7 +11,7 @@ export type Equipment = 'gym' | 'db' | 'bw';
 export type VolumeTarget = 'efficient' | 'optimal' | 'high';
 export type Variation = 'core' | 'same' | 'varied';
 export type Level = 'beginner' | 'intermediate' | 'advanced';
-export type TargetKind = 'start' | 'up' | 'reps' | 'retry' | 'down' | 'deload' | 'max' | 'reset' | 'phase';
+export type TargetKind = 'start' | 'up' | 'reps' | 'retry' | 'down' | 'deload' | 'max' | 'reset' | 'phase' | 'manual';
 
 /** Série enregistrée dans l'historique. */
 export interface SetLog {
@@ -77,6 +77,8 @@ export interface Exercise {
   rangeChangedAt?: number;
   autoFrom?: string;
   pain?: number[];
+  /** Charge réglée à la main pour la prochaine séance (ignorée dès qu'une séance plus récente existe). */
+  setWeight?: { w: number; at: number };
 }
 
 export interface Day { id: string; name: string; exercises: Exercise[] }

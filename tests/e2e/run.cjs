@@ -381,6 +381,36 @@ async function test(name, fn) {
       assert.deepEqual(p.errors, []);
     });
 
+    await test('éditeur : charge actuelle modifiable après une séance ; réglages gardés en quittant un champ', async () => {
+      const { p } = await newPage(browser);
+      // Une séance déjà faite sur le 1er exercice
+      await S(p, () => {
+        const { state, store } = window.muscu; const d = state.program.days[0]; const ex = d.exercises[0];
+        state.sessions.push({ id: 's1', dayId: d.id, dayName: d.name, date: Date.now() - 2 * 864e5, end: Date.now() - 2 * 864e5 + 3600e3, notes: '',
+          entries: [{ exId: ex.id, name: ex.name, sets: [{ weight: 50, reps: 8, rir: 2 }, { weight: 50, reps: 8, rir: 2 }, { weight: 50, reps: 8, rir: 2 }] }] });
+        store.commit();
+      });
+      await p.click('#nav [data-v=program]');
+      await p.locator('[data-a=ex-open]').nth(0).click();
+      assert.equal(await p.locator('[data-p="0:0:startWeight"]').count(), 0);
+      const cur = p.locator('[data-p="0:0:curWeight"]');
+      assert.ok(Number((await cur.inputValue()).replace(',', '.')) > 0);
+      await cur.click(); await cur.fill(''); await cur.type('62,5'); await cur.blur();
+      assert.deepEqual(await S(p, () => window.muscu.state.program.days[0].exercises[0].setWeight?.w), 62.5);
+      assert.equal(await cur.inputValue(), '62,5');
+      // La feuille du jour suit la charge réglée
+      await S(p, () => { const { state, logic } = window.muscu; return logic.computeTarget(state.program.days[0].exercises[0]).weight; }).then((w) => assert.equal(w, 62.5));
+      // Hausse de charge 2,5 kg sur un exercice d'isolation : gardée quand on quitte le champ
+      const iso = await S(p, () => window.muscu.state.program.days[0].exercises.findIndex((e) => e.type === 'isolation'));
+      assert.ok(iso >= 0);
+      await p.locator('[data-a=ex-open]').nth(iso).click();
+      await p.locator(`[data-ex="${await S(p, (i) => window.muscu.state.program.days[0].exercises[i].id, iso)}"] [data-a=ex-adv]`).click();
+      const inc = p.locator(`[data-p="0:${iso}:increment"]`);
+      await inc.click(); await inc.fill(''); await inc.type('2,5'); await inc.blur();
+      assert.equal(await S(p, (i) => window.muscu.state.program.days[0].exercises[i].increment, iso), 2.5);
+      assert.deepEqual(p.errors, []);
+    });
+
     /* ----- 7 ter. Premier lancement : son propre programme, exercice par exercice, le nom suffit ----- */
     await test('premier lancement : créer son programme, le nom suffit', async () => {
       const { p } = await newPage(browser);

@@ -130,3 +130,18 @@ describe('fichier de la fonction serveur', () => {
     expect(bundle.buildWatchPlan(c)).toEqual(buildWatchPlan(c));
   });
 });
+
+describe('charge réglée à la main', () => {
+  it('prime sur le calcul jusqu\'à la séance suivante', () => {
+    const c = ctx([benchSession('s1', NOW - 3 * DAY, 80, 8, 'B')]);
+    const bench = c.program.days[0].exercises[0];
+    bench.setWeight = { w: 90, at: NOW - DAY };
+    const t = computeTarget(c, bench);
+    expect(t.weight).toBe(90);
+    expect(t.kind).toBe('manual');
+    expect(buildWatchPlan(c)!.ex[0].sets[0].w).toBe(90);
+    // Une séance faite après le réglage : l'app reprend son calcul
+    c.sessions.push(benchSession('s2', NOW - DAY / 2, 90));
+    expect(computeTarget(c, bench).kind).not.toBe('manual');
+  });
+});

@@ -32,6 +32,7 @@ export function verdict(ex: Exercise, t: Target): { cls: string; text: string } 
     case 'start': return { cls: 'v-note', text: 'première fois' };
     case 'down': return { cls: 'v-down', text: d < 0 ? `↓ ${fmt(d).replace('-', '−')} kg` : '↓ on allège' };
     case 'deload': return { cls: 'v-down', text: 'décharge' };
+    case 'manual': return { cls: 'v-note', text: 'charge réglée' };
     default: return null; // « phase » : la phase est affichée une fois, dans le bandeau du cycle
   }
 }

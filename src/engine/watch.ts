@@ -24,7 +24,7 @@ export interface WatchSession {
 }
 
 export const KIND_SHORT: Record<Target['kind'], string> = {
-  phase: 'Phase', reset: '↻ Relance', start: 'Nouveau', up: '↑ Charge', reps: '+ reps', retry: 'Consolide', down: '↓ Charge', deload: 'Décharge', max: 'Top',
+  phase: 'Phase', reset: '↻ Relance', start: 'Nouveau', up: '↑ Charge', reps: '+ reps', retry: 'Consolide', down: '↓ Charge', deload: 'Décharge', max: 'Top', manual: 'Réglée',
 };
 
 const NAME_MAX = 24;

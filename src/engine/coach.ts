@@ -198,6 +198,13 @@ export function computeTarget(c: Ctx, ex0: Exercise, plan: ExPlan | null = planF
         why: `${t.why} Pas de record depuis ${tr.plateauWeeks} semaines : si ça continue, change de variante ou de fourchette de reps pour relancer la progression.` };
     }
   }
+  // Charge réglée à la main depuis la dernière séance : elle prime (la progression repartira de ce qui sera fait)
+  const sw = ex0.setWeight;
+  if (sw && isNum(sw.w) && sw.at > (all[0]?.session.date || 0)) {
+    t = { ...t, weight: sw.w, kind: 'manual',
+      msg: `Charge réglée à la main : ${fmt(sw.w)} kg${off ? ' de lest' : ''}.`,
+      why: 'Tu as choisi cette charge dans le programme. L\'app reprend la main dès la séance suivante, d\'après les reps et le RIR que tu noteras.' };
+  } else
   // Reprise après une pause sur cet exercice : la force se maintient ~4 semaines, puis baisse progressivement
   if (all.length && t.weight + off > 0 && t.kind !== 'start') {
     const gapDays = (c.now - all[0].session.date) / DAY;

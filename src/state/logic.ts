@@ -95,7 +95,7 @@ export function setCycle(mode: CycleMode | null): void {
 export const computeTarget = (ex: Exercise, plan: ExPlan | null = planFor(ex)): Target => C.computeTarget(ctx(), ex, plan);
 
 export const KIND_LABEL: Record<Target['kind'], string> = {
-  phase: 'Phase', reset: '↻ Relance', start: 'Nouveau', up: '↑ Charge', reps: '+ reps', retry: 'Consolide', down: '↓ Charge', deload: 'Décharge', max: 'Top',
+  phase: 'Phase', reset: '↻ Relance', start: 'Nouveau', up: '↑ Charge', reps: '+ reps', retry: 'Consolide', down: '↓ Charge', deload: 'Décharge', max: 'Top', manual: 'Réglée',
 };
 
 /* ---------------- Échec & calibration du RIR ---------------- */
@@ -569,6 +569,11 @@ export function setExerciseField(di: number, xi: number, key: string, raw: strin
   else if (key === 'rest' || key === 'rir') ex[key] = raw.trim() === '' ? null : Math.max(0, Math.round(num(raw, 0)));
   else if (key === 'sets' || key === 'repMin' || key === 'repMax') ex[key] = Math.max(key === 'sets' ? 1 : 0, Math.round(num(raw, ex[key])));
   else if (key === 'increment' || key === 'startWeight') ex[key] = Math.max(0, num(raw, 0));
+  else if (key === 'curWeight') {
+    // Charge de la prochaine séance, réglée à la main (vide : l'app reprend son calcul)
+    if (raw.trim() === '') delete ex.setWeight;
+    else ex.setWeight = { w: ex.bw ? num(raw, 0) : Math.max(0, num(raw, 0)), at: Date.now() };
+  }
   programChanged();
 }
 /** Fin de saisie du nom : les muscles sont devinés (tant qu'ils n'ont pas été choisis à la main). */
@@ -588,6 +593,14 @@ export function exerciseNameDone(di: number, xi: number): void {
     const f = inferBodyweight(ex.name);
     if (f) { ex.bw = true; ex.bwFactor = f; }
   }
+  if (ex.repMin > ex.repMax) [ex.repMin, ex.repMax] = [ex.repMax, ex.repMin];
+  programChanged();
+  refresh();
+}
+/** Fin de saisie d'un champ chiffré : fourchette remise dans l'ordre, sans toucher aux autres réglages. */
+export function exerciseFieldDone(di: number, xi: number): void {
+  const ex = state.program.days[di]?.exercises[xi];
+  if (!ex) return;
   if (ex.repMin > ex.repMax) [ex.repMin, ex.repMax] = [ex.repMax, ex.repMin];
   programChanged();
   refresh();
