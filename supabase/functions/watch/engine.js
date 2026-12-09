@@ -235,16 +235,12 @@ function restAfter(ex, fallback) {
 	return fallback ?? defaultRest(ex);
 }
 /**
-* Biais personnel de RIR (mesuré par calibration) : + = la personne sous-estime ses reps en réserve.
-* Les RIR notés sont corrigés de ce biais. Une série à l'échec vaut toujours 0.
+* RIR d'une série pour les calculs : 0 si poussée à l'échec, la cible `q` si non noté.
+* Le biais personnel de RIR (calibration) est appliqué avant, par `adjust`.
 */
-let RIR_BIAS = 0;
-function setRirBias(b) {
-	RIR_BIAS = isNum(b) ? b : 0;
-}
 const setRir = (s, q) => {
 	if (s.fail) return 0;
-	return isNum(s.rir) ? Math.max(0, s.rir + RIR_BIAS) : q;
+	return isNum(s.rir) ? Math.max(0, s.rir) : q;
 };
 /**
 * Calibration : sur une série poussée à l'échec, la personne estime son RIR en arrivant à `at` reps.
@@ -274,6 +270,31 @@ const workSets = (entry) => {
 		sets: entry.sets.filter((s) => s.weight === w)
 	};
 };
+/**
+* Juge une séance passée. Seules les `planned` premières séries comptent : si la séance d'avant
+* en avait plus (même exercice dans une séance plus chargée), les dernières, faites sous la fatigue,
+* ne doivent pas freiner une séance qui en prévoit moins.
+*/
+function judge(entry, ex, planned, q) {
+	const { w, sets } = workSets(entry);
+	const work = sets.slice(0, planned);
+	const reps = work.map((s) => s.reps);
+	const effort = work.filter((s) => !s.fail);
+	const reported = effort.some((s) => isNum(s.rir));
+	const avgRir = effort.length ? sci.mean(effort.map((s) => setRir(s, q))) : q;
+	const allTop = work.length >= planned && work.every((s) => s.reps >= ex.repMax);
+	const failed = work.length < planned || work.some((s, i) => s.reps < ex.repMin - (i > 0 ? 1 : 0));
+	return {
+		w,
+		work,
+		reps,
+		reported,
+		avgRir,
+		allTop,
+		failed,
+		hard: failed || reported && avgRir < q - 1
+	};
+}
 /** 1RM estimé d'une séance, en tenant compte des reps en réserve. */
 function entryE1(entry, q, k = 35) {
 	return Math.max(0, ...entry.sets.map((s) => sci.e1rm(s.weight, s.reps, setRir(s, q), k)));
@@ -301,26 +322,33 @@ function smoothedE1(hist, q, k = 35) {
 * @param settings réglages (goal…)
 * @returns { weight, reps[], rir, kind, msg, why, refs[] }
 */
-/** Ajoute un poids fixe (poids du corps) à toutes les charges d'un historique. */
-function withOffset(hist, off) {
-	if (!off) return hist;
+/**
+* Historique prêt pour les calculs :
+* - `off` : poids du corps ajouté aux charges (exercices lestés : on calcule sur la charge totale) ;
+* - `bias` : biais personnel de RIR mesuré par calibration (+ = la personne sous-estime ses reps
+*   en réserve), ajouté aux RIR notés. Une série à l'échec reste à 0.
+*/
+function adjust(hist, off, bias = 0) {
+	if (!off && !bias) return hist;
 	return hist.map((h) => ({
 		...h,
 		entry: {
 			...h.entry,
-			sets: h.entry.sets.map((s) => ({
-				...s,
-				weight: s.weight + off
-			}))
+			sets: h.entry.sets.map((s) => adjustSet(s, off, bias))
 		}
 	}));
 }
+const adjustSet = (s, off, bias = 0) => ({
+	...s,
+	weight: s.weight + off,
+	...bias && isNum(s.rir) && !s.fail ? { rir: Math.max(0, s.rir + bias) } : {}
+});
 /**
 * Pour les exercices lestés, `off` = poids du corps × part déplacée : tous les calculs
 * se font sur la charge totale (poids du corps + lest), puis on renvoie le lest.
 */
-function scienceTarget(ex, hist, settings, off = 0) {
-	const t = scienceCore(ex, withOffset(hist, off), settings, off);
+function scienceTarget(ex, hist, settings, off = 0, bias = 0) {
+	const t = scienceCore(ex, adjust(hist, off, bias), settings, off);
 	return {
 		...t,
 		weight: Math.max(0, Math.round((t.weight - off) * 100) / 100)
@@ -355,14 +383,8 @@ function scienceCore(ex, hist, settings, off) {
 		]
 	};
 	const last = hist[0].entry;
-	const { w, sets: work } = workSets(last);
-	const reps = work.map((s) => s.reps);
-	const effort = work.filter((s) => !s.fail);
-	const reported = effort.some((s) => isNum(s.rir));
-	const avgRir = effort.length ? sci.mean(effort.map((s) => setRir(s, q))) : q;
-	const n0 = setsPlanned(ex, hist[0].session?.date);
-	const allTop = work.length >= n0 && work.every((s) => s.reps >= ex.repMax);
-	const failed = work.length < n0 || work.some((s, i) => s.reps < ex.repMin - (i > 0 ? 1 : 0));
+	const { w, reps, reported, avgRir, allTop, failed, hard } = judge(last, ex, setsPlanned(ex, hist[0].session?.date), q);
+	const did = (i) => reps[i] ?? reps[reps.length - 1] ?? ex.repMin;
 	const easyGap = sci.mean(reps) > 12 ? 3 : 2;
 	const rirTxt = reported ? `RIR moyen ${sci.fmt(Math.round(avgRir * 10) / 10)}` : "RIR non noté";
 	if (!(w > 0) || !step) {
@@ -379,7 +401,7 @@ function scienceCore(ex, hist, settings, off) {
 		return {
 			...base,
 			weight: w,
-			reps: Array.from({ length: n }, (_, i) => Math.min(ex.repMax, (reps[i] ?? ex.repMin) + (failed ? 0 : add))),
+			reps: Array.from({ length: n }, (_, i) => Math.min(ex.repMax, did(i) + (failed ? 0 : add))),
 			kind: failed ? "retry" : "reps",
 			msg: failed ? "Pas encore le bas de la fourchette partout : on consolide." : `+${add} rep${add > 1 ? "s" : ""} par série (${rirTxt}).`,
 			why: "Progression par répétitions : chaque rep supplémentaire à effort égal traduit un gain de force.",
@@ -442,12 +464,11 @@ function scienceCore(ex, hist, settings, off) {
 		why: `Tu as atteint le haut de la fourchette, mais avec moins de reps en réserve que la cible. Monter maintenant te ferait travailler trop près de l'échec. Quand ${ex.repMax} reps passeront à ~${q} RIR, la charge augmentera.`,
 		refs: ["helms2016", "robinson2024"]
 	};
-	if (failed || reported && avgRir < q - 1) {
+	if (hard) {
 		let struggles = 0;
 		for (const h of hist) {
-			const ws = workSets(h.entry);
-			if (ws.w !== w) break;
-			if (!(ws.sets.length < setsPlanned(ex, h.session?.date) || ws.sets.some((s, i) => s.reps < ex.repMin - (i > 0 ? 1 : 0)) || ws.sets.some((s) => !s.fail && isNum(s.rir)) && sci.mean(ws.sets.filter((s) => !s.fail).map((s) => setRir(s, q))) < q - 1)) break;
+			const v = judge(h.entry, ex, setsPlanned(ex, h.session?.date), q);
+			if (v.w !== w || !v.hard) break;
 			struggles++;
 		}
 		const fitted = R(sci.loadFor(est, ex.repMin, q, K));
@@ -467,7 +488,7 @@ function scienceCore(ex, hist, settings, off) {
 		return {
 			...base,
 			weight: w,
-			reps: Array.from({ length: n }, (_, i) => sci.clamp(reps[i] ?? ex.repMin, ex.repMin, ex.repMax)),
+			reps: Array.from({ length: n }, (_, i) => sci.clamp(did(i), ex.repMin, ex.repMax)),
 			kind: "retry",
 			msg: `Séance dure (${failed ? "reps sous la fourchette" : rirTxt}) → même charge, on consolide.`,
 			why: "Une mauvaise séance isolée est souvent liée à la forme du jour (sommeil, stress). On garde la charge ; si ça se répète, l'app la baissera.",
@@ -478,7 +499,7 @@ function scienceCore(ex, hist, settings, off) {
 	return {
 		...base,
 		weight: w,
-		reps: Array.from({ length: n }, (_, i) => Math.min(ex.repMax, (reps[i] ?? ex.repMin) + add)),
+		reps: Array.from({ length: n }, (_, i) => Math.min(ex.repMax, did(i) + add)),
 		kind: "reps",
 		msg: `Même charge, +${add} rep${add > 1 ? "s" : ""} par série (${rirTxt}).`,
 		why: `Surcharge progressive par les répétitions : à charge égale, faire plus de reps au même RIR, c'est être plus fort. Arrivé à ${ex.repMax} reps partout, la charge sera recalculée à la hausse.${add > 1 ? " Tu avais de la marge (RIR au-dessus de la cible) : +2 reps." : ""}`,
@@ -1702,15 +1723,17 @@ function classicTarget(c, ex, h) {
 		why: "Sans historique, on part de la charge de départ du programme."
 	};
 	const last = h[0].entry;
-	const w = topWeight(last);
-	const work = last.sets.filter((s) => s.weight === w);
+	const planned0 = setsPlanned(ex, h[0].session.date);
+	const { w, sets: top } = workSets(last);
+	const work = top.slice(0, planned0);
+	const did = (i) => work[i]?.reps ?? work[work.length - 1]?.reps ?? ex.repMin;
 	const failedAt = (entry, date) => {
-		const tw = topWeight(entry);
-		const ws = entry.sets.filter((s) => s.weight === tw);
-		return ws.length < setsPlanned(ex, date) || ws.some((s) => s.reps < ex.repMin);
+		const planned = setsPlanned(ex, date);
+		const ws = workSets(entry).sets.slice(0, planned);
+		return ws.length < planned || ws.some((s) => s.reps < ex.repMin);
 	};
 	const why = `Double progression : +1 rep par série jusqu'à ${ex.repMax}, puis +${fmt(ex.increment)} kg et retour à ${ex.repMin} reps.`;
-	if (work.length >= setsPlanned(ex, h[0].session.date) && work.every((s) => s.reps >= ex.repMax)) {
+	if (work.length >= planned0 && work.every((s) => s.reps >= ex.repMax)) {
 		if (!(ex.increment > 0)) return {
 			weight: w,
 			reps: fill(ex.repMax),
@@ -1750,7 +1773,7 @@ function classicTarget(c, ex, h) {
 			weight: w,
 			why,
 			refs,
-			reps: Array.from({ length: n }, (_, i) => Math.min(ex.repMax, Math.max(ex.repMin, work[i]?.reps ?? ex.repMin))),
+			reps: Array.from({ length: n }, (_, i) => Math.min(ex.repMax, Math.max(ex.repMin, did(i)))),
 			kind: "retry",
 			msg: `Pas encore ${ex.repMin} reps partout → même charge, on retente.`
 		};
@@ -1759,7 +1782,7 @@ function classicTarget(c, ex, h) {
 		weight: w,
 		why,
 		refs,
-		reps: Array.from({ length: n }, (_, i) => Math.min(ex.repMax, (work[i]?.reps ?? ex.repMin) + 1)),
+		reps: Array.from({ length: n }, (_, i) => Math.min(ex.repMax, did(i) + 1)),
 		kind: "reps",
 		msg: "Même charge, +1 rep par série."
 	};
@@ -1802,7 +1825,7 @@ function computeTarget(c, ex0, plan = planFor(c, ex0)) {
 		h = all.filter((x) => x.entry.ph === cyc.key && x.session.date >= since);
 	}
 	const off = bwOffset(c, ex);
-	let t = science(c) ? scienceTarget(ex, h, c.settings, off) : classicTarget(c, ex, h);
+	let t = science(c) ? scienceTarget(ex, h, c.settings, off, rirBias(c)) : classicTarget(c, ex, h);
 	if (cyc && !h.length && all.length) t = phaseStart(c, ex, all, cyc, off);
 	if (t.kind === "start" && ex.autoFrom) t = {
 		...t,
@@ -1810,7 +1833,7 @@ function computeTarget(c, ex0, plan = planFor(c, ex0)) {
 		why: `L'app a remplacé ${ex.autoFrom} après un plateau. La charge de départ correspond à ~80 % de ton niveau sur l'ancien exercice ; le RIR que tu noteras la recalibrera dès la séance suivante.`
 	};
 	if (science(c) && h.length >= 4) {
-		const tr = exerciseTrend(withOffset(h, off), targetRir(ex, c.settings));
+		const tr = exerciseTrend(adjust(h, off, rirBias(c)), targetRir(ex, c.settings));
 		if (tr && tr.plateauWeeks) t = {
 			...t,
 			plateau: tr.plateauWeeks,
@@ -1897,8 +1920,8 @@ function otherSessions(c, ex, own, t, off) {
 	if (!since.length || !base.length) return t;
 	const q = targetRir(ex, c.settings);
 	const K = repsK(ex);
-	const then = smoothedE1(withOffset(base, off), q, K);
-	const now = smoothedE1(withOffset(others, off), q, K);
+	const then = smoothedE1(adjust(base, off, rirBias(c)), q, K);
+	const now = smoothedE1(adjust(others, off, rirBias(c)), q, K);
 	if (!(then > 0) || !(now > 0)) return t;
 	const ratio = Math.min(1.075, Math.max(.925, now / then));
 	if (Math.abs(ratio - 1) < .02) return t;
@@ -1936,7 +1959,7 @@ function phaseStart(c, ex, all, plan, off) {
 		]
 	};
 	const K = repsK(ex);
-	const e1 = smoothedE1(withOffset(all, off), q, K);
+	const e1 = smoothedE1(adjust(all, off, rirBias(c)), q, K);
 	if (!(ex.increment > 0) || !(e1 > 0) || !(lastW + off > 0)) return {
 		...base,
 		weight: lastW,
@@ -1977,7 +2000,11 @@ function calibrationSamples(c) {
 	}
 	return out;
 }
-/** Biais de RIR personnel, appliqué à tous les calculs du moteur. */
+/** Biais de RIR personnel (calibration), appliqué aux RIR notés dans tous les calculs. 0 en mode classique. */
+function rirBias(c) {
+	c.rirBias ??= science(c) ? rirBiasInfo(c).bias : 0;
+	return c.rirBias;
+}
 function rirBiasInfo(c) {
 	const samples = calibrationSamples(c);
 	return {
@@ -2025,7 +2052,7 @@ function swapForPlateau(c, day, i, h, off, q) {
 	}
 	delete nx.baseRange;
 	delete nx.rangeChangedAt;
-	const e1 = smoothedE1(withOffset(h, off), q, repsK(ex)) * .8;
+	const e1 = smoothedE1(adjust(h, off, rirBias(c)), q, repsK(ex)) * .8;
 	nx.startWeight = Math.max(0, roundTo(sci.loadFor(e1, nx.repMin, q, repsK(nx)) - bwOffset(c, nx), nx.increment || 2.5));
 	nx.autoFrom = ex.name;
 	day.exercises[i] = nx;
@@ -2047,7 +2074,7 @@ function autoAdjustPlateaus(c) {
 		if (h.length < 4 || ex.autoAt && h[0].session.date < ex.autoAt) continue;
 		const off = bwOffset(c, ex);
 		const q = targetRir(ex, c.settings);
-		const tr = exerciseTrend(withOffset(h, off), q);
+		const tr = exerciseTrend(adjust(h, off, rirBias(c)), q);
 		if (!tr || tr.plateauWeeks < 3) continue;
 		const prev = JSON.parse(JSON.stringify(ex));
 		const stage = ex.autoStage || 0;
@@ -2106,6 +2133,7 @@ function processSession(c, session) {
 	const prs = sessionPRs(c, session.entries);
 	session.prs = prs;
 	c.sessions.push(session);
+	c.rirBias = void 0;
 	c.sessions.sort((a, b) => a.date - b.date);
 	return {
 		prs,
@@ -2189,7 +2217,6 @@ function catchUp(c) {
 function buildWatchPlan(c0) {
 	const c = structuredClone(c0);
 	catchUp(c);
-	setRirBias(science(c) ? rirBiasInfo(c).bias : 0);
 	const day = nextDay(c);
 	if (!day || !day.exercises.length) return null;
 	const gids = groupIds(day.exercises);
@@ -2314,7 +2341,7 @@ function serverCtx(profile, rows, now) {
 		program: profile.program,
 		settings: {
 			...DEFAULT_SETTINGS,
-			...profile.settings || {}
+			...profile.settings
 		},
 		sessions: rows.map(sessionFromRow).sort((a, b) => a.date - b.date),
 		now

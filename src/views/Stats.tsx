@@ -1,10 +1,10 @@
 /* Stats : bilan de la semaine, objectifs, chiffres clés, volume, assiduité. */
 import { Icon } from '../ui/Icon';
 import { useState } from 'react';
-import { MAJOR_MUSCLES, MUSCLES, plannedVolume, projectGoal, setRir, targetRir, volTarget, volumeByMuscle } from '../engine/science';
+import { MAJOR_MUSCLES, MUSCLES, plannedVolume, projectGoal, targetRir, volTarget, volumeByMuscle } from '../engine/science';
 import { isNum } from '../engine/util';
 import type { Note } from '../engine/types';
-import { addGoal, deleteGoal, entryBest, exHistory, findEx, loadLabel, nameOffset, volume } from '../state/logic';
+import { addGoal, deleteGoal, entryBest, rirBias, exHistory, findEx, loadLabel, nameOffset, volume } from '../state/logic';
 import { refresh, science, state, ui } from '../state/store';
 import { DAY, WEEK, dateLabel, dayKey, fmt, norm, num, r1, refShort, startOfWeek } from '../state/format';
 import { More, MuscleBars, TipsList } from '../ui/common';
@@ -34,12 +34,13 @@ export function weeklyReport(): Note[] {
           : `Tous les muscles de ton programme sont dans ta cible de ${T.range} séries dures.${high.length ? ` (${high.map((m) => MUSCLES[m]).join(', ')} au-dessus : gains marginaux.)` : ''}` });
     }
     let total = 0; let logged = 0; const diffs: number[] = [];
+    const bias = rirBias();
     for (const s of week) for (const e of s.entries) {
       const ex = findEx(e.exId);
       for (const set of e.sets) {
         if (set.fail) continue; // échec volontaire : pas une erreur de calibrage
         total++;
-        if (isNum(set.rir)) { logged++; if (ex) diffs.push(setRir(set, 0) - (isNum(e.q) ? e.q : targetRir(ex, st))); }
+        if (isNum(set.rir)) { logged++; if (ex) diffs.push(Math.max(0, set.rir + bias) - (isNum(e.q) ? e.q : targetRir(ex, st))); }
       }
     }
     if (total && logged / total < 0.5) {

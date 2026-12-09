@@ -134,9 +134,7 @@ test('calibration du RIR : biais médian, rétréci avec peu de mesures', () => 
 });
 
 test('biais appliqué : un RIR noté 2 par quelqu\'un qui sous-estime de 2 vaut 4', () => {
-  S.setRirBias(2);
-  const t = S.scienceTarget(ex, H([[80, 8, 2], [80, 8, 2], [80, 8, 2]]), settings);
-  S.setRirBias(0);
+  const t = S.scienceTarget(ex, H([[80, 8, 2], [80, 8, 2], [80, 8, 2]]), settings, 0, 2);
   assert.equal(t.kind, 'up'); // corrigé à RIR 4 → "trop facile"
 });
 

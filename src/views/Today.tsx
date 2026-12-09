@@ -4,7 +4,7 @@ import { fitToTime, volumeByMuscle } from '../engine/science';
 import { isNum } from '../engine/util';
 import type { Day, Exercise, Target } from '../engine/types';
 import {
-  KIND_LABEL, coachSeen, computeTarget, cyclePos, planFor, dayMinutes, deloadStatus, durationFactor, entryBest, exHistory, groupLabels, nextDay, restFallback,
+  coachSeen, computeTarget, cyclePos, planFor, dayMinutes, deloadStatus, durationFactor, entryBest, exHistory, groupLabels, nextDay, restFallback,
   snoozeDeload, startDeload, startSession, stopDeload, undoCoach, findEx, newEmptyProgram, editExerciseSettings,
 } from '../state/logic';
 import { go, refresh, science, state, toast, ui } from '../state/store';

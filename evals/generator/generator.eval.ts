@@ -91,7 +91,7 @@ test('évaluation du générateur', () => {
   L.push('', '## Programmes sans défaut, par séances et durée', '');
   const durs = [...new Set(cases.map((c) => c.duration))];
   L.push(`| | ${durs.map((d) => `${d} min`).join(' | ')} |`, `|---|${durs.map(() => '---:').join('|')}|`);
-  for (const n of [...new Set(cases.map((c) => c.days))]) L.push(`| ${n} séances | ${durs.map((d) => `${f1(pct(byDays[`${n}|${d}`].ok, byDays[`${n}|${d}`].n))} %`).join(' | ')} |`);
+  for (const n of new Set(cases.map((c) => c.days))) L.push(`| ${n} séances | ${durs.map((d) => `${f1(pct(byDays[`${n}|${d}`].ok, byDays[`${n}|${d}`].n))} %`).join(' | ')} |`);
   L.push('', '## Où ça coince', '');
   for (const c of CHECKS) {
     const s = stats[c.id];

@@ -1,5 +1,5 @@
-import { MUSCLES, MAJOR_MUSCLES, BACK_MUSCLES, backVolume, VOLUME_TARGETS, SET_SECONDS, estimateMinutes, fitToTime, plannedVolume, inferExercise, inferBodyweight } from './science';
-import { uid, isNum } from './util';
+import { MUSCLES, MAJOR_MUSCLES, BACK_MUSCLES, backVolume, VOLUME_TARGETS, SET_SECONDS, estimateMinutes, plannedVolume, inferExercise, inferBodyweight } from './science';
+import { uid } from './util';
 import { LEGACY_NOTES } from './legacyNotes';
 import type { Exercise, Program, GenParams, Note, MuscleId, Goal, Equipment, ExType, Variation, Level, Day } from './types';
 
@@ -627,7 +627,6 @@ export function generateProgram(p: GenParams): { program: Program; notes: Note[]
   const split = SPLITS[Math.min(6, Math.max(2, p.days))];
   const T = VOLUME_TARGETS[p.volume] || VOLUME_TARGETS.optimal;
   const baseSets = p.volume === 'efficient' ? 2 : p.volume === 'high' ? 4 : 3;
-  const settingsLike = { goal: p.goal === 'strength' ? 'strength' : 'hypertrophy', volumeTarget: p.volume };
   const letterCount: Record<string, number> = {};
 
   const variation = p.variation || 'core';

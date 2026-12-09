@@ -2,7 +2,7 @@
 import { Icon } from '../ui/Icon';
 import { useState } from 'react';
 import { MUSCLES, VOLUME_TARGETS, analyzeProgram, estimateMinutes } from '../engine/science';
-import { EQUIP, GOALS, LEVELS, VARIATIONS, alternativesFor, findDef } from '../engine/generator';
+import { EQUIP, GOALS, LEVELS, VARIATIONS, alternativesFor } from '../engine/generator';
 import type { Day, Exercise, GenParams, MuscleId, Program } from '../engine/types';
 import {
   activateProgram, cloneProgram, findProgram, genParams, genSwap, groupLabels, newEmptyProgram, programChanged, runGenerator, saveGenerated,
@@ -122,7 +122,6 @@ export function Generate() {
             <section className="card" key={d.id}><div className="row between"><b>{d.name}</b><span className="muted small">~{estimateMinutes(d.exercises)} min</span></div>
               <ul className="gen-list">{d.exercises.map((e, i) => {
                 const open = !!ui.genSwap && ui.genSwap.di === di && ui.genSwap.xi === i;
-                const def = findDef(e.name);
                 return (
                   <li key={e.id} className={open ? 'open' : ''}><span className="lbl-badge">{labels[i]}</span>
                     <span className="grow"><b>{e.name}</b>

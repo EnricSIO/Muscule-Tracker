@@ -276,14 +276,12 @@ export function estimateMinutes(exs: Partial<Exercise>[], fallback?: number, set
 }
 
 /**
- * Biais personnel de RIR (mesuré par calibration) : + = la personne sous-estime ses reps en réserve.
- * Les RIR notés sont corrigés de ce biais. Une série à l'échec vaut toujours 0.
+ * RIR d'une série pour les calculs : 0 si poussée à l'échec, la cible `q` si non noté.
+ * Le biais personnel de RIR (calibration) est appliqué avant, par `adjust`.
  */
-export let RIR_BIAS = 0;
-export function setRirBias(b: number): void { RIR_BIAS = isNum(b) ? b : 0; }
 export const setRir = (s: SetLog, q: number): number => {
   if (s.fail) return 0;
-  return isNum(s.rir) ? Math.max(0, s.rir + RIR_BIAS) : q;
+  return isNum(s.rir) ? Math.max(0, s.rir) : q;
 };
 
 /**
@@ -303,6 +301,29 @@ export const workSets = (entry: { sets: SetLog[] }) => {
   const w = Math.max(...entry.sets.map((s) => s.weight));
   return { w, sets: entry.sets.filter((s) => s.weight === w) };
 };
+
+/** Bilan d'une séance passée pour un exercice qui prévoit `planned` séries. */
+export interface Verdict { w: number; work: SetLog[]; reps: number[]; reported: boolean; avgRir: number; allTop: boolean; failed: boolean; hard: boolean }
+
+/**
+ * Juge une séance passée. Seules les `planned` premières séries comptent : si la séance d'avant
+ * en avait plus (même exercice dans une séance plus chargée), les dernières, faites sous la fatigue,
+ * ne doivent pas freiner une séance qui en prévoit moins.
+ */
+export function judge(entry: { sets: SetLog[] }, ex: Pick<Exercise, 'repMin' | 'repMax'>, planned: number, q: number): Verdict {
+  const { w, sets } = workSets(entry);
+  const work = sets.slice(0, planned);
+  const reps = work.map((s) => s.reps);
+  // Une série volontairement poussée à l'échec ne compte pas comme "trop dure" : on l'exclut de la moyenne d'effort
+  const effort = work.filter((s) => !s.fail);
+  const reported = effort.some((s) => isNum(s.rir));
+  const avgRir = effort.length ? sci.mean(effort.map((s) => setRir(s, q))) : q;
+  const allTop = work.length >= planned && work.every((s) => s.reps >= ex.repMax);
+  // À charge égale, perdre 1 rep sur les séries suivantes est normal (fatigue, Senna 2011) : seule la 1re série doit atteindre le bas de la fourchette
+  const failed = work.length < planned || work.some((s, i) => s.reps < ex.repMin - (i > 0 ? 1 : 0));
+  const hard = failed || (reported && avgRir < q - 1);
+  return { w, work, reps, reported, avgRir, allTop, failed, hard };
+}
 /** 1RM estimé d'une séance, en tenant compte des reps en réserve. */
 export function entryE1(entry: { sets: SetLog[] }, q: number, k = EPLEY_K): number {
   return Math.max(0, ...entry.sets.map((s) => sci.e1rm(s.weight, s.reps, setRir(s, q), k)));
@@ -325,18 +346,25 @@ export function smoothedE1(hist: HistItem[], q: number, k = EPLEY_K): number {
  * @param settings réglages (goal…)
  * @returns { weight, reps[], rir, kind, msg, why, refs[] }
  */
-/** Ajoute un poids fixe (poids du corps) à toutes les charges d'un historique. */
-export function withOffset(hist: HistItem[], off: number): HistItem[] {
-  if (!off) return hist;
-  return hist.map((h) => ({ ...h, entry: { ...h.entry, sets: h.entry.sets.map((s) => ({ ...s, weight: s.weight + off })) } }));
+/**
+ * Historique prêt pour les calculs :
+ * - `off` : poids du corps ajouté aux charges (exercices lestés : on calcule sur la charge totale) ;
+ * - `bias` : biais personnel de RIR mesuré par calibration (+ = la personne sous-estime ses reps
+ *   en réserve), ajouté aux RIR notés. Une série à l'échec reste à 0.
+ */
+export function adjust(hist: HistItem[], off: number, bias = 0): HistItem[] {
+  if (!off && !bias) return hist;
+  return hist.map((h) => ({ ...h, entry: { ...h.entry, sets: h.entry.sets.map((s) => adjustSet(s, off, bias)) } }));
 }
+export const adjustSet = <S extends SetLog>(s: S, off: number, bias = 0): S =>
+  ({ ...s, weight: s.weight + off, ...(bias && isNum(s.rir) && !s.fail ? { rir: Math.max(0, s.rir + bias) } : {}) });
 
 /**
  * Pour les exercices lestés, `off` = poids du corps × part déplacée : tous les calculs
  * se font sur la charge totale (poids du corps + lest), puis on renvoie le lest.
  */
-export function scienceTarget(ex: Exercise, hist: HistItem[], settings: Pick<Settings, 'goal'>, off = 0): Target {
-  const t = scienceCore(ex, withOffset(hist, off), settings, off);
+export function scienceTarget(ex: Exercise, hist: HistItem[], settings: Pick<Settings, 'goal'>, off = 0, bias = 0): Target {
+  const t = scienceCore(ex, adjust(hist, off, bias), settings, off);
   return { ...t, weight: Math.max(0, Math.round((t.weight - off) * 100) / 100) };
 }
 
@@ -365,16 +393,9 @@ export function scienceCore(ex: Exercise, hist: HistItem[], settings: Pick<Setti
   }
 
   const last = hist[0].entry;
-  const { w, sets: work } = workSets(last);
-  const reps = work.map((s) => s.reps);
-  // Une série volontairement poussée à l'échec ne compte pas comme "trop dure" : on l'exclut de la moyenne d'effort
-  const effort = work.filter((s) => !s.fail);
-  const reported = effort.some((s) => isNum(s.rir));
-  const avgRir = effort.length ? sci.mean(effort.map((s) => setRir(s, q))) : q;
-  const n0 = setsPlanned(ex, hist[0].session?.date);
-  const allTop = work.length >= n0 && work.every((s) => s.reps >= ex.repMax);
-  // À charge égale, perdre 1 rep sur les séries suivantes est normal (fatigue, Senna 2011) : seule la 1re série doit atteindre le bas de la fourchette
-  const failed = work.length < n0 || work.some((s, i) => s.reps < ex.repMin - (i > 0 ? 1 : 0));
+  const { w, reps, reported, avgRir, allTop, failed, hard } = judge(last, ex, setsPlanned(ex, hist[0].session?.date), q);
+  // Reps faites à la série i la dernière fois ; une série ajoutée depuis reprend celles de la dernière série faite
+  const did = (i: number): number => reps[i] ?? reps[reps.length - 1] ?? ex.repMin;
   // Au-delà de 12 reps, le RIR estimé est moins fiable (Halperin 2022, Russo 2025) : il faut plus d'écart pour conclure
   const easyGap = sci.mean(reps) > 12 ? 3 : 2;
   const rirTxt = reported ? `RIR moyen ${sci.fmt(Math.round(avgRir * 10) / 10)}` : 'RIR non noté';
@@ -388,7 +409,7 @@ export function scienceCore(ex: Exercise, hist: HistItem[], settings: Pick<Setti
         refs: ['schoenfeld2017load'] };
     }
     const add = reported && avgRir >= q + easyGap ? 2 : 1;
-    return { ...base, weight: w, reps: Array.from({ length: n }, (_, i) => Math.min(ex.repMax, (reps[i] ?? ex.repMin) + (failed ? 0 : add))),
+    return { ...base, weight: w, reps: Array.from({ length: n }, (_, i) => Math.min(ex.repMax, did(i) + (failed ? 0 : add))),
       kind: failed ? 'retry' : 'reps',
       msg: failed ? 'Pas encore le bas de la fourchette partout : on consolide.' : `+${add} rep${add > 1 ? 's' : ''} par série (${rirTxt}).`,
       why: 'Progression par répétitions : chaque rep supplémentaire à effort égal traduit un gain de force.',
@@ -438,13 +459,11 @@ export function scienceCore(ex: Exercise, hist: HistItem[], settings: Pick<Setti
   }
 
   // 3. Trop dur : reps manquées ou effort au-delà de la cible
-  if (failed || (reported && avgRir < q - 1)) {
+  if (hard) {
     let struggles = 0;
     for (const h of hist) {
-      const ws = workSets(h.entry);
-      if (ws.w !== w) break;
-      const f = ws.sets.length < setsPlanned(ex, h.session?.date) || ws.sets.some((s, i) => s.reps < ex.repMin - (i > 0 ? 1 : 0)) || (ws.sets.some((s) => !s.fail && isNum(s.rir)) && sci.mean(ws.sets.filter((s) => !s.fail).map((s) => setRir(s, q))) < q - 1);
-      if (!f) break;
+      const v = judge(h.entry, ex, setsPlanned(ex, h.session?.date), q);
+      if (v.w !== w || !v.hard) break;
       struggles++;
     }
     const fitted = R(sci.loadFor(est, ex.repMin, q, K));
@@ -457,7 +476,7 @@ export function scienceCore(ex: Exercise, hist: HistItem[], settings: Pick<Setti
         refs: ['robinson2024', 'helms2016'] };
     }
     return { ...base, weight: w,
-      reps: Array.from({ length: n }, (_, i) => sci.clamp(reps[i] ?? ex.repMin, ex.repMin, ex.repMax)),
+      reps: Array.from({ length: n }, (_, i) => sci.clamp(did(i), ex.repMin, ex.repMax)),
       kind: 'retry',
       msg: `Séance dure (${failed ? 'reps sous la fourchette' : rirTxt}) → même charge, on consolide.`,
       why: 'Une mauvaise séance isolée est souvent liée à la forme du jour (sommeil, stress). On garde la charge ; si ça se répète, l\'app la baissera.',
@@ -466,7 +485,7 @@ export function scienceCore(ex: Exercise, hist: HistItem[], settings: Pick<Setti
 
   // 4. Dans la fourchette, effort conforme → +reps à charge constante
   const add = reported && avgRir >= q + easyGap - 1 ? 2 : 1;
-  return { ...base, weight: w, reps: Array.from({ length: n }, (_, i) => Math.min(ex.repMax, (reps[i] ?? ex.repMin) + add)),
+  return { ...base, weight: w, reps: Array.from({ length: n }, (_, i) => Math.min(ex.repMax, did(i) + add)),
     kind: 'reps',
     msg: `Même charge, +${add} rep${add > 1 ? 's' : ''} par série (${rirTxt}).`,
     why: `Surcharge progressive par les répétitions : à charge égale, faire plus de reps au même RIR, c'est être plus fort. Arrivé à ${ex.repMax} reps partout, la charge sera recalculée à la hausse.${add > 1 ? ' Tu avais de la marge (RIR au-dessus de la cible) : +2 reps.' : ''}`,
@@ -474,8 +493,10 @@ export function scienceCore(ex: Exercise, hist: HistItem[], settings: Pick<Setti
 }
 
 /** Ajustement en direct après une série : renvoie une suggestion de charge pour les séries suivantes, ou null. */
-export function liveAdjust(ex: Exercise | null | undefined, set: SetLog & { rir?: number | null }, targetReps: number, settings: Pick<Settings, 'goal'>, off = 0): { weight: number; msg: string } | null {
+export function liveAdjust(ex: Exercise | null | undefined, set: SetLog & { rir?: number | null }, targetReps: number, settings: Pick<Settings, 'goal'>, off = 0, bias = 0): { weight: number; msg: string } | null {
   if (!ex || set.fail || !isNum(set.rir) || !(ex.increment > 0)) return null;
+  // Seuils sur le RIR tel que noté ; le 1RM, lui, utilise le RIR corrigé du biais de calibration
+  const noted = set.rir;
   const W = set.weight + off;
   if (!(W > 0)) return null;
   const q = targetRir(ex, settings);
@@ -483,13 +504,13 @@ export function liveAdjust(ex: Exercise | null | undefined, set: SetLog & { rir?
   const R = (x: number) => Math.max(off, off + sci.round(x - off, step));
   const kg = (x: number) => (off ? `${sci.fmt(x - off)} kg de lest` : `${sci.fmt(x)} kg`);
   const K = repsK(ex);
-  const e1 = sci.e1rm(W, set.reps, setRir(set, q), K);
+  const e1 = sci.e1rm(W, set.reps, setRir(adjustSet(set, 0, bias), q), K);
   const fit = R(sci.loadFor(e1, targetReps, q, K));
-  if (set.rir >= q + (set.reps > 12 ? 3 : 2) && set.reps >= targetReps) {
+  if (noted >= q + (set.reps > 12 ? 3 : 2) && set.reps >= targetReps) {
     const nw = Math.max(W + step, Math.min(fit, R(W * 1.1)));
-    return { weight: nw - off, msg: `Série facile (RIR ${set.rir}) : passe à ${kg(nw)} pour les séries suivantes.` };
+    return { weight: nw - off, msg: `Série facile (RIR ${noted}) : passe à ${kg(nw)} pour les séries suivantes.` };
   }
-  if (set.reps < (ex.repMin || 1) || (set.rir === 0 && set.reps < targetReps - 1)) {
+  if (set.reps < (ex.repMin || 1) || (noted === 0 && set.reps < targetReps - 1)) {
     const nw = Math.min(W - step, Math.max(fit, R(W * 0.85)));
     if (nw - off >= 0 && nw < W) return { weight: nw - off, msg: `Série trop dure : ${off && nw - off === 0 ? 'retire le lest' : `baisse à ${kg(nw)}`} pour rester dans la fourchette.` };
   }

@@ -1,8 +1,8 @@
 /* Historique des séances et progression par exercice. */
 import { Icon } from '../ui/Icon';
-import { exerciseTrend, targetRir, withOffset } from '../engine/science';
+import { adjust, exerciseTrend, targetRir } from '../engine/science';
 import type { Exercise, SetLog } from '../engine/types';
-import { bwOffset, deleteSession, entryBest, exHistory, loadLabel, nameOffset, topWeight, volume } from '../state/logic';
+import { bwOffset, deleteSession, rirBias, entryBest, exHistory, loadLabel, nameOffset, topWeight, volume } from '../state/logic';
 import { refresh, state, ui } from '../state/store';
 import { dateLabel, duration, fmt, norm, setsLabel } from '../state/format';
 import { LineChart, useWide } from '../ui/common';
@@ -36,7 +36,7 @@ function ExerciseDetail({ name, back = true }: { name: string; back?: boolean })
   const off = nameOffset(name);
   let ex: Exercise | null = null;
   for (const d of state.program.days) for (const x of d.exercises) if (norm(x.name) === norm(name)) ex = ex || x;
-  const tr = ex ? exerciseTrend(withOffset(exHistory(ex, { includeDeload: false }), bwOffset(ex)), targetRir(ex, state.settings)) : null;
+  const tr = ex ? exerciseTrend(adjust(exHistory(ex, { includeDeload: false }), bwOffset(ex), rirBias()), targetRir(ex, state.settings)) : null;
   const trTxt = tr ? (tr.plateauWeeks ? `Plateau depuis ${tr.plateauWeeks} semaines` : tr.trend === 'up' ? 'En progression' : tr.trend === 'down' ? 'En baisse (fatigue ?)' : 'Stable') : '';
   return (
     <>

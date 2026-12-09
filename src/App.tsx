@@ -1,5 +1,4 @@
 /* Racine de l'interface : choisit l'écran selon ui.view. */
-import { refreshRirBias } from './state/logic';
 import { ui, useStore } from './state/store';
 import { unlockAudio } from './state/timer';
 import { Nav, TimerBar, Toast } from './ui/Shell';
@@ -19,7 +18,6 @@ const VIEWS = {
 
 export function App() {
   useStore(); // se redessine à chaque changement d'état
-  refreshRirBias();
   useFirstVisitTour();
   const View = VIEWS[ui.view] || Today;
   return (

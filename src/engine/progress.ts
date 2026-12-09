@@ -6,7 +6,6 @@
 import type { Entry, Session } from './types';
 
 const DAY = 86400000;
-const WEEK = 7 * DAY;
 
 function weekStart(ts: number): number {
   const d = new Date(ts); d.setHours(0, 0, 0, 0);

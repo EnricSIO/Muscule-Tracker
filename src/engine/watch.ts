@@ -2,9 +2,8 @@
    Échanges avec la montre (voir docs/WATCH_API.md).
    Pur : utilisé par l'Edge Function `watch` et par les tests.
    ============================================================ */
-import { setRirBias } from './science';
 import {
-  computeTarget, deloadNow, groupIds, nextDay, planFor, processSession, restFor, rirBiasInfo, science, sessionPRs,
+  computeTarget, deloadNow, groupIds, nextDay, planFor, processSession, restFor, sessionPRs,
   type Ctx,
 } from './coach';
 import { isNum } from './util';
@@ -52,7 +51,6 @@ export function catchUp(c: Ctx): void {
 export function buildWatchPlan(c0: Ctx): WatchPlan | null {
   const c: Ctx = structuredClone(c0);
   catchUp(c);
-  setRirBias(science(c) ? rirBiasInfo(c).bias : 0);
   const day = nextDay(c);
   if (!day || !day.exercises.length) return null;
   const gids = groupIds(day.exercises);
@@ -162,7 +160,7 @@ export const sessionFromRow = (r: SessionRow): Session => ({
 export function serverCtx(profile: { program: Program; settings: Partial<Settings> }, rows: SessionRow[], now: number): Ctx {
   return {
     program: profile.program,
-    settings: { ...DEFAULT_SETTINGS, ...(profile.settings || {}) },
+    settings: { ...DEFAULT_SETTINGS, ...profile.settings },
     sessions: rows.map(sessionFromRow).sort((a, b) => a.date - b.date),
     now,
   };

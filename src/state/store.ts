@@ -10,7 +10,7 @@ import { useSyncExternalStore } from 'react';
 import { completeMuscles, inferBodyweight, inferExercise, migrateMuscles } from '../engine/science';
 import { currentNote } from '../engine/generator';
 import { uid } from '../engine/util';
-import type { AppState, Exercise, Program, Settings, GenParams, MuscleId } from '../engine/types';
+import type { AppState, Exercise, Program, GenParams, MuscleId } from '../engine/types';
 import type { Note } from '../engine/types';
 
 export const STORAGE_KEY = 'muscu.v1';
@@ -89,7 +89,7 @@ export function migrateProgram(program: Program, isLibrary = false): Program {
 }
 
 export function migrate(s: AppState): AppState {
-  s.settings = { ...DEFAULT_SETTINGS, ...(s.settings || {}) };
+  s.settings = { ...DEFAULT_SETTINGS, ...s.settings };
   s.sessions = Array.isArray(s.sessions) ? s.sessions : [];
   migrateProgram(s.program);
   s.active = s.active || null;

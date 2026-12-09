@@ -12,7 +12,9 @@
     "test": "vitest run",
     "e2e": "vite build && node tests/e2e/run.cjs",
     "eval": "vitest run --config vitest.eval.config.ts",
-    "build:watch": "node scripts/build-watch-fn.mjs"
+    "build:watch": "node scripts/build-watch-fn.mjs",
+    "test:coverage": "vitest run --coverage",
+    "lint": "oxlint --deny-warnings src tests scripts evals supabase"
   },
   "dependencies": {
     "@fontsource/archivo": "^5.3.0",
@@ -26,6 +28,8 @@
     "@types/react": "19.3.0",
     "@types/react-dom": "19.3.0",
     "@vitejs/plugin-react": "6.3.0",
+    "@vitest/coverage-v8": "^5.1.0",
+    "oxlint": "^1.97.0",
     "typescript": "7.0.2",
     "vite": "8.3.8",
     "vite-plugin-pwa": "2.0.0",

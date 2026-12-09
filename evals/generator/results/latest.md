@@ -1,6 +1,6 @@
 # Évaluation du générateur
 
-25920 programmes générés (toutes les combinaisons de réglages), 20 critères, 73.3 s.
+25920 programmes générés (toutes les combinaisons de réglages), 20 critères, 65.8 s.
 
 **Programmes sans aucun défaut : 93,5 %** (référence : 93,5 %)
 

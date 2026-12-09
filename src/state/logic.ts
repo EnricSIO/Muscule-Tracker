@@ -5,7 +5,7 @@
    ============================================================ */
 import {
   deloadAdvice, estimateMinutes, exerciseTrend, exerciseType, fitToTime, inferBodyweight, inferExercise,
-  liveAdjust, setRirBias, targetRir, withOffset, repsK,
+  liveAdjust, targetRir, adjust, repsK,
 } from '../engine/science';
 import { alternativesFor, findDef, generateProgram, swapExercise, trendNote, type ExDef } from '../engine/generator';
 import { isNum, uid } from '../engine/util';
@@ -102,7 +102,8 @@ export const KIND_LABEL: Record<Target['kind'], string> = {
 
 /** Biais de RIR personnel, appliqué à tous les calculs du moteur. */
 export const rirBiasInfo = (): { bias: number; raw: number; n: number; last: number } => C.rirBiasInfo(ctx());
-export function refreshRirBias(): void { setRirBias(science() ? rirBiasInfo().bias : 0); }
+/** Biais de RIR personnel (calibration) appliqué aux calculs. */
+export const rirBias = (): number => C.rirBias(ctx());
 function calibrationDue(): boolean {
   const st = state.settings;
   if (!science() || !st.autoCalib || !st.logRir) return false;
@@ -280,7 +281,7 @@ export function toggleSet(ei: number, si: number): number | null {
 
     // Ajustement en direct (mode science, RIR noté, séries restantes)
     if (science() && !a.deload && e.sets.some((x, i) => i > si && !x.done)) {
-      e.suggest = liveAdjust(entryEx(e), asLog(s), s.target, state.settings, off);
+      e.suggest = liveAdjust(entryEx(e), asLog(s), s.target, state.settings, off, rirBias());
     }
 
     const up = upcoming(a, ei, si);
@@ -309,7 +310,7 @@ export function setValue(ei: number, si: number, f: 'weight' | 'reps' | 'rir' | 
     // Si la série est déjà validée, le RIR peut déclencher un ajustement
     if (s.done && science() && !a.deload && e.sets.some((x, i) => i > si && !x.done)) {
       const ex = entryEx(e);
-      e.suggest = liveAdjust(ex, asLog(s), s.target, state.settings, bwOffset(ex));
+      e.suggest = liveAdjust(ex, asLog(s), s.target, state.settings, bwOffset(ex), rirBias());
       commit();
       return;
     }
@@ -463,7 +464,7 @@ export function deloadStatus(): { reason: string; refs: string[] } | null {
   if (st.cycle) return null; // les décharges sont planifiées par le cycle
   const trends = [];
   for (const d of state.program.days) for (const ex of d.exercises) {
-    trends.push(exerciseTrend(withOffset(exHistory(ex, { includeDeload: false }), bwOffset(ex)), targetRir(ex, st)));
+    trends.push(exerciseTrend(adjust(exHistory(ex, { includeDeload: false }), bwOffset(ex), rirBias()), targetRir(ex, st)));
   }
   const first = state.sessions[0]?.date || Date.now();
   const since = Math.floor((Date.now() - Math.max(st.lastDeloadAt || 0, first)) / WEEK);

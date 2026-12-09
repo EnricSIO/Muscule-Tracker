@@ -136,7 +136,7 @@ export async function syncNow(): Promise<void> {
     if (prof && (firstSync || (!m.profileDirty && remoteT > m.profileUpdatedAt))) {
       if (prof.program && Array.isArray(prof.program.days)) state.program = prof.program;
       migrateProgram(state.program);
-      state.settings = { ...DEFAULT_SETTINGS, ...(prof.settings || {}) };
+      state.settings = { ...DEFAULT_SETTINGS, ...prof.settings };
       m.profileUpdatedAt = remoteT;
       m.profileDirty = false;
     } else if (!prof || m.profileDirty) {

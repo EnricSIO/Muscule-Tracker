@@ -66,9 +66,9 @@ test('jambes complètes en salle (hypertrophie, ≥ 3 jours) : leg extension, le
   for (const days of [3, 4, 5, 6]) {
     const n = names(gen({ days, duration: 90 }));
     assert.ok(n.includes('Leg extension'), `${days}j leg extension`);
-    assert.ok(n.some((x) => /^Leg curl/.test(x)), `${days}j leg curl`);
+    assert.ok(n.some((x) => x.startsWith('Leg curl')), `${days}j leg curl`);
     assert.ok(n.some((x) => /roumain|Extension de hanche/.test(x)), `${days}j charnière`);
-    assert.ok(n.some((x) => /^Mollets/.test(x)), `${days}j mollets`);
+    assert.ok(n.some((x) => x.startsWith('Mollets')), `${days}j mollets`);
     assert.ok(!n.some((x) => /assis/.test(x) && /Mollets/.test(x)));
   }
 });

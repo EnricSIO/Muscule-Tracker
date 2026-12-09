@@ -5,7 +5,7 @@
    avec les données lues dans la base. Aucune dépendance au navigateur.
    ============================================================ */
 import {
-  computeRirBias, exerciseTrend, setsPlanned, exerciseType, repsK, restAfter, sci, scienceTarget, smoothedE1, targetRir, withOffset,
+  computeRirBias, exerciseTrend, setsPlanned, workSets, exerciseType, repsK, restAfter, sci, scienceTarget, smoothedE1, targetRir, adjust,
   EPLEY_K,
 } from './science';
 import { alternativesFor, swapExercise } from './generator';
@@ -14,8 +14,11 @@ import { DUP_ORDER, cyclePosition, exercisePlan, intensityLabel, type CyclePos, 
 import type { CoachEntry, Day, Entry, Exercise, HistItem, Program, Session, SetLog, Settings, Target } from './types';
 import { DAY, WEEK, fmt, norm, startOfWeek } from '../state/format';
 
-/** Tout ce dont le coach a besoin. `sessions` est trié du plus ancien au plus récent. */
-export interface Ctx { program: Program; sessions: Session[]; settings: Settings; now: number }
+/**
+ * Tout ce dont le coach a besoin. `sessions` est trié du plus ancien au plus récent.
+ * `rirBias` est calculé à la demande (voir rirBias) et gardé sur le contexte.
+ */
+export interface Ctx { program: Program; sessions: Session[]; settings: Settings; now: number; rirBias?: number }
 
 export const science = (c: Ctx): boolean => c.settings.engine !== 'classic';
 
@@ -121,16 +124,18 @@ function classicTarget(c: Ctx, ex: Exercise, h: HistItem[]): Target {
       why: 'Sans historique, on part de la charge de départ du programme.' };
   }
   const last = h[0].entry;
-  const w = topWeight(last);
-  const work = last.sets.filter((s) => s.weight === w);
+  const planned0 = setsPlanned(ex, h[0].session.date);
+  const { w, sets: top } = workSets(last);
+  const work = top.slice(0, planned0); // seules les séries prévues ici comptent (voir judge)
+  const did = (i: number): number => work[i]?.reps ?? work[work.length - 1]?.reps ?? ex.repMin;
   const failedAt = (entry: { sets: SetLog[] }, date?: number) => {
-    const tw = topWeight(entry);
-    const ws = entry.sets.filter((s) => s.weight === tw);
-    return ws.length < setsPlanned(ex, date) || ws.some((s) => s.reps < ex.repMin);
+    const planned = setsPlanned(ex, date);
+    const ws = workSets(entry).sets.slice(0, planned);
+    return ws.length < planned || ws.some((s) => s.reps < ex.repMin);
   };
   const why = `Double progression : +1 rep par série jusqu'à ${ex.repMax}, puis +${fmt(ex.increment)} kg et retour à ${ex.repMin} reps.`;
 
-  if (work.length >= setsPlanned(ex, h[0].session.date) && work.every((s) => s.reps >= ex.repMax)) {
+  if (work.length >= planned0 && work.every((s) => s.reps >= ex.repMax)) {
     if (!(ex.increment > 0)) {
       return { weight: w, reps: fill(ex.repMax), kind: 'max', why, refs,
         msg: 'Haut de fourchette atteint Ajoute du lest ou monte la fourchette de reps.' };
@@ -152,11 +157,11 @@ function classicTarget(c: Ctx, ex: Exercise, h: HistItem[]): Target {
         msg: `${fails} séances sous ${ex.repMin} reps → deload −${pct} %, on repart plus fort.` };
     }
     return { weight: w, why, refs,
-      reps: Array.from({ length: n }, (_, i) => Math.min(ex.repMax, Math.max(ex.repMin, work[i]?.reps ?? ex.repMin))),
+      reps: Array.from({ length: n }, (_, i) => Math.min(ex.repMax, Math.max(ex.repMin, did(i)))),
       kind: 'retry', msg: `Pas encore ${ex.repMin} reps partout → même charge, on retente.` };
   }
   return { weight: w, why, refs,
-    reps: Array.from({ length: n }, (_, i) => Math.min(ex.repMax, (work[i]?.reps ?? ex.repMin) + 1)),
+    reps: Array.from({ length: n }, (_, i) => Math.min(ex.repMax, did(i) + 1)),
     kind: 'reps', msg: 'Même charge, +1 rep par série.' };
 }
 
@@ -193,14 +198,14 @@ export function computeTarget(c: Ctx, ex0: Exercise, plan: ExPlan | null = planF
     h = all.filter((x) => x.entry.ph === cyc.key && x.session.date >= since);
   }
   const off = bwOffset(c, ex);
-  let t = science(c) ? scienceTarget(ex, h, c.settings, off) : classicTarget(c, ex, h);
+  let t = science(c) ? scienceTarget(ex, h, c.settings, off, rirBias(c)) : classicTarget(c, ex, h);
   if (cyc && !h.length && all.length) t = phaseStart(c, ex, all, cyc, off);
   if (t.kind === 'start' && ex.autoFrom) {
     t = { ...t, msg: `Nouvelle variante (remplace ${ex.autoFrom}) : charge de départ estimée prudemment, ajuste si besoin.`,
       why: `L'app a remplacé ${ex.autoFrom} après un plateau. La charge de départ correspond à ~80 % de ton niveau sur l'ancien exercice ; le RIR que tu noteras la recalibrera dès la séance suivante.` };
   }
   if (science(c) && h.length >= 4) {
-    const tr = exerciseTrend(withOffset(h, off), targetRir(ex, c.settings));
+    const tr = exerciseTrend(adjust(h, off, rirBias(c)), targetRir(ex, c.settings));
     if (tr && tr.plateauWeeks) {
       t = { ...t, plateau: tr.plateauWeeks,
         why: `${t.why} Pas de record depuis ${tr.plateauWeeks} semaines : si ça continue, change de variante ou de fourchette de reps pour relancer la progression.` };
@@ -266,8 +271,8 @@ function otherSessions(c: Ctx, ex: Exercise, own: HistItem[], t: Target, off: nu
   if (!since.length || !base.length) return t;
   const q = targetRir(ex, c.settings);
   const K = repsK(ex);
-  const then = smoothedE1(withOffset(base, off), q, K);
-  const now = smoothedE1(withOffset(others, off), q, K);
+  const then = smoothedE1(adjust(base, off, rirBias(c)), q, K);
+  const now = smoothedE1(adjust(others, off, rirBias(c)), q, K);
   if (!(then > 0) || !(now > 0)) return t;
   const ratio = Math.min(1.075, Math.max(0.925, now / then));
   if (Math.abs(ratio - 1) < 0.02) return t;
@@ -295,7 +300,7 @@ function phaseStart(c: Ctx, ex: Exercise, all: HistItem[], plan: ExPlan, off: nu
   const lastW = Math.max(0, ...all[0].entry.sets.map((x) => x.weight));
   const base = { rir: q, reps: Array(n).fill(ex.repMin), kind: 'phase' as const, refs: ['zourdos2016', 'helms2018', 'moesgaard2022'] };
   const K = repsK(ex);
-  const e1 = smoothedE1(withOffset(all, off), q, K);
+  const e1 = smoothedE1(adjust(all, off, rirBias(c)), q, K);
   if (!(ex.increment > 0) || !(e1 > 0) || !(lastW + off > 0)) {
     return { ...base, weight: lastW,
       msg: `${plan.label} : ${ex.repMin}–${ex.repMax} reps, garde ~${q} rep${q > 1 ? 's' : ''} en réserve.`,
@@ -334,7 +339,11 @@ function calibrationSamples(c: Ctx): (SetLog & { t: number; name: string })[] {
   }
   return out;
 }
-/** Biais de RIR personnel, appliqué à tous les calculs du moteur. */
+/** Biais de RIR personnel (calibration), appliqué aux RIR notés dans tous les calculs. 0 en mode classique. */
+export function rirBias(c: Ctx): number {
+  c.rirBias ??= science(c) ? rirBiasInfo(c).bias : 0;
+  return c.rirBias;
+}
 export function rirBiasInfo(c: Ctx): { bias: number; raw: number; n: number; last: number } {
   const samples = calibrationSamples(c);
   return { ...computeRirBias(samples), last: samples[0]?.t || 0 };
@@ -372,7 +381,7 @@ function swapForPlateau(c: Ctx, day: Day, i: number, h: HistItem[], off: number,
   const nx = swapExercise(ex, { goal: c.settings.goal }, alt.def, alt.slot);
   if (ex.baseRange && exerciseType(nx) === exerciseType(ex)) { nx.repMin = ex.baseRange[0]; nx.repMax = ex.baseRange[1]; }
   delete nx.baseRange; delete nx.rangeChangedAt;
-  const e1 = smoothedE1(withOffset(h, off), q, repsK(ex)) * 0.8; // prudence : un nouvel exercice ne transfère pas 100 % de la force
+  const e1 = smoothedE1(adjust(h, off, rirBias(c)), q, repsK(ex)) * 0.8; // prudence : un nouvel exercice ne transfère pas 100 % de la force
   nx.startWeight = Math.max(0, roundTo(sci.loadFor(e1, nx.repMin, q, repsK(nx)) - bwOffset(c, nx), nx.increment || 2.5));
   nx.autoFrom = ex.name;
   day.exercises[i] = nx;
@@ -393,7 +402,7 @@ export function autoAdjustPlateaus(c: Ctx): number {
       if (h.length < 4 || (ex.autoAt && h[0].session.date < ex.autoAt)) continue;
       const off = bwOffset(c, ex);
       const q = targetRir(ex, c.settings);
-      const tr = exerciseTrend(withOffset(h, off), q);
+      const tr = exerciseTrend(adjust(h, off, rirBias(c)), q);
       if (!tr || tr.plateauWeeks < 3) continue;
       const prev: Exercise = JSON.parse(JSON.stringify(ex));
       const stage = ex.autoStage || 0;
@@ -447,6 +456,7 @@ export function processSession(c: Ctx, session: Session): Processed {
   const prs = sessionPRs(c, session.entries);
   session.prs = prs;
   c.sessions.push(session);
+  c.rirBias = undefined; // une séance de calibration peut changer le biais
   c.sessions.sort((a, b) => a.date - b.date);
   const deloadEnded = applyDeload(c, session);
   const coach = autoAdjustPlateaus(c);
